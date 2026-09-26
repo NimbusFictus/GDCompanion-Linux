@@ -131,7 +131,7 @@ namespace CharacterResource
     inline void Run(void* game, void* player, const char* op, unsigned kind, unsigned target,
         unsigned long long token, unsigned long long deadline, char* response, size_t size)
     {
-        __try
+        try
         {
             if (GetTickCount64()>deadline) { strcpy_s(response,size,"ERROR RESOURCE_REQUEST_EXPIRED");return; }
             Snapshot s{};
@@ -169,7 +169,7 @@ namespace CharacterResource
             transaction.blocked=false;
             sprintf_s(response,size,"OK RESOURCES %u %u %u %u",after.value[0],after.value[1],after.value[2],after.value[3]);
         }
-        __except(EXCEPTION_EXECUTE_HANDLER)
+        catch(...)
         { transaction.token=0;transaction.blocked=true;strcpy_s(response,size,"ERROR RESOURCE_UNVERIFIED_DO_NOT_RETRY"); }
     }
 }

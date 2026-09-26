@@ -45,7 +45,7 @@ namespace MinimapProjection
         worldCtor = reinterpret_cast<WorldCtorFn>(GetProcAddress(engine, "??0WorldVec3@GAME@@QEAA@PEAVRegion@1@AEBVVec3@1@@Z"));
         worldPosition = reinterpret_cast<WorldPositionFn>(GetProcAddress(engine, "?GetWorldPosition@WorldVec3@GAME@@QEBA?AVVec3@2@XZ"));
         bool supported = false;
-        __try
+        try
         {
             const auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(executable);
             const auto pe = reinterpret_cast<IMAGE_NT_HEADERS64*>(executable + dos->e_lfanew);
@@ -55,7 +55,7 @@ namespace MinimapProjection
                 Fingerprint(0x176830, 0x410, 0x4CD9847DCA67E0CEULL) &&
                 Fingerprint(0x175B90, 0x470, 0x5E3EA46E4EE07C7DULL);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) { supported = false; }
+        catch (...) { supported = false; }
         if (!supported) return;
         auto target = executable + 0x176830;
         if (MH_CreateHook(target, reinterpret_cast<void*>(&RenderHook), reinterpret_cast<void**>(&originalRender)) != MH_OK) return;
@@ -67,7 +67,7 @@ namespace MinimapProjection
     inline bool Sample(float left, float top, float diameter, float canvasX, float canvasY, std::array<float, 8>& result)
     {
         if (!available || !currentMap || !currentOffset) return false;
-        __try
+        try
         {
             const auto map = static_cast<const unsigned char*>(currentMap);
             if (Field<void*>(map, 0) != executable + 0x3159A0 || !Field<unsigned char>(map, 0x161) ||
@@ -99,6 +99,6 @@ namespace MinimapProjection
                 fabsf(result[2]) < 2 && fabsf(result[3]) < 2;
             return valid;
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+        catch (...) { return false; }
     }
 }

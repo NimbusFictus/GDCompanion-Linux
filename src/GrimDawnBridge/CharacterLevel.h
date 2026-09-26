@@ -50,7 +50,7 @@ namespace CharacterLevel
     inline void Run(void* game, void* player, const char* operation, unsigned target, unsigned long long token,
         unsigned long long deadline, char* response, size_t size)
     {
-        __try
+        try
         {
             if (GetTickCount64() > deadline) { strcpy_s(response, size, "ERROR LEVEL_REQUEST_EXPIRED"); return; }
             Snapshot value{};
@@ -86,7 +86,7 @@ namespace CharacterLevel
             transaction.blocked = false;
             sprintf_s(response, size, "OK LEVEL_SET %u %u %u", value.level, value.skill, value.attribute);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER)
+        catch (...)
         { transaction.token = 0; transaction.blocked = true; strcpy_s(response, size, "ERROR LEVEL_UNVERIFIED_DO_NOT_RETRY"); }
     }
 }

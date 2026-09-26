@@ -988,22 +988,22 @@ namespace
                 MH_RemoveHook(created[index]);
             }
         };
-        if (MH_CreateHook(g_getDetailMapDataTarget, &HookedGetDetailMapData,
+        if (MH_CreateHook(g_getDetailMapDataTarget, (void*)&HookedGetDetailMapData,
             reinterpret_cast<void**>(&g_originalGetDetailMapData)) != MH_OK) return false;
         created[createdCount++] = g_getDetailMapDataTarget;
-        if (MH_CreateHook(g_appendAreaMapDataTarget, &HookedAppendAreaMapData,
+        if (MH_CreateHook(g_appendAreaMapDataTarget, (void*)&HookedAppendAreaMapData,
             reinterpret_cast<void**>(&g_originalAppendAreaMapData)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_appendAreaMapDataTarget;
-        if (MH_CreateHook(g_isMarkerUidKnownTarget, &HookedIsMarkerUidKnown,
+        if (MH_CreateHook(g_isMarkerUidKnownTarget, (void*)&HookedIsMarkerUidKnown,
             reinterpret_cast<void**>(&g_originalIsMarkerUidKnown)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_isMarkerUidKnownTarget;
-        if (MH_CreateHook(g_getQuestsTarget, &HookedGetQuests,
+        if (MH_CreateHook(g_getQuestsTarget, (void*)&HookedGetQuests,
             reinterpret_cast<void**>(&g_originalGetQuests)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_getQuestsTarget;
-        if (MH_CreateHook(g_appendQuestMapDataTarget, &HookedAppendQuestMapData,
+        if (MH_CreateHook(g_appendQuestMapDataTarget, (void*)&HookedAppendQuestMapData,
             reinterpret_cast<void**>(&g_originalAppendQuestMapData)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_appendQuestMapDataTarget;
-        if (MH_CreateHook(g_fixedDoorUpdateTarget, &HookedFixedDoorUpdate,
+        if (MH_CreateHook(g_fixedDoorUpdateTarget, (void*)&HookedFixedDoorUpdate,
             reinterpret_cast<void**>(&g_originalFixedDoorUpdate)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_fixedDoorUpdateTarget;
         constexpr std::array<IsOfInterestFunction, 8> poiDetours =
@@ -1076,7 +1076,7 @@ namespace
     bool ReadCurrentQuestTasks(std::string& snapshot)
     {
         // Wrapper keeps SEH outside functions with C++ local destructors.
-        __try
+        try
         {
             const auto game = g_gameEngine ? *g_gameEngine : nullptr;
             if (!game || !GetPlayer() || !MasteryAudit::loading || MasteryAudit::loading(game) ||
@@ -1084,7 +1084,7 @@ namespace
             return QuestStageCapture::ReadTrackedRepository(*g_questRepository, g_questTracked,
                 {g_getQuestFileName, g_getNumTasks, g_getTaskByIndex, g_getTaskUid, g_taskInProgress}, snapshot);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
+        catch (...) { return false; }
     }
 
     void ExecuteRequest(void* manager, const std::shared_ptr<WorkRequest>& request)
@@ -1754,7 +1754,7 @@ namespace
             g_runCode = Resolve<RunCodeFunction>(engine, kRunCodeExport);
             if (!update || !g_runCode) g_error = 2;
             else if (MH_Initialize() != MH_OK) g_error = 3;
-            else if (MH_CreateHook(update, &HookedUpdate, reinterpret_cast<void**>(&g_originalUpdate)) != MH_OK) g_error = 4;
+            else if (MH_CreateHook(update, (void*)&HookedUpdate, reinterpret_cast<void**>(&g_originalUpdate)) != MH_OK) g_error = 4;
             else if (MH_EnableHook(update) != MH_OK) g_error = 5;
             else { ResolveGameApi(engine, game); MinimapTelemetry::Initialize(engine); RadarCanvas::Initialize(engine); MasteryAudit::Initialize(engine, game); MasteryRespec::Initialize(engine, game); CharacterResource::Initialize(engine,game); ItemAffixes::Initialize(engine,game); CharacterLevel::Initialize(game); CharacterLevel::budgetCheck=&CharacterResource::CheckLevel; CharacterLevel::available=CharacterLevel::available && CharacterResource::available; GameplayAssists::Initialize(game, &GetPlayer, g_gameEngine); PersistentBookmarks::Initialize(engine, game); g_ready = true; }
         }

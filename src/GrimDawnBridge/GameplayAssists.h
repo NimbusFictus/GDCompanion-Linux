@@ -34,7 +34,7 @@ namespace GameplayAssists
     inline void* EligiblePlayer()
     {
         if (!available) return nullptr;
-        __try
+        try
         {
             auto game = gameInstance ? *gameInstance : nullptr;
             auto engine = MasteryRespec::engineInstance ? *MasteryRespec::engineInstance : nullptr;
@@ -45,7 +45,7 @@ namespace GameplayAssists
             if (!info || !MasteryRespec::singlePlayer(info)) return nullptr;
             return localPlayer();
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) { Stop(); return nullptr; }
+        catch (...) { Stop(); return nullptr; }
     }
     inline bool Applies(void* player, unsigned flag)
     {
@@ -54,12 +54,12 @@ namespace GameplayAssists
         auto current = EligiblePlayer();
         if (!current || reinterpret_cast<uintptr_t>(current) != state.player)
         { Stop(); return false; }
-        __try
+        try
         {
             if (MasteryAudit::objectId(current) != state.id) { Stop(); return false; }
             return current == player && MasteryRespec::alive(*gameInstance);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) { Stop(); return false; }
+        catch (...) { Stop(); return false; }
     }
     inline bool __fastcall InvincibleHook(void* player)
     {
@@ -84,8 +84,8 @@ namespace GameplayAssists
     {
         auto player = EligiblePlayer();
         if (!player || !Applies(player, Cooldown)) return false;
-        __try { return skillOwner(skill) == MasteryAudit::skillManager(player); }
-        __except (EXCEPTION_EXECUTE_HANDLER) { Stop(); return false; }
+        try { return skillOwner(skill) == MasteryAudit::skillManager(player); }
+        catch (...) { Stop(); return false; }
     }
     inline void __fastcall StartHook(void* skill, bool argument)
     {
@@ -96,7 +96,7 @@ namespace GameplayAssists
     inline void Tick()
     {
         if (!available) return;
-        __try
+        try
         {
             auto player = EligiblePlayer();
             const auto id = player ? MasteryAudit::objectId(player) : 0;
@@ -131,7 +131,7 @@ namespace GameplayAssists
             }
             if (player && (state.mask & Cooldown)) refreshCooldown(MasteryAudit::skillManager(player), 0);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) { Stop(); }
+        catch (...) { Stop(); }
     }
     inline void Run(const char* operation, uint64_t revision, unsigned mask, unsigned speed,
         uint64_t deadline, char* response, size_t size)

@@ -150,7 +150,7 @@ namespace ItemAffixes
     }
     inline void Run(void* game,void* player,const char* payload,unsigned quantity,unsigned long long deadline,char* response,size_t size)
     {
-        __try {RunImpl(game,player,payload,quantity,deadline,response,size);}
-        __except(EXCEPTION_EXECUTE_HANDLER) {blocked=true;strcpy_s(response,size,"ERROR ITEM_AFFIX_UNVERIFIED_DO_NOT_RETRY");}
+        try {RunImpl(game,player,payload,quantity,deadline,response,size);}
+        catch(...) {blocked=true;strcpy_s(response,size,"ERROR ITEM_AFFIX_UNVERIFIED_DO_NOT_RETRY");}
     }
 }

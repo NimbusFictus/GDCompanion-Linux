@@ -56,7 +56,7 @@ namespace MasteryGameUi
         Bind(parent, game, "?GetDevotionParent@Skill@GAME@@QEBA?BIXZ");
         Bind(autoCast, game, "?GetAutoCastSkill@Skill@GAME@@QEBAPEAV12@XZ");
         executable = reinterpret_cast<unsigned char*>(GetModuleHandleW(nullptr));
-        __try
+        try
         {
             const auto dos = reinterpret_cast<IMAGE_DOS_HEADER*>(executable);
             const auto pe = reinterpret_cast<IMAGE_NT_HEADERS64*>(executable + dos->e_lfanew);
@@ -67,7 +67,7 @@ namespace MasteryGameUi
                 Fingerprint(0x27C580, 0x161, 0x4D8A99E12F71E8A5ULL) &&
                 Fingerprint(0x21B060, 0xC, 0xE769D51242C91AF2ULL);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER) { available = false; }
+        catch (...) { available = false; }
     }
 
     inline const char* Read(void* engine, unsigned int playerId, const VectorView* skills, unsigned int spent, State& out)

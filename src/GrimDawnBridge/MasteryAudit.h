@@ -45,7 +45,7 @@ namespace MasteryAudit
     inline void Read(void* gameEngine, void* player, char* response, size_t size)
     {
         if (!available) { strcpy_s(response, size, "ERROR MASTERY_AUDIT_UNAVAILABLE"); return; }
-        __try
+        try
         {
             if (!gameEngine || !player || loading(gameEngine))
             { strcpy_s(response, size, "ERROR MASTERY_AUDIT_NO_READY_PLAYER"); return; }
@@ -64,7 +64,7 @@ namespace MasteryAudit
                 objectId(player), level(player), unspent(player), regular(manager), mastery(manager),
                 active(player), allowed(player), skillSet(manager), encodedName);
         }
-        __except (EXCEPTION_EXECUTE_HANDLER)
+        catch (...)
         {
             strcpy_s(response, size, "ERROR MASTERY_AUDIT_READ_FAILED");
         }

@@ -357,8 +357,8 @@ namespace PersistentBookmarks
     inline void Run(void* game, void* player, const char* command, unsigned long long deadline, char* response, size_t size)
     {
         bool moved = false;
-        __try { Execute(game, player, command, deadline, response, size, moved); }
-        __except (EXCEPTION_EXECUTE_HANDLER)
+        try { Execute(game, player, command, deadline, response, size, moved); }
+        catch (...)
         { strcpy_s(response, size, moved ? "ERROR BOOKMARK_MOVE_UNKNOWN_CHECK_GAME_DO_NOT_RETRY" : "ERROR BOOKMARK_READ_FAILED_NO_MOVE"); }
     }
 }
