@@ -16,17 +16,17 @@
     <DataTemplate x:Key="AffixChoiceTemplate">
       <StackPanel MaxWidth="420" ToolTip.Tip="{Binding Tooltip}">
         <TextBlock Text="{Binding Display}" TextWrapping="Wrap"/>
-        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="32" FontSize="11" Foreground="{StaticResource SecondaryText}" MaxWidth="420">
-          <TextBlock.Style><Style Selector="TextBlock"><Setter Property="Margin" Value="0,3,0,0"/><Style.Triggers><DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="IsVisible" Value="False"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
-        </TextBlock>
+        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="32" FontSize="11" Foreground="{StaticResource SecondaryText}" MaxWidth="420" Margin="0,3,0,0" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
       </StackPanel>
     </DataTemplate>
+  </Application.Resources>
 
+  <Application.Styles>
     <Style Selector="TextBlock">
       <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
       <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
     </Style>
-    <Style Selector=":isControl">
+    <Style Selector="TemplatedControl">
       <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
       <Setter Property="FontSize" Value="14"/>
     </Style>
@@ -66,24 +66,20 @@
     <Style Selector="Button.primary:disabled /template/ Border#Surface">
       <Setter Property="Opacity" Value="0.38"/>
     </Style>
-    <Style Selector="Button.secondary" BasedOn="{StaticResource {x:Type Button}}">
+    <Style Selector="Button.secondary">
       <Setter Property="Background" Value="{StaticResource PanelRaised}"/>
       <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
       <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
     </Style>
-    <Style Selector="Button.secondary" BasedOn="{StaticResource Button.primary}">
-      <Setter Property="Background" Value="{StaticResource PanelRaised}"/>
+    <Style Selector="Button.nav">
+      <Setter Property="Background" Value="Transparent"/>
       <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
       <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
-      <Setter Property="BorderThickness" Value="1"/>
-    </Style>
-    <Style Selector="Button.nav" BasedOn="{StaticResource Button.secondary}">
+      <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="HorizontalContentAlignment" Value="Left"/>
       <Setter Property="Margin" Value="0,3"/>
       <Setter Property="Padding" Value="16,12"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Background" Value="Transparent"/>
     </Style>
     <Style Selector="Button.titlebar">
       <Setter Property="Width" Value="46"/>
@@ -111,7 +107,13 @@
     <Style Selector="Button.titlebar:pressed /template/ Border#TitleButtonSurface">
       <Setter Property="Background" Value="#354866"/>
     </Style>
-    <Style Selector="Button.closeTitleBar" BasedOn="{StaticResource Button.titlebar}">
+    <Style Selector="Button.closeTitleBar">
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="43"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource SecondaryText}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Arrow"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate>
@@ -157,8 +159,6 @@
       <Setter Property="HeadersVisibility" Value="Column"/>
       <Setter Property="RowHeight" Value="38"/>
       <Setter Property="ColumnHeaderHeight" Value="42"/>
-      <Setter Property="CanUserAddRows" Value="False"/>
-      <Setter Property="CanUserDeleteRows" Value="False"/>
       <Setter Property="IsReadOnly" Value="True"/>
     </Style>
     <Style Selector="DataGridColumnHeader">
@@ -205,5 +205,5 @@
     <Style Selector="ListBoxItem:selected">
       <Setter Property="Background" Value="{StaticResource AccentDark}"/>
     </Style>
-  </Application.Resources>
+  </Application.Styles>
 </Application>
