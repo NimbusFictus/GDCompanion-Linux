@@ -3,7 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform;
-using Avalonia.Shapes;
+using Avalonia.Controls.Shapes;
 using Avalonia.VisualTree;
 using GrimDawnCompanion.Core;
 using System.Diagnostics;
