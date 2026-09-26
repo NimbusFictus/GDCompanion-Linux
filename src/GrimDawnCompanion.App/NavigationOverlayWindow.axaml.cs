@@ -97,7 +97,7 @@ public partial class NavigationOverlayWindow : Window
             {
                 Width = markerSize,
                 Height = markerSize,
-                Fill = new SolidColorBrush((Color)ColorConverter.Parse(PoiColor(point.Marker.Category))),
+                Fill = new SolidColorBrush((Color)Color.Parse(PoiColor(point.Marker.Category))),
                 Stroke = new SolidColorBrush(Color.FromArgb(220, 8, 17, 29)),
                 StrokeThickness = Math.Max(1, 1.25 * glyphScale),
                 Opacity = point.IsDistant ? 0.88 : 0.98
@@ -127,7 +127,7 @@ public partial class NavigationOverlayWindow : Window
             Width = size,
             Height = size,
             Points = points,
-            Fill = new SolidColorBrush((Color)ColorConverter.Parse("#FFFFC44D")),
+            Fill = new SolidColorBrush((Color)Color.Parse("#FFFFC44D")),
             Stroke = new SolidColorBrush(Color.FromArgb(235, 8, 17, 29)),
             StrokeThickness = Math.Max(1.2, size / 9),
             Stretch = Stretch.None
@@ -137,7 +137,7 @@ public partial class NavigationOverlayWindow : Window
     private void UpdateHoverTooltip(GameSurface surface, IReadOnlyList<HoverTarget> targets, double surfaceWidth, double surfaceHeight)
     {
         // Get cursor position relative to this window
-        var client = PlatformImpl!.ClientPosition;
+        var client = this.Position;
         var cursorX = client.X - Position.X;
         var cursorY = client.Y - Position.Y;
 
@@ -204,7 +204,7 @@ public partial class NavigationOverlayWindow : Window
         _ => "#FF42E8C6"
     };
 
-    private static bool TryGetGameSurface(int? gameProcessId, out GameSurface surface)
+    private bool TryGetGameSurface(int? gameProcessId, out GameSurface surface)
     {
         surface = default;
         if (gameProcessId is not int processId) return false;

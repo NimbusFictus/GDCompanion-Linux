@@ -6,6 +6,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.Layout;
 using GrimDawnCompanion.Core;
 using System.ComponentModel;
 using System.IO;
@@ -96,7 +97,7 @@ public partial class MainWindow : Window
         if (MaximizeGlyph != null)
             MaximizeGlyph.Data = Geometry.Parse(isMaximized ? "M 3,1 L 11,1 11,9 9,9 M 9,3 L 1,3 1,11 9,11 Z" : "M 1,1 L 11,1 11,11 1,11 Z");
         if (MaximizeButton != null)
-            MaximizeButton.ToolTip = isMaximized ? "Restore Down" : "Maximize";
+            ToolTip.SetTip(MaximizeButton, isMaximized ? "Restore Down" : "Maximize");
     }
 
     private async Task InitializeAsync()
@@ -247,7 +248,7 @@ public partial class MainWindow : Window
             _viewModel.NavigationAvailable = _bridge.SupportsNavigationOverlay && _navigationCatalog is not null;
             _viewModel.NavigationActive = false;
             ConnectButton.Content = "Disconnect";
-            ConnectButton.Background = (Brush)FindResource("Danger");
+            ConnectButton.Background = (Brush)this.FindResource("Danger");
             ConnectButton.Foreground = Brushes.White;
             UpdateNavigationUi();
             SetStatus("Bridge active", $"Game process {_bridge.ProcessId} • {handshake}", 100);
@@ -282,8 +283,8 @@ public partial class MainWindow : Window
             _viewModel.NavigationActive = false;
             _viewModel.NotifyConnectionChanged();
             ConnectButton.Content = "Connect to Game";
-            ConnectButton.Background = (Brush)FindResource("Accent");
-            ConnectButton.Foreground = (Brush)FindResource("AccentForeground");
+            ConnectButton.Background = (Brush)this.FindResource("Accent");
+            ConnectButton.Foreground = (Brush)this.FindResource("AccentForeground");
             UpdateNavigationUi();
             SetStatus(gameWasRunning ? "Bridge disabled" : "Connection cleared",
                 gameWasRunning ? "The hook was removed and the bridge unloaded. Grim Dawn can remain open." : "Grim Dawn had already closed; the stale local connection was cleared.", 100);
@@ -623,9 +624,9 @@ public partial class MainWindow : Window
         NavigationQuestBox.IsEnabled = available && !_navigationBusy;
         NavigationPoiBox.IsEnabled = available && !_navigationBusy;
         NavigationToggleButton.Content = _viewModel.NavigationActive ? "Disable Radar Overlay" : "Enable Radar Overlay";
-        NavigationToggleButton.Background = (Brush)FindResource(_viewModel.NavigationActive ? "Danger" : "Accent");
-        NavigationToggleButton.Foreground = _viewModel.NavigationActive ? Brushes.White : (Brush)FindResource("AccentForeground");
-        NavigationStatusDot.Fill = (Brush)FindResource(_viewModel.NavigationActive ? "Accent" : "SecondaryText");
+        NavigationToggleButton.Background = (Brush)this.FindResource(_viewModel.NavigationActive ? "Danger" : "Accent");
+        NavigationToggleButton.Foreground = _viewModel.NavigationActive ? Brushes.White : (Brush)this.FindResource("AccentForeground");
+        NavigationStatusDot.Fill = (Brush)this.FindResource(_viewModel.NavigationActive ? "Accent" : "SecondaryText");
         _viewModel.NavigationStatusText = _navigationBusy ? "Updating the radar filters…" :
             _viewModel.NavigationActive ? "Active — the click-through radar appears while Grim Dawn is in the foreground." :
             available ? $"Ready — {_navigationCatalog!.Markers.Count:N0} installed locations indexed." :
@@ -990,7 +991,7 @@ public partial class MainWindow : Window
         foreach (var element in new Control[] { CatalogPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage })
             element.IsVisible = element == page;
         foreach (var button in new[] { CatalogNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav })
-            button.Background = button == active ? (Brush)FindResource("AccentDark") : Brushes.Transparent;
+            button.Background = button == active ? (Brush)this.FindResource("AccentDark") : Brushes.Transparent;
         PageTitle.Text = title; PageSubtitle.Text = subtitle;
     }
 
@@ -1029,12 +1030,12 @@ public partial class MainWindow : Window
                     new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) },
                     new StackPanel
                     {
-                        Orientation = Orientation.Horizontal,
-                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Orientation = global::Avalonia.Layout.Orientation.Horizontal,
+                        HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Right,
                         Children =
                         {
-                            new Button { Content = "No", Tag = false, Margin = new Thickness(0, 0, 8, 0), Classes = "secondary" },
-                            new Button { Content = "Yes", Tag = true, Classes = "primary" }
+                            new Button { Content = "No", Tag = false, Margin = new Thickness(0, 0, 8, 0), Classes = { "secondary" } },
+                            new Button { Content = "Yes", Tag = true, Classes = { "primary" } }
                         }
                     }
                 }

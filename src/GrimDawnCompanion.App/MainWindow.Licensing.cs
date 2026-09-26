@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -23,13 +25,16 @@ public partial class MainWindow
             Title = file == "LICENSE" ? "GNU General Public License v3.0" : "Third-Party Notices",
             Width = 800, Height = 600,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new TextBox
+            Content = new ScrollViewer
             {
-                Text = text,
-                IsReadOnly = true,
-                TextWrapping = TextWrapping.Wrap,
                 VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
-                Margin = new Thickness(16)
+                Content = new TextBox
+                {
+                    Text = text,
+                    IsReadOnly = true,
+                    TextWrapping = TextWrapping.Wrap,
+                    Margin = new Thickness(16)
+                }
             }
         };
         await dialog.ShowDialog(this);

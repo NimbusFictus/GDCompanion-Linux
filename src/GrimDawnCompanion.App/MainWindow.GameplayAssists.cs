@@ -50,8 +50,8 @@ public partial class MainWindow
     private void SetAssistIndicator(bool active, bool stopping = false)
     {
         AssistIndicatorText.Text = stopping ? "Assists Stopping" : active ? "Assists Active" : "Assists Inactive";
-        AssistStatusBadge.Background = (Brush)FindResource(active || stopping ? "AccentDark" : "PanelRaised");
-        AssistStatusDot.Fill = (Brush)FindResource(active || stopping ? "Accent" : "SecondaryText");
+        AssistStatusBadge.Background = (Brush)this.FindResource(active || stopping ? "AccentDark" : "PanelRaised");
+        AssistStatusDot.Fill = (Brush)this.FindResource(active || stopping ? "Accent" : "SecondaryText");
     }
 
     private void RenderAssistStatus(GameplayAssistStatus state, bool forceSelection = false)

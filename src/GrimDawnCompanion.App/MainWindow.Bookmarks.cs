@@ -42,9 +42,9 @@ public partial class MainWindow
         if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift) return;
         // Map Avalonia key to a virtual key code for BookmarkHotkey
         var vk = (int)key;
-        var modifiers = (Keyboard.Modifiers & (RawInputModifiers.Control) != 0 ? 2 : 0) |
-                        (Keyboard.Modifiers & RawInputModifiers.Alt != 0 ? 1 : 0) |
-                        (Keyboard.Modifiers & RawInputModifiers.Shift != 0 ? 4 : 0);
+        var modifiers = ((e.KeyModifiers & KeyModifiers.Control) != 0 ? 2 : 0) |
+                        ((e.KeyModifiers & KeyModifiers.Alt) != 0 ? 1 : 0) |
+                        ((e.KeyModifiers & KeyModifiers.Shift) != 0 ? 4 : 0);
         var candidate = new BookmarkHotkey(vk, modifiers);
         try { candidate.Validate(); _pendingBookmarkHotkey = candidate; BookmarkHotkeyBox.Text = candidate.ToString(); }
         catch (Exception ex) { _pendingBookmarkHotkey = null; BookmarkHotkeyBox.Text = ex.Message; }

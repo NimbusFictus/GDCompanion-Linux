@@ -182,6 +182,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value; OnPropertyChanged(property); return true;
     }
-    private void OnPropertyChanged([CallerMemberName] string? property = null) => Dispatcher.Post(() => PropertyChanged?.Invoke(this, new(property)), DispatcherPriority.Background);
+    private void OnPropertyChanged([CallerMemberName] string? property = null) => Dispatcher.UIThread.Post(() => PropertyChanged?.Invoke(this, new(property)), DispatcherPriority.Background);
     public event PropertyChangedEventHandler? PropertyChanged;
 }
