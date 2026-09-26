@@ -420,7 +420,7 @@ public partial class MainWindow : Window
         if (_viewModel.SelectedToken is null || sender is not Button button || button.Tag is not string action) return;
         var present = action == "grant";
         var verb = present ? "grant" : "remove";
-        if (!await ShowConfirmDialogAsync($"{char.ToUpperInvariant(verb[0]) + verb[1..]} quest token "{_viewModel.SelectedToken.Name}"?\n\nThis changes quest progression and can affect related quests. Back up the character first, and continue only if you understand this token's effect.",
+        if (!await ShowConfirmDialogAsync($"{char.ToUpperInvariant(verb[0]) + verb[1..]} quest token \"{_viewModel.SelectedToken.Name}\"?\n\nThis changes quest progression and can affect related quests. Back up the character first, and continue only if you understand this token's effect.",
             "Confirm Quest Token Change")) return;
         try
         {
