@@ -35,30 +35,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ItemRecord> Items { get; } = [];
     public ObservableCollection<string> Categories { get; } = ["All Categories"];
     public ObservableCollection<string> Sources { get; } = ["All Content"];
-    public DataGridCollectionView ItemsView { get; }
+    public ObservableCollection<ItemRecord> FilteredItems { get; } = [];
     public ObservableCollection<SymbolVerification> Symbols { get; } = [];
     public ObservableCollection<ItemRecord> Blueprints { get; } = [];
     public ObservableCollection<QuestTokenRecord> QuestTokens { get; } = [];
     public ObservableCollection<PositionBookmark> PositionBookmarks { get; } = [];
-    public DataGridCollectionView BlueprintsView { get; }
-    public DataGridCollectionView QuestTokensView { get; }
+    public ObservableCollection<ItemRecord> FilteredBlueprints { get; } = [];
+    public ObservableCollection<QuestTokenRecord> FilteredQuestTokens { get; } = [];
 
     public MainViewModel()
     {
-        ItemsView = new DataGridCollectionView(Items);
-        ItemsView.Filter = FilterItem;
-        ItemsView.SortDescriptions.Add(new DataGridSortDescription(nameof(ItemRecord.Name), ListSortDirection.Ascending));
-        BlueprintsView = new DataGridCollectionView(Blueprints);
-        BlueprintsView.Filter = value => value is ItemRecord item && Matches(item, BlueprintSearch);
-        BlueprintsView.SortDescriptions.Add(new DataGridSortDescription(nameof(ItemRecord.Name), ListSortDirection.Ascending));
-        QuestTokensView = new DataGridCollectionView(QuestTokens);
-        QuestTokensView.Filter = value => value is QuestTokenRecord token && (string.IsNullOrWhiteSpace(TokenSearch) || token.Name.Contains(TokenSearch, StringComparison.OrdinalIgnoreCase) || token.Source.Contains(TokenSearch, StringComparison.OrdinalIgnoreCase));
-        QuestTokensView.SortDescriptions.Add(new DataGridSortDescription(nameof(QuestTokenRecord.Name), ListSortDirection.Ascending));
+        RefreshFilteredItems();
+        RefreshFilteredBlueprints();
+        RefreshFilteredQuestTokens();
     }
 
-    public string SearchText { get => _searchText; set { if (Set(ref _searchText, value)) RefreshFilter(); } }
-    public string SelectedCategory { get => _selectedCategory; set { if (Set(ref _selectedCategory, string.IsNullOrWhiteSpace(value) ? "All Categories" : value)) RefreshFilter(); } }
-    public string SelectedSource { get => _selectedSource; set { if (Set(ref _selectedSource, string.IsNullOrWhiteSpace(value) ? "All Content" : value)) RefreshFilter(); } }
+    public string SearchText { get => _searchText; set { if (Set(ref _searchText, value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
+    public string SelectedCategory { get => _selectedCategory; set { if (Set(ref _selectedCategory, string.IsNullOrWhiteSpace(value) ? "All Categories" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
+    public string SelectedSource { get => _selectedSource; set { if (Set(ref _selectedSource, string.IsNullOrWhiteSpace(value) ? "All Content" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
     public ItemAffixIndex AffixIndex { get; private set; } = new([]);
     public ObservableCollection<AffixChoice> PrefixChoices { get; } = [AffixChoice.None];
     public ObservableCollection<AffixChoice> SuffixChoices { get; } = [AffixChoice.None];
@@ -86,9 +80,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string ConnectionText => IsConnected ? "Active" : "Disabled";
     public string GameDirectory { get => _gameDirectory; set => Set(ref _gameDirectory, value); }
     public CompatibilityReport? Compatibility { get => _compatibility; set => Set(ref _compatibility, value); }
-    public string ItemCountText => $"{ItemsView.Count:N0} of {Items.Count:N0} items";
-    public string BlueprintSearch { get => _blueprintSearch; set { if (Set(ref _blueprintSearch, value)) { BlueprintsView.Refresh(); OnPropertyChanged(nameof(BlueprintCountText)); } } }
-    public string TokenSearch { get => _tokenSearch; set { if (Set(ref _tokenSearch, value)) { QuestTokensView.Refresh(); OnPropertyChanged(nameof(TokenCountText)); } } }
+    public string ItemCountText => $"{FilteredItems.Count:N0} of {Items.Count:N0} items";
+    public string BlueprintSearch { get => _blueprintSearch; set { if (Set(ref _blueprintSearch, value)) { RefreshFilteredBlueprints(); OnPropertyChanged(nameof(BlueprintCountText)); } } }
+    public string TokenSearch { get => _tokenSearch; set { if (Set(ref _tokenSearch, value)) { RefreshFilteredQuestTokens(); OnPropertyChanged(nameof(TokenCountText)); } } }
     public ItemRecord? SelectedBlueprint { get => _selectedBlueprint; set => Set(ref _selectedBlueprint, value); }
     public QuestTokenRecord? SelectedToken { get => _selectedToken; set { if (Set(ref _selectedToken, value)) TokenState = "Not Checked"; } }
     public string TokenState { get => _tokenState; set => Set(ref _tokenState, value); }
@@ -101,8 +95,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool NavigationAvailable { get => _navigationAvailable; set => Set(ref _navigationAvailable, value); }
     public bool NavigationActive { get => _navigationActive; set => Set(ref _navigationActive, value); }
     public string NavigationStatusText { get => _navigationStatusText; set => Set(ref _navigationStatusText, value); }
-    public string BlueprintCountText => $"{BlueprintsView.Count:N0} formulas";
-    public string TokenCountText => $"{QuestTokensView.Count:N0} tokens";
+    public string BlueprintCountText => $"{FilteredBlueprints.Count:N0} formulas";
+    public string TokenCountText => $"{FilteredQuestTokens.Count:N0} tokens";
 
     public void SetCatalog(CatalogDocument document)
     {
@@ -122,11 +116,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _selectedSource = "All Content";
         OnPropertyChanged(nameof(SelectedCategory));
         OnPropertyChanged(nameof(SelectedSource));
-        ItemsView.Refresh();
+        RefreshFilteredItems();
         OnPropertyChanged(nameof(ItemCountText));
-        SelectedItem ??= Items.FirstOrDefault();
+        SelectedItem ??= FilteredItems.FirstOrDefault();
         RefreshAffixes();
-        SelectedBlueprint ??= Blueprints.FirstOrDefault();
+        SelectedBlueprint ??= FilteredBlueprints.FirstOrDefault();
         OnPropertyChanged(nameof(BlueprintCountText));
     }
 
@@ -134,8 +128,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         QuestTokens.Clear();
         foreach (var token in tokens) QuestTokens.Add(token);
-        QuestTokensView.Refresh();
-        SelectedToken = QuestTokens.FirstOrDefault();
+        RefreshFilteredQuestTokens();
+        SelectedToken = FilteredQuestTokens.FirstOrDefault();
         OnPropertyChanged(nameof(TokenCountText));
     }
 
@@ -148,11 +142,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     public void NotifyConnectionChanged() { OnPropertyChanged(nameof(IsConnected)); OnPropertyChanged(nameof(ConnectionText)); }
 
-    private void RefreshFilter() { ItemsView.Refresh(); OnPropertyChanged(nameof(ItemCountText)); }
-
-    private bool FilterItem(object value)
+    private void RefreshFilteredItems()
     {
-        if (value is not ItemRecord item) return false;
+        FilteredItems.Clear();
+        foreach (var item in Items.Where(x => FilterItem(x)).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+            FilteredItems.Add(item);
+    }
+
+    private void RefreshFilteredBlueprints()
+    {
+        FilteredBlueprints.Clear();
+        foreach (var item in Blueprints.Where(x => Matches(x, BlueprintSearch)).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+            FilteredBlueprints.Add(item);
+    }
+
+    private void RefreshFilteredQuestTokens()
+    {
+        FilteredQuestTokens.Clear();
+        foreach (var token in QuestTokens.Where(x => string.IsNullOrWhiteSpace(TokenSearch) || x.Name.Contains(TokenSearch, StringComparison.OrdinalIgnoreCase) || x.Source.Contains(TokenSearch, StringComparison.OrdinalIgnoreCase)).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+            FilteredQuestTokens.Add(token);
+    }
+
+    private bool FilterItem(ItemRecord item)
+    {
         if (SelectedCategory != "All Categories" && item.Category != SelectedCategory) return false;
         if (SelectedSource != "All Content" && item.Source != SelectedSource) return false;
         if (string.IsNullOrWhiteSpace(SearchText)) return true;
