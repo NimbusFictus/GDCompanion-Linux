@@ -53,7 +53,7 @@ internal static class ReleasePackagingRegression
             if(relative.Contains("/bin/") || relative.Contains("/obj/") || relative.Contains("/Data/")) continue;
             require(manifest.Contains(relative), "source release includes " + relative);
         }
-        var markup = XDocument.Load(Path.Combine(root,"src","GrimDawnCompanion.App","MainWindow.xaml"));
+        var markup = XDocument.Load(Path.Combine(root,"src","GrimDawnCompanion.App","MainWindow.axaml"));
         require(markup.Descendants().Attributes("Text").Any(a=>a.Value.StartsWith("GPLv3 — Copyright © 2026 BunniBranch")) &&
             markup.Descendants().Attributes("Click").Count(a=>a.Value=="OpenLicenseNotice")==2,
             "Settings includes the approved GPL notice and two local license viewers");

@@ -1,0 +1,209 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="GrimDawnCompanion.App.App">
+  <Application.Resources>
+    <FontFamily x:Key="SidebarBrandFont">/Assets/Fonts/#Pirata One</FontFamily>
+    <SolidColorBrush x:Key="AppBackground" Color="#09111F"/>
+    <SolidColorBrush x:Key="PanelBackground" Color="#111C2E"/>
+    <SolidColorBrush x:Key="PanelRaised" Color="#17243A"/>
+    <SolidColorBrush x:Key="BorderBrush" Color="#263754"/>
+    <SolidColorBrush x:Key="PrimaryText" Color="#F2F6FC"/>
+    <SolidColorBrush x:Key="SecondaryText" Color="#9AAAC2"/>
+    <SolidColorBrush x:Key="Accent" Color="#55D6BE"/>
+    <SolidColorBrush x:Key="AccentDark" Color="#163F43"/>
+    <SolidColorBrush x:Key="AccentForeground" Color="#03110E"/>
+    <SolidColorBrush x:Key="Danger" Color="#FF6B7A"/>
+    <DataTemplate x:Key="AffixChoiceTemplate">
+      <StackPanel MaxWidth="420" ToolTip.Tip="{Binding Tooltip}">
+        <TextBlock Text="{Binding Display}" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" TextTrimming="CharacterEllipsis" MaxHeight="32" FontSize="11" Foreground="{StaticResource SecondaryText}" MaxWidth="420">
+          <TextBlock.Style><Style Selector="TextBlock"><Setter Property="Margin" Value="0,3,0,0"/><Style.Triggers><DataTrigger Binding="{Binding Detail}" Value=""><Setter Property="IsVisible" Value="False"/></DataTrigger></Style.Triggers></Style></TextBlock.Style>
+        </TextBlock>
+      </StackPanel>
+    </DataTemplate>
+
+    <Style Selector="TextBlock">
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+    </Style>
+    <Style Selector=":isControl">
+      <Setter Property="FontFamily" Value="Segoe UI Variable Text, Segoe UI"/>
+      <Setter Property="FontSize" Value="14"/>
+    </Style>
+    <Style Selector="Border.card">
+      <Setter Property="Background" Value="{StaticResource PanelBackground}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="CornerRadius" Value="12"/>
+      <Setter Property="Padding" Value="20"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{StaticResource Accent}"/>
+      <Setter Property="Foreground" Value="{StaticResource AccentForeground}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="18,10"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border x:Name="Surface" Background="{TemplateBinding Background}" CornerRadius="7" Padding="{TemplateBinding Padding}">
+              <TextBlock Text="{TemplateBinding Content}"
+                         Foreground="{TemplateBinding Foreground}"
+                         FontFamily="{TemplateBinding FontFamily}"
+                         FontSize="{TemplateBinding FontSize}"
+                         FontWeight="{TemplateBinding FontWeight}"
+                         HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                         VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ Border#Surface">
+      <Setter Property="Opacity" Value="0.88"/>
+    </Style>
+    <Style Selector="Button.primary:disabled /template/ Border#Surface">
+      <Setter Property="Opacity" Value="0.38"/>
+    </Style>
+    <Style Selector="Button.secondary" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="Background" Value="{StaticResource PanelRaised}"/>
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Button.secondary" BasedOn="{StaticResource Button.primary}">
+      <Setter Property="Background" Value="{StaticResource PanelRaised}"/>
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+    <Style Selector="Button.nav" BasedOn="{StaticResource Button.secondary}">
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Margin" Value="0,3"/>
+      <Setter Property="Padding" Value="16,12"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Background" Value="Transparent"/>
+    </Style>
+    <Style Selector="Button.titlebar">
+      <Setter Property="Width" Value="46"/>
+      <Setter Property="Height" Value="43"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource SecondaryText}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Cursor" Value="Arrow"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border x:Name="TitleButtonSurface" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style Selector="Button.titlebar:pointerover /template/ Border#TitleButtonSurface">
+      <Setter Property="Background" Value="#263754"/>
+    </Style>
+    <Style Selector="Button.titlebar:pointerover">
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+    </Style>
+    <Style Selector="Button.titlebar:pressed /template/ Border#TitleButtonSurface">
+      <Setter Property="Background" Value="#354866"/>
+    </Style>
+    <Style Selector="Button.closeTitleBar" BasedOn="{StaticResource Button.titlebar}">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate>
+            <Border x:Name="CloseButtonSurface" Background="{TemplateBinding Background}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style Selector="Button.closeTitleBar:pointerover /template/ Border#CloseButtonSurface">
+      <Setter Property="Background" Value="#C42B1C"/>
+    </Style>
+    <Style Selector="Button.closeTitleBar:pointerover">
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="Button.closeTitleBar:pressed /template/ Border#CloseButtonSurface">
+      <Setter Property="Background" Value="#A51D12"/>
+    </Style>
+    <Style Selector="TextBox">
+      <Setter Property="Background" Value="{StaticResource PanelRaised}"/>
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="CaretBrush" Value="{StaticResource Accent}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="12,9"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Background" Value="{StaticResource PanelRaised}"/>
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="11,8"/>
+      <Setter Property="MaxDropDownHeight" Value="360"/>
+    </Style>
+    <Style Selector="DataGrid">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+      <Setter Property="HorizontalGridLinesBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="RowBackground" Value="Transparent"/>
+      <Setter Property="HeadersVisibility" Value="Column"/>
+      <Setter Property="RowHeight" Value="38"/>
+      <Setter Property="ColumnHeaderHeight" Value="42"/>
+      <Setter Property="CanUserAddRows" Value="False"/>
+      <Setter Property="CanUserDeleteRows" Value="False"/>
+      <Setter Property="IsReadOnly" Value="True"/>
+    </Style>
+    <Style Selector="DataGridColumnHeader">
+      <Setter Property="Background" Value="{StaticResource PanelRaised}"/>
+      <Setter Property="Foreground" Value="{StaticResource SecondaryText}"/>
+      <Setter Property="BorderBrush" Value="{StaticResource BorderBrush}"/>
+      <Setter Property="Padding" Value="10,0"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="DataGridCell">
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="10,0"/>
+    </Style>
+    <Style Selector="DataGridCell:selected">
+      <Setter Property="Background" Value="{StaticResource AccentDark}"/>
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+    </Style>
+    <Style Selector="TabControl">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+    </Style>
+    <Style Selector="TabItem">
+      <Setter Property="Foreground" Value="{StaticResource SecondaryText}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Padding" Value="17,10"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+      <Setter Property="Cursor" Value="Hand"/>
+    </Style>
+    <Style Selector="TabItem:selected">
+      <Setter Property="Background" Value="{StaticResource AccentDark}"/>
+      <Setter Property="Foreground" Value="{StaticResource Accent}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="ListBox">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="Foreground" Value="{StaticResource PrimaryText}"/>
+      <Setter Property="Padding" Value="10,8"/>
+    </Style>
+    <Style Selector="ListBoxItem:selected">
+      <Setter Property="Background" Value="{StaticResource AccentDark}"/>
+    </Style>
+  </Application.Resources>
+</Application>

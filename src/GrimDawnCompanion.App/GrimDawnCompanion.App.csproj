@@ -1,20 +1,20 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
-    <UseWPF>true</UseWPF>
+    <TargetFramework>net8.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Platforms>x64</Platforms>
-    <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>GDCompanion</AssemblyName>
     <Version>2.3.91</Version>
     <Product>GDCompanion</Product>
     <Authors>BunniBranch</Authors>
     <Company>BunniBranch</Company>
-    <ApplicationManifest>app.manifest</ApplicationManifest>
-    <ApplicationIcon Condition="Exists('Assets\GrimDawnCompanion.ico')">Assets\GrimDawnCompanion.ico</ApplicationIcon>
+    <ApplicationIcon Condition="Exists('Assets/GrimDawnCompanion.ico')">Assets/GrimDawnCompanion.ico</ApplicationIcon>
   </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia.Desktop" Version="11.*" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.*" />
+  </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\LICENSE;..\..\COPYRIGHT.md;..\..\THIRD-PARTY-NOTICES.md">
       <Link>%(Filename)%(Extension)</Link>
@@ -26,8 +26,8 @@
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
     <ProjectReference Include="..\GrimDawnCompanion.Core\GrimDawnCompanion.Core.csproj" />
-    <Resource Include="Assets\WardenLantern-titlebar.png" Condition="Exists('Assets\WardenLantern-titlebar.png')" />
-    <Resource Include="Assets\Fonts\PirataOne-Regular.ttf" />
+    <AvaloniaResource Include="Assets\WardenLantern-titlebar.png" Condition="Exists('Assets\WardenLantern-titlebar.png')" />
+    <AvaloniaResource Include="Assets\Fonts\PirataOne-Regular.ttf" />
     <Content Include="Assets\Fonts\OFL.txt">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
@@ -35,7 +35,7 @@
     <!-- Generated game data must never be embedded or distributed. -->
     <None Remove="Data\**" />
     <Content Remove="Data\**" />
-    <Resource Remove="Data\**" />
+    <AvaloniaResource Remove="Data\**" />
     <EmbeddedResource Remove="Data\**" />
   </ItemGroup>
 </Project>

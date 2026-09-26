@@ -1,8 +1,9 @@
+using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Media;
+using Avalonia.Threading;
 using GrimDawnCompanion.Core;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using System.Windows.Threading;
 
 namespace GrimDawnCompanion.App;
 
@@ -109,7 +110,6 @@ public partial class MainWindow
 
     private async void ToggleGameplayAssist(object sender, RoutedEventArgs e)
     {
-        // Click is user-only: rendering checked states must never issue commands.
         if (_assistChanging || _assistSuspended || _assistStatus is null || _assistStatus.PlayerId == 0) return;
         var box = (CheckBox)sender;
         uint flag = box == AssistInvincibleBox ? 1u : box == AssistEnergyBox ? 2u : box == AssistCooldownBox ? 4u : 8u;
@@ -117,7 +117,7 @@ public partial class MainWindow
         await ChangeGameplayAssistsAsync(_assistStatus, change);
     }
 
-    private void GameplayAssistSpeedChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void GameplayAssistSpeedChanged(object? sender, RangeBaseValueChangedEventArgs e)
     {
         if (_assistRendering || _assistChanging || _assistSuspended || _assistStatus is null || (_assistStatus.Mask & 8) == 0) return;
         _assistSpeedTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
@@ -144,7 +144,6 @@ public partial class MainWindow
         var gateHeld = false;
         try
         {
-            // Queue behind an in-flight status check instead of silently dropping a click.
             await _assistGate.WaitAsync(_lifetime.Token);
             gateHeld = true;
             if (operation != _assistOperation || _assistSuspended || _shutdownStarted || !change.MatchesContext(inspected, _assistStatus)) return;
@@ -164,7 +163,6 @@ public partial class MainWindow
         {
             if (gateHeld) _assistGate.Release();
             _assistChanging = false;
-            // A stale context restores the latest confirmed state.
             if (!_assistSuspended && _assistStatus is not null) RenderAssistStatus(_assistStatus, true);
         }
     }

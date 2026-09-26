@@ -62,7 +62,7 @@ internal static class CharacterResourceRegressionTests
             }
         }
         finally {client.DisposeAsync().AsTask().GetAwaiter().GetResult();}
-        var doc=XDocument.Load(Path.Combine(root,"src/GrimDawnCompanion.App/MainWindow.xaml"));
+        var doc=XDocument.Load(Path.Combine(root,"src/GrimDawnCompanion.App/MainWindow.axaml"));
         require(doc.Descendants().Count(e=>(string?)e.Attribute("Click")=="SetCharacterResource")==4 &&
             !doc.Descendants().Any(e=>(string?)e.Attribute("Click")=="AddCharacterResource"),"all four resource controls use Set instead of Add");
         require(doc.Descendants().Any(e=>(string?)e.Attribute("Content")=="Level Character"),"level action is titled Level Character");

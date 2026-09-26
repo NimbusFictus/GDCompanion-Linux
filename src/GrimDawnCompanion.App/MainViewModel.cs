@@ -1,8 +1,10 @@
+using Avalonia.Collections;
+using Avalonia.Data;
+using Avalonia.Threading;
 using GrimDawnCompanion.Core;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
-using System.Windows.Data;
 
 namespace GrimDawnCompanion.App;
 
@@ -33,25 +35,25 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ItemRecord> Items { get; } = [];
     public ObservableCollection<string> Categories { get; } = ["All Categories"];
     public ObservableCollection<string> Sources { get; } = ["All Content"];
-    public ICollectionView ItemsView { get; }
+    public DataGridCollectionView ItemsView { get; }
     public ObservableCollection<SymbolVerification> Symbols { get; } = [];
     public ObservableCollection<ItemRecord> Blueprints { get; } = [];
     public ObservableCollection<QuestTokenRecord> QuestTokens { get; } = [];
     public ObservableCollection<PositionBookmark> PositionBookmarks { get; } = [];
-    public ICollectionView BlueprintsView { get; }
-    public ICollectionView QuestTokensView { get; }
+    public DataGridCollectionView BlueprintsView { get; }
+    public DataGridCollectionView QuestTokensView { get; }
 
     public MainViewModel()
     {
-        ItemsView = CollectionViewSource.GetDefaultView(Items);
+        ItemsView = new DataGridCollectionView(Items);
         ItemsView.Filter = FilterItem;
-        ItemsView.SortDescriptions.Add(new(nameof(ItemRecord.Name), ListSortDirection.Ascending));
-        BlueprintsView = CollectionViewSource.GetDefaultView(Blueprints);
+        ItemsView.SortDescriptions.Add(new DataGridSortDescription(nameof(ItemRecord.Name), ListSortDirection.Ascending));
+        BlueprintsView = new DataGridCollectionView(Blueprints);
         BlueprintsView.Filter = value => value is ItemRecord item && Matches(item, BlueprintSearch);
-        BlueprintsView.SortDescriptions.Add(new(nameof(ItemRecord.Name), ListSortDirection.Ascending));
-        QuestTokensView = CollectionViewSource.GetDefaultView(QuestTokens);
+        BlueprintsView.SortDescriptions.Add(new DataGridSortDescription(nameof(ItemRecord.Name), ListSortDirection.Ascending));
+        QuestTokensView = new DataGridCollectionView(QuestTokens);
         QuestTokensView.Filter = value => value is QuestTokenRecord token && (string.IsNullOrWhiteSpace(TokenSearch) || token.Name.Contains(TokenSearch, StringComparison.OrdinalIgnoreCase) || token.Source.Contains(TokenSearch, StringComparison.OrdinalIgnoreCase));
-        QuestTokensView.SortDescriptions.Add(new(nameof(QuestTokenRecord.Name), ListSortDirection.Ascending));
+        QuestTokensView.SortDescriptions.Add(new DataGridSortDescription(nameof(QuestTokenRecord.Name), ListSortDirection.Ascending));
     }
 
     public string SearchText { get => _searchText; set { if (Set(ref _searchText, value)) RefreshFilter(); } }
@@ -84,7 +86,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string ConnectionText => IsConnected ? "Active" : "Disabled";
     public string GameDirectory { get => _gameDirectory; set => Set(ref _gameDirectory, value); }
     public CompatibilityReport? Compatibility { get => _compatibility; set => Set(ref _compatibility, value); }
-    public string ItemCountText => $"{ItemsView.Cast<object>().Count():N0} of {Items.Count:N0} items";
+    public string ItemCountText => $"{ItemsView.Count:N0} of {Items.Count:N0} items";
     public string BlueprintSearch { get => _blueprintSearch; set { if (Set(ref _blueprintSearch, value)) { BlueprintsView.Refresh(); OnPropertyChanged(nameof(BlueprintCountText)); } } }
     public string TokenSearch { get => _tokenSearch; set { if (Set(ref _tokenSearch, value)) { QuestTokensView.Refresh(); OnPropertyChanged(nameof(TokenCountText)); } } }
     public ItemRecord? SelectedBlueprint { get => _selectedBlueprint; set => Set(ref _selectedBlueprint, value); }
@@ -99,8 +101,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool NavigationAvailable { get => _navigationAvailable; set => Set(ref _navigationAvailable, value); }
     public bool NavigationActive { get => _navigationActive; set => Set(ref _navigationActive, value); }
     public string NavigationStatusText { get => _navigationStatusText; set => Set(ref _navigationStatusText, value); }
-    public string BlueprintCountText => $"{BlueprintsView.Cast<object>().Count():N0} formulas";
-    public string TokenCountText => $"{QuestTokensView.Cast<object>().Count():N0} tokens";
+    public string BlueprintCountText => $"{BlueprintsView.Count:N0} formulas";
+    public string TokenCountText => $"{QuestTokensView.Count:N0} tokens";
 
     public void SetCatalog(CatalogDocument document)
     {
@@ -168,6 +170,6 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (EqualityComparer<T>.Default.Equals(field, value)) return false;
         field = value; OnPropertyChanged(property); return true;
     }
-    private void OnPropertyChanged([CallerMemberName] string? property = null) => PropertyChanged?.Invoke(this, new(property));
+    private void OnPropertyChanged([CallerMemberName] string? property = null) => Dispatcher.Post(() => PropertyChanged?.Invoke(this, new(property)), DispatcherPriority.Background);
     public event PropertyChangedEventHandler? PropertyChanged;
 }

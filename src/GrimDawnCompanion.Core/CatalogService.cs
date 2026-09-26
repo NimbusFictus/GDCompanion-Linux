@@ -330,9 +330,9 @@ public sealed partial class CatalogService
     {
         var path = preferred ?? Path.Combine(CompanionDataPaths.DirectoryPath, "CatalogWork");
         Directory.CreateDirectory(path);
-        var buffer = new StringBuilder(1024);
-        if (GetShortPathName(path, buffer, buffer.Capacity) > 0) path = buffer.ToString();
-        if (path.Contains('.')) throw new InvalidOperationException("ArchiveTool cannot extract to a path containing a period. Move the application cache to a Windows profile path without periods.");
+        // On Linux, 8.3 short paths do not exist. The path is used as-is.
+        // The period check is retained for Windows compatibility when running under Wine.
+        if (path.Contains('.')) throw new InvalidOperationException("ArchiveTool cannot extract to a path containing a period. Move the application cache to a path without periods.");
         return path;
     }
 
@@ -344,9 +344,6 @@ public sealed partial class CatalogService
         if (!fullTarget.StartsWith(fullParent, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Refusing to delete a catalog path outside its work directory.");
         Directory.Delete(fullTarget, true);
     }
-
-    [DllImport("kernel32.dll", EntryPoint = "GetShortPathNameW", CharSet = CharSet.Unicode)]
-    private static extern uint GetShortPathName(string longPath, StringBuilder shortPath, int bufferLength);
 
     [GeneratedRegex("^\\((\\d+)/(\\d+)\\)")]
     private static partial Regex ArchiveProgressRegex();

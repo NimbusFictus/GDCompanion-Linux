@@ -8,7 +8,7 @@ internal static class CatalogFirstRunRegression
         var project = XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "GrimDawnCompanion.App.csproj"));
         require(!project.Descendants().Attributes("Include").Any(a => a.Value.Contains("catalog.json")),
             "app project does not bundle a generated catalog");
-        var startup = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.xaml.cs"));
+        var startup = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.axaml.cs"));
         require(startup.Contains("_catalog.LoadAsync(cancellationToken: _lifetime.Token)") &&
             startup.Contains("if (_document is null ||") && startup.Contains("await RebuildCatalogAsync(automatic: true)"),
             "desktop startup uses only local cache and rebuilds when absent");

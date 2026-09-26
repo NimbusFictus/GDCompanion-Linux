@@ -1,4 +1,5 @@
-using System.Windows;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using GrimDawnCompanion.Core;
 
 namespace GrimDawnCompanion.App;
@@ -10,7 +11,7 @@ public partial class MainWindow
     {
         if (_characterLevelBusy || _characterResourceBusy || _viewModel.IsBusy) return;
         if (!uint.TryParse(CharacterLevelBox.Text, out var target) || target is < 2 or > CharacterLevelPreparation.HardLimit)
-        { MessageBox.Show("Enter a whole target level higher than the current level and within the game's supported level cap.", "Invalid level"); return; }
+        { await ShowDialogAsync("Enter a whole target level higher than the current level and within the game's supported level cap.", "Invalid level"); return; }
         _characterLevelBusy = true;
         SetCharacterLevelButton.IsEnabled = false;
         try
@@ -19,11 +20,11 @@ public partial class MainWindow
             if(target>limits.LevelCap || target<=limits.Level) throw new InvalidOperationException($"Choose a level above {limits.Level} and no higher than this game's cap of {limits.LevelCap}.");
             var prepared = await _bridge.PrepareCharacterLevelAsync(target, _lifetime.Token);
             CharacterLevelStatusText.Text = $"{prepared.Name} • Level {prepared.Current} → {prepared.Target} • Available cap {prepared.Cap}";
-            if (MessageBox.Show($"Raise {prepared.Name} from level {prepared.Current} to {prepared.Target}?\n\n" +
+            if (!await ShowConfirmDialogAsync($"Raise {prepared.Name} from level {prepared.Current} to {prepared.Target}?\n\n" +
                 $"Current game or mod level cap: {prepared.Cap}\n\n" +
                 "This uses the game's level-up process, including XP and point rewards, and may unlock level-related achievements. Companion cannot undo this change.\n\n" +
                 "Back up the character first. Keep a separate, restorable copy; Cloud saving is not a backup.",
-                "Confirm Character Level", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+                "Confirm Character Level")) return;
             var level = await _bridge.CommitCharacterLevelAsync(prepared, _lifetime.Token);
             CharacterLevelStatusText.Text = $"{prepared.Name} is now level {level}.";
             _viewModel.Resources = await _bridge.GetResourcesAsync(_lifetime.Token);
@@ -40,7 +41,7 @@ public partial class MainWindow
                         ? "Level-up rewards would exceed the endgame point budget. Reduce unspent skill/attribute points with the Set controls first."
                         : ex.Message;
             CharacterLevelStatusText.Text = explanation;
-            MessageBox.Show(explanation, "Character level not completed", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await ShowDialogAsync(explanation, "Character level not completed");
         }
         finally { _characterLevelBusy = false; SetCharacterLevelButton.IsEnabled = true; }
     }

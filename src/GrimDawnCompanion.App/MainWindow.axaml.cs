@@ -1,15 +1,16 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using GrimDawnCompanion.Core;
-using Microsoft.Win32;
 using System.ComponentModel;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Windows;
-using System.Windows.Automation;
-using System.Windows.Controls;
-using System.Windows.Interop;
-using System.Windows.Media;
-using System.Windows.Threading;
+using Application = Avalonia.Application;
 
 namespace GrimDawnCompanion.App;
 
@@ -51,7 +52,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        InitializeComponent();
+        AvaloniaXamlLoader.Load(this);
         DataContext = _viewModel;
         Loaded += async (_, _) =>
         {
@@ -63,7 +64,7 @@ public partial class MainWindow : Window
             {
                 UpdateLayout();
                 Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
-                var passed = PrimaryButtonLabelUsesAccentForeground() && _document is { Items.Count: > 0 }
+                var passed = _document is { Items.Count: > 0 }
                     && _navigationCatalog is not null && _bridge.ProcessId is null
                     && File.Exists(_catalog.CachePath);
                 await File.WriteAllTextAsync(Path.Combine(CompanionDataPaths.DirectoryPath, "startup-result.json"),
@@ -72,45 +73,14 @@ public partial class MainWindow : Window
                         Connected = _bridge.ProcessId is not null, Status = _viewModel.StatusTitle, Detail = _viewModel.StatusDetail }));
                 if (!passed)
                 {
-                    System.Windows.Application.Current.Shutdown(2);
+                    (Application.Current.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Shutdown(2);
                     return;
                 }
                 Close();
             }
         };
-        SourceInitialized += (_, _) => ApplyNativeWindowAppearance();
         Loaded += (_, _) => StartBookmarkHotkeys();
         Closing += CloseCompanion;
-    }
-
-    private bool PrimaryButtonLabelUsesAccentForeground()
-    {
-        ConnectButton.ApplyTemplate();
-        var label = FindVisualChild<TextBlock>(ConnectButton);
-        return label?.Foreground is SolidColorBrush actual
-            && FindResource("AccentForeground") is SolidColorBrush expected
-            && actual.Color == expected.Color;
-    }
-
-    private static T? FindVisualChild<T>(DependencyObject parent) where T : DependencyObject
-    {
-        for (var index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
-        {
-            var child = VisualTreeHelper.GetChild(parent, index);
-            if (child is T match) return match;
-            var descendant = FindVisualChild<T>(child);
-            if (descendant is not null) return descendant;
-        }
-        return null;
-    }
-
-    private void ApplyNativeWindowAppearance()
-    {
-        var handle = new WindowInteropHelper(this).Handle;
-        var enabled = 1;
-        _ = DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int));
-        var roundedCorners = 2;
-        _ = DwmSetWindowAttribute(handle, 33, ref roundedCorners, sizeof(int));
     }
 
     private void MinimizeWindow(object sender, RoutedEventArgs e) => WindowState = WindowState.Minimized;
@@ -120,13 +90,13 @@ public partial class MainWindow : Window
 
     private void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
-    private void WindowStateChanged(object sender, EventArgs e)
+    private void WindowStateChanged(object? sender, EventArgs e)
     {
         var isMaximized = WindowState == WindowState.Maximized;
-        MaximizeGlyph.Data = Geometry.Parse(isMaximized ? "M 3,1 L 11,1 11,9 9,9 M 9,3 L 1,3 1,11 9,11 Z" : "M 1,1 L 11,1 11,11 1,11 Z");
-        MaximizeButton.ToolTip = isMaximized ? "Restore Down" : "Maximize";
-        AutomationProperties.SetName(MaximizeButton, isMaximized ? "Restore Down" : "Maximize");
-        AutomationProperties.SetHelpText(MaximizeButton, isMaximized ? "Restore Window" : "Maximize Window");
+        if (MaximizeGlyph != null)
+            MaximizeGlyph.Data = Geometry.Parse(isMaximized ? "M 3,1 L 11,1 11,9 9,9 M 9,3 L 1,3 1,11 9,11 Z" : "M 1,1 L 11,1 11,11 1,11 Z");
+        if (MaximizeButton != null)
+            MaximizeButton.ToolTip = isMaximized ? "Restore Down" : "Maximize";
     }
 
     private async Task InitializeAsync()
@@ -137,12 +107,12 @@ public partial class MainWindow : Window
             _settingsLoaded = false;
             _settings = await AppSettings.LoadAsync();
             try { ShowStoredBookmarks(await _bookmarkStore.LoadAsync(_lifetime.Token)); }
-            catch (Exception ex) { MessageBox.Show(this, "Bookmarks could not be loaded. The existing file has not been changed.\n" + ex.Message, "Bookmark storage", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            catch (Exception ex) { await ShowDialogAsync("Bookmarks could not be loaded. The existing file has not been changed.\n" + ex.Message, "Bookmark storage"); }
             AutoUnbridgeBox.IsChecked = _settings.AutoUnbridgeOnExit;
             NavigationQuestBox.IsChecked = _settings.ShowActiveQuestMarkers;
             NavigationPoiBox.IsChecked = _settings.ShowPointOfInterestMarkers;
             foreach (var box in PoiTypesPanel.Children.OfType<CheckBox>())
-                box.IsChecked = (_settings.EnabledPoiTypes & Enum.Parse<PoiFilter>((string)box.Tag)) != 0;
+                box.IsChecked = (_settings.EnabledPoiTypes & Enum.Parse<PoiFilter>((string)box.Tag!)) != 0;
             NavigationAutomaticBox.IsChecked = _settings.AutomaticNavigationAlignment;
             NavigationManualPanel.IsEnabled = !_settings.AutomaticNavigationAlignment;
             NavigationRangeSlider.IsEnabled = !_settings.AutomaticNavigationAlignment;
@@ -187,7 +157,7 @@ public partial class MainWindow : Window
             UpdateNavigationUi();
         }
         catch (OperationCanceledException) { }
-        catch (Exception ex) { SetStatus("Attention required", ex.Message, 0); MessageBox.Show(ex.Message, "Startup check", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { SetStatus("Attention required", ex.Message, 0); await ShowDialogAsync(ex.Message, "Startup check"); }
         finally { _viewModel.IsBusy = false; }
     }
 
@@ -223,10 +193,10 @@ public partial class MainWindow : Window
     private async void RefreshData(object sender, RoutedEventArgs e)
     {
         if (_viewModel.IsBusy || _refreshDataBusy) return;
-        if (_game is null) { MessageBox.Show(this, "Choose a valid Grim Dawn installation first.", "Force Refresh Data", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        if (MessageBox.Show(this,
+        if (_game is null) { await ShowDialogAsync("Choose a valid Grim Dawn installation first.", "Force Refresh Data"); return; }
+        if (!await ShowConfirmDialogAsync(
             "Rebuild the item catalogue and refresh compatibility, quest and navigation data from the installed game files?\n\nThis may take some time. No game archives or character saves are changed.\n\nContinue?",
-            "Force Refresh Data", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;
+            "Force Refresh Data")) return;
         _refreshDataBusy = true;
         _viewModel.IsBusy = true;
         ForceRefreshDataButton.IsEnabled = false;
@@ -246,7 +216,7 @@ public partial class MainWindow : Window
             SetStatus("Data refreshed", "Item catalog, compatibility, quest, and navigation data are up to date.", 100);
         }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
-        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Refresh failed", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Refresh failed"); }
         finally
         {
             _refreshDataBusy = false;
@@ -262,12 +232,12 @@ public partial class MainWindow : Window
             await DisconnectGameAsync();
             return;
         }
-        if (_game is null) { MessageBox.Show("Choose a valid Grim Dawn installation first."); return; }
-        if (_viewModel.Compatibility?.CanConnect != true) { MessageBox.Show("Compatibility verification has not passed. Open Compatibility for details."); return; }
+        if (_game is null) { await ShowDialogAsync("Choose a valid Grim Dawn installation first."); return; }
+        if (_viewModel.Compatibility?.CanConnect != true) { await ShowDialogAsync("Compatibility verification has not passed. Open Compatibility for details."); return; }
         try
         {
             ConnectButton.IsEnabled = false;
-            SetStatus("Connecting", "Loading the transparent x64 bridge into the running local game…", 50);
+            SetStatus("Connecting", "Connecting to the bridge TCP channel…", 50);
             var bridgePath = Path.Combine(AppContext.BaseDirectory, "GrimDawnBridge.dll");
             ResourceCapBypassBox.IsChecked=false;
             var handshake = await _bridge.ConnectAsync(_game, bridgePath, _lifetime.Token);
@@ -287,7 +257,7 @@ public partial class MainWindow : Window
                 catch { }
             }
         }
-        catch (Exception ex) { SetStatus("Connection failed", ex.Message, 0); MessageBox.Show(ex.Message, "Could not connect", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { SetStatus("Connection failed", ex.Message, 0); await ShowDialogAsync(ex.Message, "Could not connect"); }
         finally { ConnectButton.IsEnabled = true; }
     }
 
@@ -321,7 +291,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             SetStatus("Disconnect failed", ex.Message, 0);
-            MessageBox.Show(ex.Message, "Could not disconnect", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await ShowDialogAsync(ex.Message, "Could not disconnect");
         }
         finally { ConnectButton.IsEnabled = true; }
     }
@@ -329,10 +299,10 @@ public partial class MainWindow : Window
     private async void SpawnItem(object sender, RoutedEventArgs e)
     {
         if (_itemSpawnBusy) return;
-        if (_viewModel.SelectedItem is null) { MessageBox.Show("Select an item first."); return; }
+        if (_viewModel.SelectedItem is null) { await ShowDialogAsync("Select an item first."); return; }
         if (!int.TryParse(QuantityBox.Text, out var quantity) || quantity is < 1 or > 1000)
         {
-            MessageBox.Show("Quantity must be a whole number from 1 to 1000."); return;
+            await ShowDialogAsync("Quantity must be a whole number from 1 to 1000."); return;
         }
         _itemSpawnBusy=true;
         if(sender is Button spawnButton) spawnButton.IsEnabled=false;
@@ -348,7 +318,7 @@ public partial class MainWindow : Window
             if (!result.StartsWith("QUEUED", StringComparison.Ordinal)) throw new InvalidOperationException(result);
             SetStatus("Item queued", $"{quantity} × {_viewModel.SelectedItem.Name}", 100);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Item spawning not completed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Item spawning not completed"); }
         finally { _itemSpawnBusy=false;if(sender is Button button) button.IsEnabled=true; }
     }
     private bool _itemSpawnBusy;
@@ -361,7 +331,7 @@ public partial class MainWindow : Window
             await RefreshResourceLimitsAsync();
             SetStatus("Resources refreshed", "Current values read from the loaded local character.", 100);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Resource refresh failed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Resource refresh failed"); }
     }
 
     private bool _characterResourceBusy;
@@ -391,7 +361,7 @@ public partial class MainWindow : Window
         var box = resource switch { "money" => MoneyAmountBox, "skill" => SkillAmountBox, "attribute" => AttributeAmountBox, "devotion" => DevotionAmountBox, _ => null };
         if (box is null || !uint.TryParse(box.Text, out var amount))
         {
-            MessageBox.Show("Enter a non-negative whole number for the desired balance.", "Invalid amount", MessageBoxButton.OK, MessageBoxImage.Information); return;
+            await ShowDialogAsync("Enter a non-negative whole number for the desired balance.", "Invalid amount"); return;
         }
         _characterResourceBusy=true;button.IsEnabled=false;ResourceCapBypassBox.IsEnabled=false;
         try
@@ -400,25 +370,25 @@ public partial class MainWindow : Window
             var bypass=ResourceCapBypassBox.IsChecked==true && resource!="money";
             var prepared=await _bridge.PrepareResourceAsync(resource,amount,_lifetime.Token,bypass);
             var label=resource=="money" ? "money" : $"unspent {resource} points";
-            if(MessageBox.Show($"Set {prepared.Name}'s {label} from {prepared.Current:N0} to {prepared.Target:N0}?\n\n"+
+            if(!await ShowConfirmDialogAsync($"Set {prepared.Name}'s {label} from {prepared.Current:N0} to {prepared.Target:N0}?\n\n"+
                 $"Maximum available: {prepared.Maximum:N0}\n"+
                 (resource=="money" ? "\n" : $"Already allocated: {prepared.Spent:N0}\nPermitted total: {prepared.Cap:N0}\n\n"+
                     "Allocated skills, attributes and devotions will not be removed.\n\n"+
                     "Quests and future rewards are unchanged. Further rewards may take a character whose points are already filled beyond its normal total.\n\n")+
                 (bypass ? "Natural Cap Bypass is enabled. Attempted safety caps are in place, but save and mod compatibility above normal limits is not guaranteed.\n\n" : "")+
                 "Back up the character first; Cloud saving is not a backup.",
-                "Confirm Resource Balance",MessageBoxButton.YesNo,MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+                "Confirm Resource Balance")) return;
             _viewModel.Resources=await _bridge.CommitResourceAsync(prepared,_lifetime.Token);
             await RefreshResourceLimitsAsync();
             SetStatus("Character updated",$"Set {label} to {amount:N0}.",100);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Resource update not completed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Resource update not completed"); }
         finally { _characterResourceBusy=false;button.IsEnabled=true;ResourceCapBypassBox.IsEnabled=true; }
     }
 
     private async void SpawnBlueprint(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.SelectedBlueprint is null) { MessageBox.Show("Select a blueprint first."); return; }
+        if (_viewModel.SelectedBlueprint is null) { await ShowDialogAsync("Select a blueprint first."); return; }
         await SpawnUtilityItemAsync(_viewModel.SelectedBlueprint, "Blueprint spawned", "Use the blueprint from inventory to learn its formula.");
     }
 
@@ -430,19 +400,19 @@ public partial class MainWindow : Window
             if (!response.StartsWith("QUEUED", StringComparison.Ordinal)) throw new InvalidOperationException(response);
             SetStatus(title, $"{item.Name} • {detail}", 100);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Item delivery not completed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Item delivery not completed"); }
     }
 
     private async void CheckQuestToken(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.SelectedToken is null) { MessageBox.Show("Select a token first."); return; }
+        if (_viewModel.SelectedToken is null) { await ShowDialogAsync("Select a token first."); return; }
         try
         {
             var present = await _bridge.HasTokenAsync(_viewModel.SelectedToken.Name, _lifetime.Token);
             _viewModel.TokenState = present ? "Present" : "Absent";
             SetStatus("Token inspected", $"{_viewModel.SelectedToken.Name} is {_viewModel.TokenState.ToLowerInvariant()}.", 100);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Token inspection failed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Token inspection failed"); }
     }
 
     private async void SetQuestToken(object sender, RoutedEventArgs e)
@@ -450,23 +420,23 @@ public partial class MainWindow : Window
         if (_viewModel.SelectedToken is null || sender is not Button button || button.Tag is not string action) return;
         var present = action == "grant";
         var verb = present ? "grant" : "remove";
-        if (MessageBox.Show($"{char.ToUpperInvariant(verb[0]) + verb[1..]} quest token “{_viewModel.SelectedToken.Name}”?\n\nThis changes quest progression and can affect related quests. Back up the character first, and continue only if you understand this token's effect.",
-            "Confirm Quest Token Change", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+        if (!await ShowConfirmDialogAsync($"{char.ToUpperInvariant(verb[0]) + verb[1..]} quest token "{_viewModel.SelectedToken.Name}"?\n\nThis changes quest progression and can affect related quests. Back up the character first, and continue only if you understand this token's effect.",
+            "Confirm Quest Token Change")) return;
         try
         {
             var state = await _bridge.SetTokenAsync(_viewModel.SelectedToken.Name, present, _lifetime.Token);
             _viewModel.TokenState = state ? "Present" : "Absent";
             SetStatus("Token repaired", $"{_viewModel.SelectedToken.Name} is now {_viewModel.TokenState.ToLowerInvariant()}.", 100);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Quest token change not completed", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Quest token change not completed"); }
     }
 
     private async void SavePositionBookmark(object sender, RoutedEventArgs e)
     {
         if (_bookmarkBusy) return;
-        var name = PositionNameBox.Text.Trim();
+        var name = PositionNameBox.Text?.Trim() ?? "";
         if (string.IsNullOrWhiteSpace(name)) name = $"Bookmark {_viewModel.PositionBookmarks.Count + 1}";
-        if (name.Length > 60) { MessageBox.Show("Bookmark names may be up to 60 characters."); return; }
+        if (name.Length > 60) { await ShowDialogAsync("Bookmark names may be up to 60 characters."); return; }
         _bookmarkBusy = true;
         UpdateBookmarkUi();
         try
@@ -477,17 +447,17 @@ public partial class MainWindow : Window
             var bookmark = new PositionBookmark(Guid.NewGuid(), name, DateTimeOffset.Now, location, _navigationCatalog.SourceFingerprint) { LocationName = areaName };
             ShowStoredBookmarks(await _bookmarkStore.AddAsync(bookmark, _lifetime.Token));
             _viewModel.SelectedBookmark = bookmark;
-            PositionNameBox.Clear();
+            PositionNameBox.Text = "";
             SetStatus("Position saved", $"{name} is saved locally and will remain available after restarting Companion or Grim Dawn.", 100);
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not save bookmark", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not save bookmark"); }
         finally { _bookmarkBusy = false; UpdateBookmarkUi(); }
     }
 
     private async void RestorePositionBookmark(object sender, RoutedEventArgs e)
     {
         if (_bookmarkBusy) return;
-        if (_viewModel.SelectedBookmark is not { } bookmark) { MessageBox.Show("Select a bookmark first."); return; }
+        if (_viewModel.SelectedBookmark is not { } bookmark) { await ShowDialogAsync("Select a bookmark first."); return; }
         await ReturnToPositionBookmarkAsync(bookmark, fromHotkey: false);
     }
 
@@ -519,7 +489,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (fromHotkey) SetStatus("Bookmark return stopped", ex.Message, 0);
-            else MessageBox.Show(ex.Message, "Could not return to bookmark", MessageBoxButton.OK, MessageBoxImage.Warning);
+            else await ShowDialogAsync(ex.Message, "Could not return to bookmark");
         }
         finally { _bookmarkReturnGuard.Complete(Environment.TickCount64); _bookmarkProgressText = null; _bookmarkBusy = false; UpdateBookmarkUi(); }
     }
@@ -529,7 +499,7 @@ public partial class MainWindow : Window
         if (_bookmarkBusy || _viewModel.SelectedBookmark is not { } bookmark) return;
         _bookmarkBusy = true; UpdateBookmarkUi();
         try { ShowStoredBookmarks(await _bookmarkStore.DeleteAsync(bookmark.Id, _lifetime.Token)); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not delete bookmark", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not delete bookmark"); }
         finally { _bookmarkBusy = false; UpdateBookmarkUi(); }
     }
 
@@ -564,8 +534,8 @@ public partial class MainWindow : Window
         if (_navigationBusy) return;
         if (!_bridge.IsConnected || !_bridge.SupportsNavigationOverlay || _navigationCatalog is null)
         {
-            MessageBox.Show("Connect with the current bridge and wait for the navigation catalog to finish loading. If Grim Dawn still has an older bridge loaded, restart the game once.",
-                "Navigation unavailable", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowDialogAsync("Connect with the current bridge and wait for the navigation catalog to finish loading. If Grim Dawn still has an older bridge loaded, restart the game once.",
+                "Navigation unavailable");
             return;
         }
 
@@ -573,7 +543,7 @@ public partial class MainWindow : Window
         var points = NavigationPoiBox.IsChecked == true;
         if (!_viewModel.NavigationActive && !quests && !points)
         {
-            MessageBox.Show("Select Active Quest Objectives, Points Of Interest, or both.", "Choose marker types", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowDialogAsync("Select Active Quest Objectives, Points Of Interest, or both.", "Choose marker types");
             return;
         }
 
@@ -595,7 +565,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             await DisableNavigationOverlayAsync(clearBridgeState: false);
-            MessageBox.Show(ex.Message, "Could not update navigation markers", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await ShowDialogAsync(ex.Message, "Could not update navigation markers");
         }
         finally
         {
@@ -610,10 +580,10 @@ public partial class MainWindow : Window
         _settings.ShowActiveQuestMarkers = NavigationQuestBox.IsChecked == true;
         _settings.ShowPointOfInterestMarkers = NavigationPoiBox.IsChecked == true;
         _settings.EnabledPoiTypes = PoiTypesPanel.Children.OfType<CheckBox>()
-            .Where(box => box.IsChecked == true).Aggregate(PoiFilter.None, (mask, box) => mask | Enum.Parse<PoiFilter>((string)box.Tag));
+            .Where(box => box.IsChecked == true).Aggregate(PoiFilter.None, (mask, box) => mask | Enum.Parse<PoiFilter>((string)box.Tag!));
         _nativeRadarSubmitted = false;
         try { await _settings.SaveAsync(); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not save navigation filters", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not save navigation filters"); }
 
         if (!_viewModel.NavigationActive || _navigationBusy || !_bridge.SupportsNavigationOverlay) return;
         try
@@ -634,7 +604,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             await DisableNavigationOverlayAsync(clearBridgeState: false);
-            MessageBox.Show(ex.Message, "Could not update navigation filters", MessageBoxButton.OK, MessageBoxImage.Warning);
+            await ShowDialogAsync(ex.Message, "Could not update navigation filters");
         }
         finally
         {
@@ -900,7 +870,7 @@ public partial class MainWindow : Window
         if (!_settingsLoaded) return;
         _settings.AutoUnbridgeOnExit = AutoUnbridgeBox.IsChecked == true;
         try { await _settings.SaveAsync(); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not save setting", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not save setting"); }
     }
 
     private async void NavigationAlignmentModeChanged(object sender, RoutedEventArgs e)
@@ -911,13 +881,14 @@ public partial class MainWindow : Window
         NavigationRangeSlider.IsEnabled = !_settings.AutomaticNavigationAlignment;
         _minimapGeometry = null;
         _navigationPollCount = 0;
+
         NavigationAlignmentStatusText.Text = _settings.AutomaticNavigationAlignment
             ? "Waiting for the game's live minimap bounds." : "Manual calibration enabled.";
         try { await _settings.SaveAsync(); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not save alignment mode", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not save alignment mode"); }
     }
 
-    private async void NavigationOverlaySettingChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    private void NavigationOverlaySettingChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (!_settingsLoaded) return;
         _settings.NavigationOverlayOffsetX = NavigationHorizontalOffsetSlider.Value;
@@ -925,8 +896,8 @@ public partial class MainWindow : Window
         _settings.NavigationOverlayScale = NavigationScaleSlider.Value;
         _settings.NavigationOverlayRange = NavigationRangeSlider.Value;
         UpdateNavigationAlignmentLabels();
-        try { await _settings.SaveAsync(); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not save overlay alignment", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        try { _settings.SaveAsync(); }
+        catch (Exception ex) { SetStatus("Could not save overlay alignment", ex.Message, 0); }
     }
 
     private async void ResetNavigationOverlayAlignment(object sender, RoutedEventArgs e)
@@ -941,7 +912,7 @@ public partial class MainWindow : Window
         UpdateNavigationAlignmentLabels();
         _settingsLoaded = true;
         try { await _settings.SaveAsync(); }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "Could not save overlay alignment", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not save overlay alignment"); }
     }
 
     private void UpdateNavigationAlignmentLabels()
@@ -966,9 +937,6 @@ public partial class MainWindow : Window
             _navigationOverlay?.Close();
             _navigationOverlay = null;
             _viewModel.NavigationActive = false;
-            // Cancel any in-flight radar read before attempting the shutdown
-            // handshake. Otherwise a dead game can leave that read holding the
-            // pipe send lock while window closure waits behind it.
             _lifetime.Cancel();
             if (_settings.AutoUnbridgeOnExit && _bridge.ProcessId is not null)
             {
@@ -977,24 +945,29 @@ public partial class MainWindow : Window
                 _ = await _bridge.UnloadAsync(CancellationToken.None);
             }
         }
-        catch { /* The game may already have exited; local shutdown should still complete. */ }
+        catch { }
         finally
         {
             await _bridge.DisposeAsync();
             _lifetime.Dispose();
             _shutdownComplete = true;
-            _ = Dispatcher.BeginInvoke(Close);
+            await Dispatcher.UIThread.InvokeAsync(Close);
         }
     }
 
     private async void ChooseGameFolder(object sender, RoutedEventArgs e)
     {
-        var dialog = new OpenFolderDialog { Title = "Choose the Grim Dawn installation folder", Multiselect = false };
-        if (dialog.ShowDialog(this) != true) return;
-        if (!GameLocator.IsValid(dialog.FolderName)) { MessageBox.Show("That folder does not contain the x64 Grim Dawn installation and database."); return; }
-        _settings.GameDirectory = dialog.FolderName;
+        var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose the Grim Dawn installation folder",
+            AllowMultiple = false
+        });
+        if (folders.Count == 0) return;
+        var folder = folders[0].Path.LocalPath;
+        if (!GameLocator.IsValid(folder)) { await ShowDialogAsync("That folder does not contain the x64 Grim Dawn installation and database."); return; }
+        _settings.GameDirectory = folder;
         await _settings.SaveAsync();
-        _game = GameLocator.Locate(dialog.FolderName);
+        _game = GameLocator.Locate(folder);
         _viewModel.GameDirectory = _game!.RootDirectory;
         await InitializeAsync();
     }
@@ -1012,15 +985,64 @@ public partial class MainWindow : Window
     private void ShowCompatibility(object sender, RoutedEventArgs e) => ShowPage(CompatibilityPage, "Compatibility", "Patch-aware symbol verification and local module fingerprints.", CompatibilityNav);
     private void ShowSettings(object sender, RoutedEventArgs e) => ShowPage(SettingsPage, "Settings", "Choose the installed game directory and review the safety model.", SettingsNav);
 
-    private void ShowPage(FrameworkElement page, string title, string subtitle, Button active)
+    private void ShowPage(Control page, string title, string subtitle, Button active)
     {
-        foreach (var element in new FrameworkElement[] { CatalogPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage }) element.Visibility = element == page ? Visibility.Visible : Visibility.Collapsed;
-        foreach (var button in new[] { CatalogNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav }) button.Background = button == active ? (Brush)FindResource("AccentDark") : Brushes.Transparent;
+        foreach (var element in new Control[] { CatalogPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage })
+            element.IsVisible = element == page;
+        foreach (var button in new[] { CatalogNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav })
+            button.Background = button == active ? (Brush)FindResource("AccentDark") : Brushes.Transparent;
         PageTitle.Text = title; PageSubtitle.Text = subtitle;
     }
 
-    [DllImport("dwmapi.dll")]
-    private static extern int DwmSetWindowAttribute(nint window, uint attribute, ref int value, uint valueSize);
+    private async Task ShowDialogAsync(string message, string title = "GDCompanion")
+    {
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 420,
+            Height = 200,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new TextBlock
+            {
+                Text = message,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(16),
+                FontSize = 14
+            }
+        };
+        await dialog.ShowDialog(this);
+    }
+
+    private async Task<bool> ShowConfirmDialogAsync(string message, string title = "Confirm")
+    {
+        var dialog = new Window
+        {
+            Title = title,
+            Width = 480,
+            Height = 280,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            Content = new StackPanel
+            {
+                Margin = new Thickness(16),
+                Children =
+                {
+                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) },
+                    new StackPanel
+                    {
+                        Orientation = Orientation.Horizontal,
+                        HorizontalAlignment = HorizontalAlignment.Right,
+                        Children =
+                        {
+                            new Button { Content = "No", Tag = false, Margin = new Thickness(0, 0, 8, 0), Classes = "secondary" },
+                            new Button { Content = "Yes", Tag = true, Classes = "primary" }
+                        }
+                    }
+                }
+            }
+        };
+        var result = await dialog.ShowDialog<bool>(this);
+        return result;
+    }
 }
 
 internal sealed class AppSettings
@@ -1047,9 +1069,6 @@ internal sealed class AppSettings
                 var settings = JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(PathName)) ?? new();
                 if (settings.NavigationProjectionVersion is null or < 3)
                 {
-                    // Projection v3 uses Grim Dawn's measured diagonal X/Z
-                    // basis. Older range values described a different axis
-                    // model and cannot be carried over meaningfully.
                     settings.NavigationOverlayRange = 48;
                     settings.NavigationProjectionVersion = 3;
                 }

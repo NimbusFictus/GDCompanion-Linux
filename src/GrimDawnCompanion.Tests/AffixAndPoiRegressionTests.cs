@@ -79,7 +79,7 @@ internal static class AffixAndPoiRegressionTests
             require(client.SupportsResourceCapBypass==(version==38) && client.SupportsItemAffixes==(version==38),"new mutations require updated protocol and capability");
         }
         client.DisposeAsync().AsTask().GetAwaiter().GetResult();
-        var markup=XDocument.Load(Path.Combine(root,"src/GrimDawnCompanion.App/MainWindow.xaml"));XNamespace x="http://schemas.microsoft.com/winfx/2006/xaml";
+        var markup=XDocument.Load(Path.Combine(root,"src/GrimDawnCompanion.App/MainWindow.axaml"));XNamespace x="http://schemas.microsoft.com/winfx/2006/xaml";
         var checks=markup.Descendants().Single(e=>(string?)e.Attribute(x+"Name")=="PoiTypesPanel").Elements().Where(e=>e.Name.LocalName=="CheckBox");
         require(checks.Count()==13 && checks.Select(c=>Enum.Parse<PoiFilter>((string)c.Attribute("Tag")!)).Aggregate(PoiFilter.None,(a,b)=>a|b)==PoiFilter.All,"all supported POI categories have unique filter toggles");
         var bypass=markup.Descendants().Single(e=>(string?)e.Attribute(x+"Name")=="ResourceCapBypassBox");

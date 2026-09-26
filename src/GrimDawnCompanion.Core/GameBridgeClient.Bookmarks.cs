@@ -34,16 +34,16 @@ public sealed partial class GameBridgeClient
         if (expectedPlayerId == 0) throw new InvalidOperationException("Inspect the loaded character before confirming travel.");
         var wire = location.ToWire();
         if (!await _bookmarkTravelLock.WaitAsync(0, ct)) throw new InvalidOperationException("Bookmark travel is already in progress.");
-        var pipe = _pipe;
+        var tcp = _tcp;
         async Task<string> SendTravelCommand(string command, CancellationToken token)
         {
-            if (!ReferenceEquals(pipe, _pipe)) throw new IOException("The game connection changed.");
+            if (!ReferenceEquals(tcp, _tcp)) throw new IOException("The game connection changed.");
             try { return await SendAsync(command, token); }
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
             {
                 // A timed-out response may still arrive. Never leave that line
                 // available to be mistaken for a subsequent command's reply.
-                if (ReferenceEquals(pipe, _pipe)) AbortPipe();
+                if (ReferenceEquals(tcp, _tcp)) AbortConnection();
                 throw;
             }
         }

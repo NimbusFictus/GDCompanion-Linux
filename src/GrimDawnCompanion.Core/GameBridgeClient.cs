@@ -1,20 +1,17 @@
-using System.Diagnostics;
-using System.IO.Pipes;
-using System.Runtime.InteropServices;
-using System.Security.Principal;
-using System.Text;
 using System.Globalization;
+using System.Net.Sockets;
+using System.Text;
 
 namespace GrimDawnCompanion.Core;
 
 public sealed partial class GameBridgeClient : IAsyncDisposable
 {
-    private NamedPipeClientStream? _pipe;
+    private TcpClient? _tcp;
     private StreamReader? _reader;
     private StreamWriter? _writer;
     private readonly SemaphoreSlim _sendLock = new(1, 1);
     public int? ProcessId { get; private set; }
-    public bool IsConnected => _pipe?.IsConnected == true;
+    public bool IsConnected => _tcp?.Connected == true;
     public bool IsGameProcessRunning => ProcessId is int id && IsProcessRunning(id);
     public int ProtocolVersion { get; private set; }
     public IReadOnlySet<string> Capabilities { get; private set; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -32,28 +29,49 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     public async Task<string> ConnectAsync(GameInstallation game, string bridgeDllPath, CancellationToken cancellationToken = default)
     {
-        ValidateNativeApiBindings();
-        if (!File.Exists(bridgeDllPath)) throw new FileNotFoundException("The native game bridge is missing.", bridgeDllPath);
-        var processes = Process.GetProcessesByName("Grim Dawn");
-        var process = processes.FirstOrDefault(p =>
-        {
-            try { return string.Equals(Path.GetFullPath(p.MainModule!.FileName), Path.GetFullPath(game.ExecutablePath), StringComparison.OrdinalIgnoreCase); }
-            catch { return false; }
-        }) ?? throw new InvalidOperationException("Grim Dawn x64 is not running from the configured game directory.");
-        ProcessId = process.Id;
+        var pid = FindGrimDawnProcess()
+            ?? throw new InvalidOperationException(
+                "Grim Dawn is not running under Wine/Proton. Launch the game with Steam launch options:\n" +
+                "WINEDLLOVERRIDES=\"GrimDawnBridge=native\" %command%");
 
-        if (!await TryOpenPipeAsync(process.Id, 250, cancellationToken))
+        ProcessId = pid;
+        var port = 27000 + (pid % 1000);
+
+        if (!await TryConnectTcpAsync(port, 250, cancellationToken))
         {
-            await Task.Run(() => Inject(process, Path.GetFullPath(bridgeDllPath)), cancellationToken);
+            // The bridge DLL should be loaded via WINEDLLOVERRIDES. Give it time to start listening.
             var deadline = DateTime.UtcNow.AddSeconds(12);
-            while (DateTime.UtcNow < deadline && !await TryOpenPipeAsync(process.Id, 500, cancellationToken))
+            while (DateTime.UtcNow < deadline && !await TryConnectTcpAsync(port, 500, cancellationToken))
                 await Task.Delay(200, cancellationToken);
         }
-        if (!IsConnected) throw new InvalidOperationException("The bridge loaded, but its command channel did not become ready.");
+
+        if (!IsConnected)
+            throw new InvalidOperationException(
+                "The bridge did not open its TCP command channel. Ensure Steam launch options include:\n" +
+                "WINEDLLOVERRIDES=\"GrimDawnBridge=native\" %command%\n" +
+                $"Expected port: {port} (PID {pid}).");
+
         var response = await SendAsync("PING", cancellationToken);
-        if (!response.StartsWith("PONG", StringComparison.Ordinal)) throw new InvalidOperationException("The game bridge returned an unexpected handshake.");
+        if (!response.StartsWith("PONG", StringComparison.Ordinal))
+            throw new InvalidOperationException("The game bridge returned an unexpected handshake.");
         ParseHandshake(response);
         return response;
+    }
+
+    private static int? FindGrimDawnProcess()
+    {
+        foreach (var dir in Directory.GetDirectories("/proc/"))
+        {
+            if (!int.TryParse(Path.GetFileName(dir), out var pid)) continue;
+            try
+            {
+                var cmdline = File.ReadAllText(Path.Combine(dir, "cmdline"));
+                if (cmdline.Contains("Grim Dawn") || cmdline.Contains("GrimDawn.exe"))
+                    return pid;
+            }
+            catch { } // process may have exited
+        }
+        return null;
     }
 
     private void ParseHandshake(string response)
@@ -62,15 +80,6 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         ProtocolVersion = parts.Length > 1 && int.TryParse(parts[1], out var version) ? version : 1;
         var capabilityPart = parts.FirstOrDefault(x => x.StartsWith("CAPS=", StringComparison.OrdinalIgnoreCase));
         Capabilities = new HashSet<string>(capabilityPart?[5..].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) ?? [], StringComparer.OrdinalIgnoreCase);
-    }
-
-    public static void ValidateNativeApiBindings()
-    {
-        var kernel = GetModuleHandle("kernel32.dll");
-        if (kernel == 0)
-            throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not resolve kernel32.dll.");
-        if (GetProcAddress(kernel, "LoadLibraryW") == 0)
-            throw new InvalidOperationException("Windows LoadLibraryW is unavailable.");
     }
 
     public async Task<string> SpawnItemAsync(ItemRecord item, int quantity, bool completeComponent, CancellationToken cancellationToken = default)
@@ -101,7 +110,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         {
             var response = await SendAsync("SHUTDOWN", timeout.Token);
             var accepted = string.Equals(response, "OK UNLOADING", StringComparison.Ordinal);
-            AbortPipe();
+            AbortConnection();
             if (accepted && processId is int id) await WaitForBridgeUnloadAsync(id, timeout.Token);
             ResetConnectionState();
             return accepted;
@@ -122,24 +131,22 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     private static async Task WaitForBridgeUnloadAsync(int processId, CancellationToken cancellationToken)
     {
+        // On Linux/Wine, there is no reliable module enumeration across the
+        // Wine process boundary. Poll for the TCP port to stop accepting
+        // connections as the bridge unloads.
+        var port = 27000 + (processId % 1000);
         while (true)
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                using var process = Process.GetProcessById(processId);
-                if (process.HasExited || !process.Modules.Cast<ProcessModule>().Any(module =>
-                        string.Equals(module.ModuleName, "GrimDawnBridge.dll", StringComparison.OrdinalIgnoreCase)))
-                    return;
+                using var probe = new TcpClient();
+                await probe.ConnectAsync("127.0.0.1", port, cancellationToken);
+                // Port still open — bridge still loaded.
             }
-            catch (ArgumentException) { return; }
-            catch (System.ComponentModel.Win32Exception)
+            catch
             {
-                // Module enumeration can be restricted across elevation
-                // boundaries. A conservative delay still prevents an
-                // immediate reconnect from racing native hook cleanup.
-                await Task.Delay(750, cancellationToken);
-                return;
+                return; // Connection refused — bridge unloaded.
             }
             await Task.Delay(75, cancellationToken);
         }
@@ -149,12 +156,9 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
     {
         try
         {
-            using var process = Process.GetProcessById(processId);
-            return !process.HasExited;
+            return File.Exists($"/proc/{processId}/stat");
         }
-        catch (ArgumentException) { return false; }
-        catch (InvalidOperationException) { return false; }
-        catch (System.ComponentModel.Win32Exception) { return false; }
+        catch { return false; }
     }
 
     public async Task<CharacterResources> GetResourcesAsync(CancellationToken cancellationToken = default)
@@ -371,23 +375,25 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         return token;
     }
 
-    private async Task<bool> TryOpenPipeAsync(int processId, int timeoutMilliseconds, CancellationToken cancellationToken)
+    private async Task<bool> TryConnectTcpAsync(int port, int timeoutMilliseconds, CancellationToken cancellationToken)
     {
         if (IsConnected) return true;
-        await DisposePipeAsync();
-        var pipe = new NamedPipeClientStream(".", $"GrimDawnCompanion.{processId}", PipeDirection.InOut, PipeOptions.Asynchronous, TokenImpersonationLevel.Identification);
+        await DisposeTcpAsync();
+        var tcp = new TcpClient();
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(timeoutMilliseconds);
-            await pipe.ConnectAsync(timeout.Token);
-            _pipe = pipe;
-            _reader = new StreamReader(pipe, new UTF8Encoding(false), false, 4096, true);
-            _writer = new StreamWriter(pipe, new UTF8Encoding(false), 4096, true) { AutoFlush = true, NewLine = "\n" };
+            await tcp.ConnectAsync("127.0.0.1", port, timeout.Token);
+            _tcp = tcp;
+            var stream = tcp.GetStream();
+            _reader = new StreamReader(stream, new UTF8Encoding(false), false, 4096, true);
+            _writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, true) { AutoFlush = true, NewLine = "\n" };
             return true;
         }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { pipe.Dispose(); return false; }
-        catch (IOException) { pipe.Dispose(); return false; }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { tcp.Dispose(); return false; }
+        catch (IOException) { tcp.Dispose(); return false; }
+        catch (SocketException) { tcp.Dispose(); return false; }
     }
 
     private async Task<string> SendAsync(string command, CancellationToken cancellationToken)
@@ -406,50 +412,21 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         finally { _sendLock.Release(); }
     }
 
-    private static void Inject(Process process, string dllPath)
+    private Task DisposeTcpAsync()
     {
-        var processHandle = OpenProcess(0x0002 | 0x0008 | 0x0020 | 0x0400, false, (uint)process.Id);
-        if (processHandle == 0) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not open the Grim Dawn process.");
-        try
-        {
-            var bytes = Encoding.Unicode.GetBytes(dllPath + "\0");
-            var remote = VirtualAllocEx(processHandle, 0, (nuint)bytes.Length, 0x1000 | 0x2000, 0x04);
-            if (remote == 0) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not allocate bridge path memory.");
-            try
-            {
-                if (!WriteProcessMemory(processHandle, remote, bytes, (nuint)bytes.Length, out var written) || written != (nuint)bytes.Length)
-                    throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not write the bridge path.");
-                var kernel = GetModuleHandle("kernel32.dll");
-                var loadLibrary = GetProcAddress(kernel, "LoadLibraryW");
-                var thread = CreateRemoteThread(processHandle, 0, 0, loadLibrary, remote, 0, out _);
-                if (thread == 0) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Could not start the bridge loader.");
-                try
-                {
-                    if (WaitForSingleObject(thread, 10_000) != 0) throw new TimeoutException("Timed out while loading the game bridge.");
-                    if (!GetExitCodeThread(thread, out var result) || result == 0) throw new InvalidOperationException("Windows did not load the game bridge DLL.");
-                }
-                finally { CloseHandle(thread); }
-            }
-            finally { VirtualFreeEx(processHandle, remote, 0, 0x8000); }
-        }
-        finally { CloseHandle(processHandle); }
-    }
-
-    private Task DisposePipeAsync()
-    {
-        AbortPipe();
+        AbortConnection();
         return Task.CompletedTask;
     }
 
-    private void AbortPipe()
+    private void AbortConnection()
     {
-        var pipe = _pipe;
+        var tcp = _tcp;
         var reader = _reader;
         var writer = _writer;
-        _pipe = null;
+        _tcp = null;
         _reader = null;
         _writer = null;
-        try { pipe?.Dispose(); } catch { }
+        try { tcp?.Dispose(); } catch { }
         try { reader?.Dispose(); } catch { }
         try { writer?.Dispose(); } catch { }
     }
@@ -463,7 +440,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     public void DisconnectLocally()
     {
-        AbortPipe();
+        AbortConnection();
         ResetConnectionState();
     }
 
@@ -472,15 +449,4 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         DisconnectLocally();
         return ValueTask.CompletedTask;
     }
-
-    [LibraryImport("kernel32.dll", SetLastError = true)] private static partial nint OpenProcess(uint access, [MarshalAs(UnmanagedType.Bool)] bool inherit, uint processId);
-    [LibraryImport("kernel32.dll", SetLastError = true)] private static partial nint VirtualAllocEx(nint process, nint address, nuint size, uint allocationType, uint protect);
-    [LibraryImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool VirtualFreeEx(nint process, nint address, nuint size, uint freeType);
-    [LibraryImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool WriteProcessMemory(nint process, nint address, byte[] buffer, nuint size, out nuint written);
-    [LibraryImport("kernel32.dll", EntryPoint = "GetModuleHandleW", StringMarshalling = StringMarshalling.Utf16)] private static partial nint GetModuleHandle(string moduleName);
-    [LibraryImport("kernel32.dll", StringMarshalling = StringMarshalling.Utf8)] private static partial nint GetProcAddress(nint module, string name);
-    [LibraryImport("kernel32.dll", SetLastError = true)] private static partial nint CreateRemoteThread(nint process, nint attributes, nuint stackSize, nint startAddress, nint parameter, uint flags, out uint threadId);
-    [LibraryImport("kernel32.dll")] private static partial uint WaitForSingleObject(nint handle, uint milliseconds);
-    [LibraryImport("kernel32.dll", SetLastError = true)] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool GetExitCodeThread(nint thread, out uint exitCode);
-    [LibraryImport("kernel32.dll")] [return: MarshalAs(UnmanagedType.Bool)] private static partial bool CloseHandle(nint handle);
 }

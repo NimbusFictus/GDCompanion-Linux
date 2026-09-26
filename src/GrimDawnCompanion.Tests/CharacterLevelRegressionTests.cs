@@ -17,7 +17,7 @@ internal static class CharacterLevelRegressionTests
             throw new InvalidOperationException("Invalid character level preparation was accepted.");
         }
         require(true, "managed level preparation rejects unsupported, lowered, stale and malformed confirmations");
-        var doc = XDocument.Load(Path.Combine(root, "src/GrimDawnCompanion.App/MainWindow.xaml"));
+        var doc = XDocument.Load(Path.Combine(root, "src/GrimDawnCompanion.App/MainWindow.axaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var button = doc.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "SetCharacterLevelButton");
         require(button.Ancestors().Any(e => (string?)e.Attribute("Header") == "Character Resources") &&

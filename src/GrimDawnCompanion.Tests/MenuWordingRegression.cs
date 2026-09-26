@@ -7,9 +7,9 @@ internal static class MenuWordingRegression
     {
         var approved=File.ReadAllText(Path.Combine(root,"src","GrimDawnCompanion.Tests","Fixtures","approved-menu-wording.md"));
         var appDir=Path.Combine(root,"src","GrimDawnCompanion.App");
-        var markup=XDocument.Load(Path.Combine(appDir,"MainWindow.xaml"));
+        var markup=XDocument.Load(Path.Combine(appDir,"MainWindow.axaml"));
         var attributes=markup.Descendants().Attributes().Select(a=>a.Value).ToHashSet();
-        var source=File.ReadAllText(Path.Combine(appDir,"MainWindow.xaml.cs"));
+        var source=File.ReadAllText(Path.Combine(appDir,"MainWindow.axaml.cs"));
         var viewModel=File.ReadAllText(Path.Combine(appDir,"MainViewModel.cs"));
         var respec=File.ReadAllText(Path.Combine(appDir,"MainWindow.MasteryAudit.cs"));
         var level=File.ReadAllText(Path.Combine(appDir,"MainWindow.CharacterLevel.cs"));

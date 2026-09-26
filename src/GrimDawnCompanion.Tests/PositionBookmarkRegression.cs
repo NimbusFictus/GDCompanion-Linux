@@ -204,8 +204,8 @@ internal static class PositionBookmarkRegression
             require(unsupported, "unknown bookmark schema is rejected rather than silently migrated");
         }
         finally { Directory.Delete(directory, true); }
-        var app = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.xaml.cs"));
-        var xaml = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.xaml"));
+        var app = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.axaml.cs"));
+        var xaml = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.axaml"));
         System.Xml.Linq.XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var sharedCard = xaml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "SharedBookmarksCard");
         var hotkeyCard = xaml.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "BookmarkHotkeysCard");

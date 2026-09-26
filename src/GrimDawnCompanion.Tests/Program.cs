@@ -26,9 +26,9 @@ NativeRadarFrameRegressionTests.Run(Require);
 CharacterLevelRegressionTests.Run(root, Require);
 CharacterResourceRegressionTests.Run(root, Require);
 AffixAndPoiRegressionTests.Run(root, Require);
-var mainWindowMarkup = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.xaml"));
+var mainWindowMarkup = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.axaml"));
 Require(mainWindowMarkup.Descendants().Any(e=>(string?)e.Attribute("Header")=="POI Type Filter") && !mainWindowMarkup.ToString().Contains("Point of interest types"),"POI filter section uses the requested POI Type Filter heading");
-System.Xml.Linq.XNamespace presentation = "http://schemas.microsoft.com/winfx/2006/xaml/presentation";
+System.Xml.Linq.XNamespace presentation = "https://github.com/avaloniaui";
 System.Xml.Linq.XNamespace xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
 var settingsPage = mainWindowMarkup.Descendants().Single(element => (string?)element.Attribute(xaml + "Name") == "SettingsPage");
 var refreshButtons = mainWindowMarkup.Descendants(presentation + "Button")
@@ -37,7 +37,7 @@ Require(refreshButtons.Length == 1 && refreshButtons[0].Ancestors().Contains(set
         (string?)refreshButtons[0].Attribute("Content") == "Force Refresh Data" &&
         settingsPage.Name == presentation + "ScrollViewer",
     "Force Refresh Data appears only in scrollable Settings, not the shared header");
-var mainWindowSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.xaml.cs"));
+var mainWindowSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.axaml.cs"));
 var refreshHandler = mainWindowSource.Split("private async void RefreshData", 2)[1].Split("private async void ConnectGame", 2)[0];
 Require(refreshHandler.Contains("This may take some time. No game archives or character saves are changed.\\n\\nContinue?", StringComparison.Ordinal) &&
         refreshHandler.Contains("MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;", StringComparison.Ordinal) &&
@@ -65,7 +65,7 @@ Require(mainWindowMarkup.Descendants(presentation + "TextBlock").Single(text =>
         (string?)text.Attribute("Text") == "Unofficial companion tool for Grim Dawn")
         .Attribute("Foreground")?.Value == "White",
     "sidebar unofficial-tool subtitle uses white text");
-var appMarkup = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "App.xaml"));
+var appMarkup = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "App.axaml"));
 Require(appMarkup.Descendants(presentation + "FontFamily").Single(font =>
         (string?)font.Attribute(xaml + "Key") == "SidebarBrandFont").Value == "/GDCompanion;component/Assets/Fonts/#Pirata One",
     "sidebar uses the bundled Pirata One font");

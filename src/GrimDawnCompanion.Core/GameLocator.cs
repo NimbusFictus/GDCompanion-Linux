@@ -1,11 +1,10 @@
-using Microsoft.Win32;
 using System.Text.RegularExpressions;
 
 namespace GrimDawnCompanion.Core;
 
 public static partial class GameLocator
 {
-    private const string RelativeGamePath = "steamapps\\common\\Grim Dawn";
+    private const string RelativeGamePath = "steamapps/common/Grim Dawn";
 
     public static GameInstallation? Locate(string? preferredPath = null)
     {
@@ -26,13 +25,13 @@ public static partial class GameLocator
     {
         var definitions = new[]
         {
-            ("base", "Base Game", "database\\database.arz", "resources\\Text_EN.arc"),
-            ("gdx1", "Ashes of Malmouth", "gdx1\\database\\GDX1.arz", "gdx1\\resources\\Text_EN.arc"),
-            ("gdx2", "Forgotten Gods", "gdx2\\database\\GDX2.arz", "gdx2\\resources\\Text_EN.arc"),
-            ("gdx3", "Fangs of Asterkarn", "gdx3\\database\\GDX3.arz", "gdx3\\resources\\Text_EN.arc"),
-            ("crucible1", "The Crucible", "survivalmode1\\database\\SurvivalMode1.arz", "survivalmode1\\resources\\Text_EN.arc"),
-            ("crucible2", "The Crucible Update II", "survivalmode2\\database\\SurvivalMode2.arz", "survivalmode2\\resources\\text_en.arc"),
-            ("crucible3", "The Crucible Update III", "survivalmode3\\database\\SurvivalMode3.arz", "survivalmode3\\resources\\Text_EN.arc"),
+            ("base", "Base Game", "database/database.arz", "resources/Text_EN.arc"),
+            ("gdx1", "Ashes of Malmouth", "gdx1/database/GDX1.arz", "gdx1/resources/Text_EN.arc"),
+            ("gdx2", "Forgotten Gods", "gdx2/database/GDX2.arz", "gdx2/resources/Text_EN.arc"),
+            ("gdx3", "Fangs of Asterkarn", "gdx3/database/GDX3.arz", "gdx3/resources/Text_EN.arc"),
+            ("crucible1", "The Crucible", "survivalmode1/database/SurvivalMode1.arz", "survivalmode1/resources/Text_EN.arc"),
+            ("crucible2", "The Crucible Update II", "survivalmode2/database/SurvivalMode2.arz", "survivalmode2/resources/text_en.arc"),
+            ("crucible3", "The Crucible Update III", "survivalmode3/database/SurvivalMode3.arz", "survivalmode3/resources/Text_EN.arc"),
         };
 
         return definitions
@@ -44,25 +43,33 @@ public static partial class GameLocator
     private static IEnumerable<string> EnumerateCandidates(string? preferred)
     {
         if (!string.IsNullOrWhiteSpace(preferred)) yield return preferred;
-        yield return @"C:\Program Files (x86)\Steam\steamapps\common\Grim Dawn";
-        yield return @"C:\Program Files\Steam\steamapps\common\Grim Dawn";
 
-        foreach (var registryPath in new[]
-        {
-            @"HKEY_CURRENT_USER\Software\Valve\Steam",
-            @"HKEY_LOCAL_MACHINE\SOFTWARE\WOW6432Node\Valve\Steam",
-        })
-        {
-            var steam = Registry.GetValue(registryPath, "SteamPath", null)?.ToString()
-                        ?? Registry.GetValue(registryPath, "InstallPath", null)?.ToString();
-            if (string.IsNullOrWhiteSpace(steam)) continue;
-            yield return Path.Combine(steam, RelativeGamePath);
+        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
 
+        // Default Steam install
+        yield return Path.Combine(home, ".local/share/Steam", RelativeGamePath);
+
+        // Alternative Steam install
+        yield return Path.Combine(home, ".steam/steam", RelativeGamePath);
+
+        // Flatpak Steam
+        yield return Path.Combine(home, ".var/app/com.valvesoftware.Steam/data/Steam", RelativeGamePath);
+
+        // Parse libraryfolders.vdf for additional library locations
+        var steamRoots = new[]
+        {
+            Path.Combine(home, ".local/share/Steam"),
+            Path.Combine(home, ".steam/steam"),
+            Path.Combine(home, ".var/app/com.valvesoftware.Steam/data/Steam"),
+        };
+
+        foreach (var steam in steamRoots)
+        {
             var libraries = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
             if (!File.Exists(libraries)) continue;
             foreach (Match match in LibraryPathRegex().Matches(File.ReadAllText(libraries)))
             {
-                var root = match.Groups[1].Value.Replace("\\\\", "\\");
+                var root = match.Groups[1].Value.Replace("\\\\", "/");
                 yield return Path.Combine(root, RelativeGamePath);
             }
         }

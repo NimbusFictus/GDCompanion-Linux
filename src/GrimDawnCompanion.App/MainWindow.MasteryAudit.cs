@@ -1,4 +1,5 @@
-using System.Windows;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
 using GrimDawnCompanion.Core;
 
 namespace GrimDawnCompanion.App;
@@ -45,7 +46,7 @@ public partial class MainWindow
                 throw new InvalidOperationException("Connection changed during preparation. No respec was submitted.");
             if (plan.PlayerId != audit.PlayerId || plan.Unspent != audit.UnspentPoints || plan.Refund != audit.AllocatedPoints || plan.Masteries != audit.ActiveMasteries)
                 throw new InvalidOperationException("Character changed during inspection. No reset was submitted.");
-            if (MessageBox.Show(this, $"Respec both masteries for {audit.CharacterName} (level {audit.Level})?\n\n" +
+            if (!await ShowConfirmDialogAsync($"Respec both masteries for {audit.CharacterName} (level {audit.Level})?\n\n" +
                 $"Devotion refund: {plan.DevotionRefund}; unspent points {plan.DevotionUnspent} → {plan.ExpectedDevotionPoints}.\n" +
                 $"Skill and mastery-bar refund: {plan.Refund}; unspent points {plan.Unspent} → {plan.ExpectedPoints}.\n" +
                 $"Remove devotion bindings and clear {plan.SelectedClasses} selected mastery slots.\n" +
@@ -55,8 +56,7 @@ public partial class MainWindow
                 "• Remove equipped items that grant skills.\n" +
                 "• Open the Skills page once for the loaded character.\n\n" +
                 "Each confirmation runs one respec. You may respec again after a fully verified success. A partial or unknown result blocks further attempts.\n\nChoose new masteries in the game's skill window.",
-                "Confirm Mastery Respec", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes)
-            { MasteryResetResult.Text = "Cancelled. No reset submitted."; return; }
+                "Confirm Mastery Respec")) { MasteryResetResult.Text = "Cancelled. No reset submitted."; return; }
             if (!_bridge.IsConnected || _bridge.ProcessId != process)
                 throw new InvalidOperationException("Connection changed before confirmation completed. No respec was submitted.");
             _masteryResetPlan = plan;
