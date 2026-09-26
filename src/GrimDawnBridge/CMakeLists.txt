@@ -15,7 +15,7 @@ target_include_directories(minhook PUBLIC "${MINHOOK_ROOT}/include" PRIVATE "${M
 target_compile_definitions(minhook PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_library(GrimDawnBridge SHARED Bridge.cpp)
-target_link_libraries(GrimDawnBridge PRIVATE minhook)
+target_link_libraries(GrimDawnBridge PRIVATE minhook ws2_32)
 target_compile_features(GrimDawnBridge PRIVATE cxx_std_20)
 target_compile_definitions(GrimDawnBridge PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 set_property(TARGET GrimDawnBridge PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
