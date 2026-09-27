@@ -988,11 +988,15 @@ public partial class MainWindow : Window
 
     private void ShowPage(Control page, string title, string subtitle, Button active)
     {
-        foreach (var element in new Control[] { CatalogPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage })
-            element.IsVisible = element == page;
-        foreach (var button in new[] { CatalogNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav })
-            button.Background = button == active ? (Brush)(this.FindResource("AccentDark") ?? new SolidColorBrush(Color.Parse("#163F43"))) : Brushes.Transparent;
-        PageTitle.Text = title; PageSubtitle.Text = subtitle;
+        var pages = new Control[] { CatalogPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage };
+        foreach (var element in pages)
+            if (element is not null) element.IsVisible = element == page;
+        var navs = new[] { CatalogNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav };
+        var accent = new SolidColorBrush(Color.Parse("#163F43"));
+        foreach (var button in navs)
+            if (button is not null) button.Background = button == active ? accent : Brushes.Transparent;
+        if (PageTitle is not null) PageTitle.Text = title;
+        if (PageSubtitle is not null) PageSubtitle.Text = subtitle;
     }
 
     private async Task ShowDialogAsync(string message, string title = "GDCompanion")
