@@ -991,7 +991,7 @@ public partial class MainWindow : Window
         foreach (var element in new Control[] { CatalogPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage })
             element.IsVisible = element == page;
         foreach (var button in new[] { CatalogNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav })
-            button.Background = button == active ? (Brush)this.FindResource("AccentDark") : Brushes.Transparent;
+            button.Background = button == active ? (Brush)(this.FindResource("AccentDark") ?? new SolidColorBrush(Color.Parse("#163F43"))) : Brushes.Transparent;
         PageTitle.Text = title; PageSubtitle.Text = subtitle;
     }
 
