@@ -40,7 +40,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         if (!await TryConnectTcpAsync(port, 250, cancellationToken))
         {
             // DLL not loaded yet — inject it using the Wine injector
-            await Task.Run(() => InjectViaWine(pid, Path.GetFullPath(bridgeDllPath)), cancellationToken);
+            await Task.Run(() => InjectViaWine(pid, Path.GetFullPath(bridgeDllPath), game), cancellationToken);
             var deadline = DateTime.UtcNow.AddSeconds(12);
             while (DateTime.UtcNow < deadline && !await TryConnectTcpAsync(port, 500, cancellationToken))
                 await Task.Delay(200, cancellationToken);
@@ -74,7 +74,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         return null;
     }
 
-    private void InjectViaWine(int targetPid, string dllPath)
+    private void InjectViaWine(int targetPid, string dllPath, GameInstallation game)
     {
         // Find the Proton Wine binary — check all Steam library paths
         var steamDirs = new[] {
