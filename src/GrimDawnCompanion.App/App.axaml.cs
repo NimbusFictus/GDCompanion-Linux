@@ -8,7 +8,7 @@ public partial class App : Application
 {
     public override void Initialize()
     {
-        InitializeComponent();
+        AvaloniaXamlLoader.Load(this);
     }
 
     public override void OnFrameworkInitializationCompleted()
