@@ -19,7 +19,7 @@ public partial class NavigationOverlayWindow : Window
 
     public NavigationOverlayWindow()
     {
-        AvaloniaXamlLoader.Load(this);
+        InitializeComponent();
     }
 
     public int? UpdateOverlay(WorldPosition player, IEnumerable<WorldMarkerRecord> catalog,

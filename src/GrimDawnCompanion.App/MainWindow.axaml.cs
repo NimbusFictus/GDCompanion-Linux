@@ -53,7 +53,7 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        AvaloniaXamlLoader.Load(this);
+        InitializeComponent();
         DataContext = _viewModel;
         Loaded += async (_, _) =>
         {
