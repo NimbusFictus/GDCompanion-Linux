@@ -91,7 +91,8 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         if (protonDir is null)
             throw new InvalidOperationException("Proton installation not found in any Steam library.");
         
-        var wineBin = Path.Combine(protonDir, "files", "bin", "wine64");
+        var wineBin = Path.Combine(protonDir, "files", "lib", "wine", "x86_64-unix", "wine64");
+        if (!File.Exists(wineBin)) wineBin = Path.Combine(protonDir, "files", "bin", "wine64");
         if (!File.Exists(wineBin)) wineBin = Path.Combine(protonDir, "bin", "wine64");
         if (!File.Exists(wineBin)) throw new InvalidOperationException($"Wine binary not found in {protonDir}");
 
