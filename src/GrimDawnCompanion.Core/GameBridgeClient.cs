@@ -96,10 +96,13 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         if (!File.Exists(wineBin)) wineBin = Path.Combine(protonDir, "bin", "wine64");
         if (!File.Exists(wineBin)) throw new InvalidOperationException($"Wine binary not found in {protonDir}");
 
-        // Find the Wine prefix for Grim Dawn (appid 219990)
-        var winePrefix = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".local/share/Steam/steamapps/compatdata/219990/pfx");
-        if (!Directory.Exists(winePrefix)) throw new InvalidOperationException($"Wine prefix not found at {winePrefix}");
+        // Find the Wine prefix for Grim Dawn (appid 219990) — check all Steam library paths
+        var prefixCandidates = new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/compatdata/219990/pfx"),
+            "/mnt/data/SteamLibrary/steamapps/compatdata/219990/pfx",
+        };
+        var winePrefix = prefixCandidates.FirstOrDefault(Directory.Exists)
+            ?? throw new InvalidOperationException($"Wine prefix not found for Grim Dawn (appid 219990). Checked: {string.Join(", ", prefixCandidates)}");
 
         // Find the injector exe (next to the bridge DLL)
         var injectorPath = Path.Combine(Path.GetDirectoryName(dllPath)!, "GrimDawnInjector.exe");
