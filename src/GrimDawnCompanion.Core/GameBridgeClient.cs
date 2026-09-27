@@ -104,9 +104,14 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         var winePrefix = prefixCandidates.FirstOrDefault(Directory.Exists)
             ?? throw new InvalidOperationException($"Wine prefix not found for Grim Dawn (appid 219990). Checked: {string.Join(", ", prefixCandidates)}");
 
-        // Find the injector exe (next to the bridge DLL)
+        // Find the injector exe — check next to the bridge DLL, then in the Grim Dawn install dir
         var injectorPath = Path.Combine(Path.GetDirectoryName(dllPath)!, "GrimDawnInjector.exe");
-        if (!File.Exists(injectorPath)) throw new InvalidOperationException($"Injector not found at {injectorPath}");
+        if (!File.Exists(injectorPath))
+        {
+            // Try the game install directory
+            injectorPath = Path.Combine(game.RootDirectory, "x64", "GrimDawnInjector.exe");
+        }
+        if (!File.Exists(injectorPath)) throw new InvalidOperationException($"Injector not found. Checked: {Path.GetDirectoryName(dllPath)}, {Path.Combine(game.RootDirectory, "x64")}");
 
         // Convert the DLL path to a Windows-style path for Wine
         // The DLL is inside the Proton prefix, so we need the Z: drive path
