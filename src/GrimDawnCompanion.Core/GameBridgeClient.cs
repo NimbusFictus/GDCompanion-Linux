@@ -114,8 +114,11 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         if (!File.Exists(injectorPath)) throw new InvalidOperationException($"Injector not found. Checked: {Path.GetDirectoryName(dllPath)}, {Path.Combine(game.RootDirectory, "x64")}");
 
         // Convert the DLL path to a Windows-style path for Wine
-        // The DLL is inside the Proton prefix, so we need the Z: drive path
-        var wineDllPath = "Z:" + dllPath.Replace('/', '\\');
+        // Proton maps S: to the Steam library and Z: to /
+        // Try S: first (game is on Steam library), then Z: (root filesystem)
+        var wineDllPath = dllPath.StartsWith("/mnt/data/SteamLibrary/")
+            ? "S:" + dllPath.Substring("/mnt/data/SteamLibrary".Length).Replace('/', '\\')
+            : "Z:" + dllPath.Replace('/', '\\');
 
         // Launch the injector inside Wine — it finds Grim Dawn by process name
         var psi = new ProcessStartInfo
