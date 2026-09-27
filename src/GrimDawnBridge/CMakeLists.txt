@@ -21,6 +21,11 @@ target_compile_definitions(GrimDawnBridge PRIVATE UNICODE _UNICODE WIN32_LEAN_AN
 target_compile_options(GrimDawnBridge PRIVATE -fpermissive -Wno-catch-value)
 set_property(TARGET GrimDawnBridge PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 set_target_properties(GrimDawnBridge PROPERTIES OUTPUT_NAME "GrimDawnBridge")
+add_executable(GrimDawnInjector Injector.cpp)
+target_compile_features(GrimDawnInjector PRIVATE cxx_std_20)
+target_compile_definitions(GrimDawnInjector PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(GrimDawnInjector PRIVATE ws2_32)
+
 add_executable(MasteryRespecTests MasteryRespecTests.cpp)
 add_executable(QuestStageCaptureTests QuestStageCaptureTests.cpp)
 add_executable(RadarCanvasStateTests RadarCanvasStateTests.cpp)

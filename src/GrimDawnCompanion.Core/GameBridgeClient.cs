@@ -31,15 +31,15 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
     {
         var pid = FindGrimDawnProcess()
             ?? throw new InvalidOperationException(
-                "Grim Dawn is not running under Wine/Proton. Launch the game with Steam launch options:\n" +
-                "WINEDLLOVERRIDES=\"GrimDawnBridge=native\" %command%");
+                "Grim Dawn is not running under Wine/Proton. Launch the game through Steam first.");
 
         ProcessId = pid;
         var port = 27000 + (pid % 1000);
 
         if (!await TryConnectTcpAsync(port, 250, cancellationToken))
         {
-            // The bridge DLL should be loaded via WINEDLLOVERRIDES. Give it time to start listening.
+            // DLL not loaded yet — inject it using the Wine injector
+            await Task.Run(() => InjectViaWine(pid, Path.GetFullPath(bridgeDllPath)), cancellationToken);
             var deadline = DateTime.UtcNow.AddSeconds(12);
             while (DateTime.UtcNow < deadline && !await TryConnectTcpAsync(port, 500, cancellationToken))
                 await Task.Delay(200, cancellationToken);
@@ -47,8 +47,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
         if (!IsConnected)
             throw new InvalidOperationException(
-                "The bridge did not open its TCP command channel. Ensure Steam launch options include:\n" +
-                "WINEDLLOVERRIDES=\"GrimDawnBridge=native\" %command%\n" +
+                $"The bridge did not open its TCP command channel after injection. " +
                 $"Expected port: {port} (PID {pid}).");
 
         var response = await SendAsync("PING", cancellationToken);
@@ -74,7 +73,102 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         return null;
     }
 
-    private void ParseHandshake(string response)
+    private void InjectViaWine(int targetPid, string dllPath)
+    {
+        // Find the Proton Wine binary
+        var protonDir = Directory.GetDirectories(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".local/share/Steam/steamapps/common"), "Proton*").FirstOrDefault()
+            ?? throw new InvalidOperationException("Proton installation not found.");
+        var wineBin = Path.Combine(protonDir, "files", "bin", "wine64");
+        if (!File.Exists(wineBin)) wineBin = Path.Combine(protonDir, "bin", "wine64");
+        if (!File.Exists(wineBin)) throw new InvalidOperationException($"Wine binary not found in {protonDir}");
+
+        // Find the Wine prefix for Grim Dawn (appid 219990)
+        var winePrefix = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+            ".local/share/Steam/steamapps/compatdata/219990/pfx");
+        if (!Directory.Exists(winePrefix)) throw new InvalidOperationException($"Wine prefix not found at {winePrefix}");
+
+        // Find the injector exe (next to the bridge DLL)
+        var injectorPath = Path.Combine(Path.GetDirectoryName(dllPath)!, "GrimDawnInjector.exe");
+        if (!File.Exists(injectorPath)) throw new InvalidOperationException($"Injector not found at {injectorPath}");
+
+        // Convert the DLL path to a Windows-style path for Wine
+        // The DLL is inside the Proton prefix, so we need the Z: drive path
+        var wineDllPath = "Z:" + dllPath.Replace('/', '\\');
+
+        // Find the actual Wine PID of the Grim Dawn process
+        // Proton runs the .exe inside a container, so the PID inside Wine differs from the host PID
+        // We need to query wineserver for the Windows PID
+        var winePid = FindWineProcessId(wineBin, winePrefix, "Grim Dawn.exe");
+        if (winePid is null) throw new InvalidOperationException("Could not find Grim Dawn's Wine process ID.");
+
+        // Launch the injector inside Wine
+        var psi = new ProcessStartInfo
+        {
+            FileName = wineBin,
+            Arguments = $"\"{injectorPath}\" {winePid} \"{wineDllPath}\"",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            EnvironmentVariables =
+            {
+                ["WINEPREFIX"] = winePrefix,
+                ["WINEDEBUG"] = "-all",
+            },
+        };
+        var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start Wine injector.");
+        proc.WaitForExit(15000);
+        var output = proc.StandardOutput.ReadToEnd();
+        var error = proc.StandardError.ReadToEnd();
+        if (proc.ExitCode != 0)
+            throw new InvalidOperationException($"Injector failed (exit {proc.ExitCode}): {error.Trim()}");
+    }
+
+    private static int? FindWineProcessId(string wineBin, string winePrefix, string processName)
+    {
+        // Use wineserver to list processes
+        var psi = new ProcessStartInfo
+        {
+            FileName = Path.Combine(Path.GetDirectoryName(wineBin)!, "wineserver"),
+            Arguments = "-p",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            EnvironmentVariables = { ["WINEPREFIX"] = winePrefix, ["WINEDEBUG"] = "-all" },
+        };
+        try
+        {
+            var proc = Process.Start(psi);
+            if (proc is null) return null;
+            proc.WaitForExit(5000);
+            var output = proc.StandardOutput.ReadToEnd();
+            // wineserver -p output format: "pid   exe   ..."
+            // Fallback: use wine64 tasklist
+        }
+        catch { }
+
+        // Fallback: use Wine's tasklist
+        psi = new ProcessStartInfo
+        {
+            FileName = wineBin,
+            Arguments = $"tasklist /FI \"IMAGENAME eq {processName}\" /FO CSV /NH",
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            EnvironmentVariables = { ["WINEPREFIX"] = winePrefix, ["WINEDEBUG"] = "-all" },
+        };
+        try
+        {
+            var proc = Process.Start(psi);
+            if (proc is null) return null;
+            proc.WaitForExit(10000);
+            var output = proc.StandardOutput.ReadToEnd();
+            // CSV format: "Grim Dawn.exe","1234",...
+            var match = System.Text.RegularExpressions.Regex.Match(output, @"\""([^\""]+)\""");
+            if (match.Success && int.TryParse(match.Groups[1].Value, out var pid)) return pid;
+        }
+        catch { }
+
+        return null;
+    }
     {
         var parts = response.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         ProtocolVersion = parts.Length > 1 && int.TryParse(parts[1], out var version) ? version : 1;
