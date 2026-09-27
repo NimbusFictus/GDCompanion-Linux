@@ -35,21 +35,22 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
                 "Grim Dawn is not running under Wine/Proton. Launch the game through Steam first.");
 
         ProcessId = pid;
-        var port = 27000 + (pid % 1000);
 
-        if (!await TryConnectTcpAsync(port, 250, cancellationToken))
+        // The bridge DLL uses the Wine PID (Windows PID inside Proton), not the Linux PID.
+        // Since we can't easily get the Wine PID from the Linux side, scan ports 27000-27999.
+        if (!await TryConnectTcpScanAsync(cancellationToken))
         {
             // DLL not loaded yet — inject it using the Wine injector
             await Task.Run(() => InjectViaWine(pid, Path.GetFullPath(bridgeDllPath), game), cancellationToken);
             var deadline = DateTime.UtcNow.AddSeconds(12);
-            while (DateTime.UtcNow < deadline && !await TryConnectTcpAsync(port, 500, cancellationToken))
+            while (DateTime.UtcNow < deadline && !await TryConnectTcpScanAsync(cancellationToken))
                 await Task.Delay(200, cancellationToken);
         }
 
         if (!IsConnected)
             throw new InvalidOperationException(
-                $"The bridge did not open its TCP command channel after injection. " +
-                $"Expected port: {port} (PID {pid}).");
+                "The bridge did not open its TCP command channel after injection. " +
+                "The DLL may have failed to load inside Wine.");
 
         var response = await SendAsync("PING", cancellationToken);
         if (!response.StartsWith("PONG", StringComparison.Ordinal))
