@@ -16,7 +16,6 @@
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.*" />
     <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.*" />
     <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="11.*" />
-    <PackageReference Include="Avalonia.BuildServices" Version="0.0.*" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <AvaloniaResource Include="App.axaml" />
