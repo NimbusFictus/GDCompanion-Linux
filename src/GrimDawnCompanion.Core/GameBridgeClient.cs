@@ -76,10 +76,21 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     private void InjectViaWine(int targetPid, string dllPath)
     {
-        // Find the Proton Wine binary
-        var protonDir = Directory.GetDirectories(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".local/share/Steam/steamapps/common"), "Proton*").FirstOrDefault()
-            ?? throw new InvalidOperationException("Proton installation not found.");
+        // Find the Proton Wine binary — check all Steam library paths
+        var steamDirs = new[] {
+            Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/common"),
+            "/mnt/data/SteamLibrary/steamapps/common",
+        }.Where(Directory.Exists).ToArray();
+        
+        string? protonDir = null;
+        foreach (var steamDir in steamDirs)
+        {
+            var found = Directory.GetDirectories(steamDir, "Proton*").FirstOrDefault();
+            if (found is not null) { protonDir = found; break; }
+        }
+        if (protonDir is null)
+            throw new InvalidOperationException("Proton installation not found in any Steam library.");
+        
         var wineBin = Path.Combine(protonDir, "files", "bin", "wine64");
         if (!File.Exists(wineBin)) wineBin = Path.Combine(protonDir, "bin", "wine64");
         if (!File.Exists(wineBin)) throw new InvalidOperationException($"Wine binary not found in {protonDir}");
