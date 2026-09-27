@@ -169,6 +169,8 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
         return null;
     }
+
+    private void ParseHandshake(string response)
     {
         var parts = response.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         ProtocolVersion = parts.Length > 1 && int.TryParse(parts[1], out var version) ? version : 1;
