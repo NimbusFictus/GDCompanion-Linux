@@ -1,28 +1,62 @@
 // GrimDawnInjector.exe — standalone DLL injector for Wine/Proton
 // Cross-compiled with MinGW-w64, runs inside Wine alongside Grim Dawn
-// Usage: GrimDawnInjector.exe <pid> <dll_path>
+// Usage: GrimDawnInjector.exe <dll_path>
 //
-// Finds the Grim Dawn process by PID, allocates memory in it, writes the DLL path,
-// and creates a remote thread that calls LoadLibraryW to load the bridge DLL.
+// Finds the Grim Dawn process by name using ToolHelp32 snapshot,
+// then injects the DLL via CreateRemoteThread + LoadLibraryW.
 
 #include <windows.h>
 #include <stdio.h>
 #include <tlhelp32.h>
 
+static DWORD FindProcessByName(const wchar_t* name)
+{
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) return 0;
+
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof(pe);
+    DWORD pid = 0;
+
+    if (Process32FirstW(snapshot, &pe))
+    {
+        do
+        {
+            if (wcsicmp(pe.szExeFile, name) == 0)
+            {
+                pid = pe.th32ProcessID;
+                break;
+            }
+        } while (Process32NextW(snapshot, &pe));
+    }
+
+    CloseHandle(snapshot);
+    return pid;
+}
+
 int main(int argc, char* argv[])
 {
-    if (argc < 3)
+    if (argc < 2)
     {
-        fprintf(stderr, "Usage: GrimDawnInjector.exe <pid> <dll_path>\n");
+        fprintf(stderr, "Usage: GrimDawnInjector.exe <dll_path>\n");
         return 1;
     }
 
-    DWORD pid = (DWORD)atoi(argv[1]);
-    const char* dllPathC = argv[2];
+    const char* dllPathC = argv[1];
 
     // Convert path to wide string
     wchar_t dllPathW[MAX_PATH];
     MultiByteToWideChar(CP_UTF8, 0, dllPathC, -1, dllPathW, MAX_PATH);
+
+    // Find Grim Dawn process by name
+    DWORD pid = FindProcessByName(L"Grim Dawn.exe");
+    if (pid == 0)
+    {
+        fprintf(stderr, "Grim Dawn.exe not found in running processes\n");
+        return 2;
+    }
+
+    printf("Found Grim Dawn.exe (PID: %lu)\n", pid);
 
     // Open the target process
     HANDLE process = OpenProcess(
@@ -31,7 +65,7 @@ int main(int argc, char* argv[])
     if (!process)
     {
         fprintf(stderr, "OpenProcess failed: %lu\n", GetLastError());
-        return 2;
+        return 3;
     }
 
     // Allocate memory in the target process for the DLL path
@@ -41,7 +75,7 @@ int main(int argc, char* argv[])
     {
         fprintf(stderr, "VirtualAllocEx failed: %lu\n", GetLastError());
         CloseHandle(process);
-        return 3;
+        return 4;
     }
 
     // Write the DLL path into the target process
@@ -51,7 +85,7 @@ int main(int argc, char* argv[])
         fprintf(stderr, "WriteProcessMemory failed: %lu\n", GetLastError());
         VirtualFreeEx(process, remoteBuf, 0, MEM_RELEASE);
         CloseHandle(process);
-        return 4;
+        return 5;
     }
 
     // Get LoadLibraryW address from kernel32
@@ -62,7 +96,7 @@ int main(int argc, char* argv[])
         fprintf(stderr, "GetProcAddress(LoadLibraryW) failed: %lu\n", GetLastError());
         VirtualFreeEx(process, remoteBuf, 0, MEM_RELEASE);
         CloseHandle(process);
-        return 5;
+        return 6;
     }
 
     // Create remote thread that calls LoadLibraryW(dllPath)
@@ -73,7 +107,7 @@ int main(int argc, char* argv[])
         fprintf(stderr, "CreateRemoteThread failed: %lu\n", GetLastError());
         VirtualFreeEx(process, remoteBuf, 0, MEM_RELEASE);
         CloseHandle(process);
-        return 6;
+        return 7;
     }
 
     // Wait for the thread to complete
@@ -88,7 +122,7 @@ int main(int argc, char* argv[])
         CloseHandle(thread);
         VirtualFreeEx(process, remoteBuf, 0, MEM_RELEASE);
         CloseHandle(process);
-        return 7;
+        return 8;
     }
 
     printf("DLL injected successfully (module handle: 0x%lx)\n", exitCode);

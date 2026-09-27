@@ -117,17 +117,11 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         // The DLL is inside the Proton prefix, so we need the Z: drive path
         var wineDllPath = "Z:" + dllPath.Replace('/', '\\');
 
-        // Find the actual Wine PID of the Grim Dawn process
-        // Proton runs the .exe inside a container, so the PID inside Wine differs from the host PID
-        // We need to query wineserver for the Windows PID
-        var winePid = FindWineProcessId(wineBin, winePrefix, "Grim Dawn.exe");
-        if (winePid is null) throw new InvalidOperationException("Could not find Grim Dawn's Wine process ID.");
-
-        // Launch the injector inside Wine
+        // Launch the injector inside Wine — it finds Grim Dawn by process name
         var psi = new ProcessStartInfo
         {
             FileName = wineBin,
-            Arguments = $"\"{injectorPath}\" {winePid} \"{wineDllPath}\"",
+            Arguments = $"\"{injectorPath}\" \"{wineDllPath}\"",
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -142,7 +136,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         var output = proc.StandardOutput.ReadToEnd();
         var error = proc.StandardError.ReadToEnd();
         if (proc.ExitCode != 0)
-            throw new InvalidOperationException($"Injector failed (exit {proc.ExitCode}): {error.Trim()}");
+            throw new InvalidOperationException($"Injector failed (exit {proc.ExitCode}): {error.Trim()}\n{output.Trim()}");
     }
 
     private static int? FindWineProcessId(string wineBin, string winePrefix, string processName)
