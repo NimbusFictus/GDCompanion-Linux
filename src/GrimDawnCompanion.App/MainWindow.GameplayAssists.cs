@@ -40,8 +40,11 @@ public partial class MainWindow
         _assistRendering = true;
         try
         {
-            AssistInvincibleBox.IsChecked = AssistEnergyBox.IsChecked = AssistCooldownBox.IsChecked = AssistSpeedBox.IsChecked = false;
-            AssistSpeedSlider.Value = 100;
+            if (AssistInvincibleBox is not null) AssistInvincibleBox.IsChecked = false;
+            if (AssistEnergyBox is not null) AssistEnergyBox.IsChecked = false;
+            if (AssistCooldownBox is not null) AssistCooldownBox.IsChecked = false;
+            if (AssistSpeedBox is not null) AssistSpeedBox.IsChecked = false;
+            if (AssistSpeedSlider is not null) AssistSpeedSlider.Value = 100;
         }
         finally { _assistRendering = false; }
         SetAssistIndicator(false);
@@ -49,9 +52,12 @@ public partial class MainWindow
 
     private void SetAssistIndicator(bool active, bool stopping = false)
     {
-        AssistIndicatorText.Text = stopping ? "Assists Stopping" : active ? "Assists Active" : "Assists Inactive";
-        AssistStatusBadge.Background = (Brush)this.FindResource(active || stopping ? "AccentDark" : "PanelRaised");
-        AssistStatusDot.Fill = (Brush)this.FindResource(active || stopping ? "Accent" : "SecondaryText");
+        if (AssistIndicatorText is not null)
+            AssistIndicatorText.Text = stopping ? "Assists Stopping" : active ? "Assists Active" : "Assists Inactive";
+        var badgeColor = active || stopping ? "#163F43" : "#17243A";
+        var dotColor = active || stopping ? "#55D6BE" : "#9AAAC2";
+        if (AssistStatusBadge is not null) AssistStatusBadge.Background = new SolidColorBrush(Color.Parse(badgeColor));
+        if (AssistStatusDot is not null) AssistStatusDot.Fill = new SolidColorBrush(Color.Parse(dotColor));
     }
 
     private void RenderAssistStatus(GameplayAssistStatus state, bool forceSelection = false)
