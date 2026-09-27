@@ -490,6 +490,17 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         return token;
     }
 
+    private async Task<bool> TryConnectTcpScanAsync(CancellationToken cancellationToken)
+    {
+        // Scan ports 27000-27999 — Wine PID differs from Linux PID so we can't calculate the exact port
+        for (int port = 27000; port <= 27999; port++)
+        {
+            if (await TryConnectTcpAsync(port, 50, cancellationToken))
+                return true;
+        }
+        return false;
+    }
+
     private async Task<bool> TryConnectTcpAsync(int port, int timeoutMilliseconds, CancellationToken cancellationToken)
     {
         if (IsConnected) return true;
