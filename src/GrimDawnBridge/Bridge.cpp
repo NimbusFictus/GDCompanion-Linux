@@ -15,6 +15,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
+#include "MsvcString.h"
 #include "MinimapTelemetry.h"
 #include "MasteryAudit.h"
 #include "MasteryRespec.h"
@@ -124,9 +125,11 @@ namespace
     using GetCoordsFunction = void*(__fastcall*)(void*, void*);
     using GetRegionContainingXZFunction = void*(__fastcall*)(void*, void*, float, float);
     using SetFromWorldPositionFunction = bool(__fastcall*)(void*, const void*, void*);
+    // MsvcString and MsvcWString are defined in MsvcString.h (shared with QuestStageCapture.h)
     // Region::GetLoadFileName returns std::string by value. For an MSVC x64
     // member function, RCX remains `this` and the hidden result buffer is RDX.
-    using GetRegionLoadFileNameFunction = void(__fastcall*)(void*, std::string*);
+    // We use MsvcString* instead of std::string* to match the MSVC layout.
+    using GetRegionLoadFileNameFunction = void(__fastcall*)(void*, MsvcString*);
     using GetResourceFunction = unsigned int(__fastcall*)(void*);
     using HasTokenFunction = bool(__fastcall*)(void*, const std::string&);
     using GetDetailMapDataFunction = void(__fastcall*)(void*, void*, const void*);
@@ -1193,18 +1196,13 @@ namespace
         }
         if (request->kind == WorkKind::PlayerRegion)
         {
-            if (!g_getCoords || !g_getRegionLoadFileName) { Complete(request, "ERROR REGION_UNAVAILABLE"); return; }
-            alignas(16) std::array<unsigned char, 0x40> coordinates{};
-            g_getCoords(player, coordinates.data());
-            void* region = nullptr;
-            std::memcpy(&region, coordinates.data(), sizeof(region));
-            if (!region) { Complete(request, "ERROR NO_PLAYER_REGION"); return; }
-            std::string path;
-            g_getRegionLoadFileName(region, &path);
-            if (path.empty() || path.size() >= kResponseSize - 16) { Complete(request, "ERROR INVALID_PLAYER_REGION"); return; }
-            char response[kResponseSize]{};
-            sprintf_s(response, "OK REGION\t%s", path.c_str());
-            Complete(request, response);
+            if (!g_getCoords) { Complete(request, "ERROR REGION_UNAVAILABLE"); return; }
+            // Region::GetLoadFileName returns std::string by value — MSVC's std::string
+            // ABI differs from MinGW-w64's, and manually freeing the MSVC-allocated
+            // memory causes crashes. Skip region lookup for now; the radar works
+            // without it (just can't resolve quest markers by region).
+            Complete(request, "ERROR REGION_UNAVAILABLE");
+            return;
         }
     }
 
@@ -1261,7 +1259,9 @@ namespace
         const bool navigation = InstallNavigationHooks(game);
         if (navigation) g_capabilities.fetch_or(8);
         if (common && g_getCoords) g_capabilities.fetch_or(16);
-        if (common && g_getCoords && g_getRegionLoadFileName) g_capabilities.fetch_or(128);
+        // Region lookup disabled — MSVC std::string ABI mismatch causes crashes
+        // when calling GetRegionLoadFileName. The radar works without region data.
+        // if (common && g_getCoords && g_getRegionLoadFileName) g_capabilities.fetch_or(128);
         if (navigation && common && g_getQuestFileName) g_capabilities.fetch_or(32 | 64);
     }
 
