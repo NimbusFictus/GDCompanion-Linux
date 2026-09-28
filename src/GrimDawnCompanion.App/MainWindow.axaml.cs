@@ -91,11 +91,17 @@ public partial class MainWindow : Window
 
     private void CloseWindow(object sender, RoutedEventArgs e) => Close();
 
+    private void TitleBarPointerPressed(object sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            BeginMoveDrag(e);
+    }
+
     private void WindowStateChanged(object? sender, EventArgs e)
     {
         var isMaximized = WindowState == WindowState.Maximized;
-        if (MaximizeGlyph != null)
-            MaximizeGlyph.Data = Geometry.Parse(isMaximized ? "M 3,1 L 11,1 11,9 9,9 M 9,3 L 1,3 1,11 9,11 Z" : "M 1,1 L 11,1 11,11 1,11 Z");
+        if (MaximizeButton != null)
+            MaximizeButton.Content = isMaximized ? "❐" : "□";
         if (MaximizeButton != null)
             ToolTip.SetTip(MaximizeButton, isMaximized ? "Restore Down" : "Maximize");
     }
@@ -1007,45 +1013,120 @@ public partial class MainWindow : Window
             Width = 420,
             Height = 200,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new TextBlock
+            Background = (IBrush)Application.Current.FindResource("AppBackground")!,
+            SystemDecorations = SystemDecorations.None,
+            CanResize = false,
+            Content = new Border
             {
-                Text = message,
-                TextWrapping = TextWrapping.Wrap,
-                Margin = new Thickness(16),
-                FontSize = 14
+                Background = (IBrush)Application.Current.FindResource("PanelBackground")!,
+                BorderBrush = (IBrush)Application.Current.FindResource("BorderBrush")!,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(20),
+                Child = new StackPanel
+                {
+                    Children =
+                    {
+                        new TextBlock
+                        {
+                            Text = title,
+                            FontSize = 16,
+                            FontWeight = FontWeight.SemiBold,
+                            Foreground = (IBrush)Application.Current.FindResource("Accent")!,
+                            Margin = new Thickness(0, 0, 0, 12)
+                        },
+                        new TextBlock
+                        {
+                            Text = message,
+                            TextWrapping = TextWrapping.Wrap,
+                            FontSize = 14,
+                            Foreground = (IBrush)Application.Current.FindResource("PrimaryText")!
+                        },
+                        new Button
+                        {
+                            Content = "OK",
+                            Classes = { "primary" },
+                            HorizontalAlignment = HorizontalAlignment.Right,
+                            Margin = new Thickness(0, 16, 0, 0),
+                            Tag = true
+                        }
+                    }
+                }
             }
         };
+        // Wire up OK button to close dialog
+        if (dialog.Content is Border b && b.Child is StackPanel sp && sp.Children[2] is Button okBtn)
+        {
+            okBtn.Click += (_, _) => dialog.Close();
+        }
         await dialog.ShowDialog(this);
     }
 
     private async Task<bool> ShowConfirmDialogAsync(string message, string title = "Confirm")
     {
+        var result = false;
         var dialog = new Window
         {
             Title = title,
             Width = 480,
             Height = 280,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
-            Content = new StackPanel
+            Background = (IBrush)Application.Current.FindResource("AppBackground")!,
+            SystemDecorations = SystemDecorations.None,
+            CanResize = false,
+            Content = new Border
             {
-                Margin = new Thickness(16),
-                Children =
+                Background = (IBrush)Application.Current.FindResource("PanelBackground")!,
+                BorderBrush = (IBrush)Application.Current.FindResource("BorderBrush")!,
+                BorderThickness = new Thickness(1),
+                CornerRadius = new CornerRadius(8),
+                Padding = new Thickness(20),
+                Child = new StackPanel
                 {
-                    new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 16) },
-                    new StackPanel
+                    Children =
                     {
-                        Orientation = global::Avalonia.Layout.Orientation.Horizontal,
-                        HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Right,
-                        Children =
+                        new TextBlock
                         {
-                            new Button { Content = "No", Tag = false, Margin = new Thickness(0, 0, 8, 0), Classes = { "secondary" } },
-                            new Button { Content = "Yes", Tag = true, Classes = { "primary" } }
+                            Text = title,
+                            FontSize = 16,
+                            FontWeight = FontWeight.SemiBold,
+                            Foreground = (IBrush)Application.Current.FindResource("Accent")!,
+                            Margin = new Thickness(0, 0, 0, 12)
+                        },
+                        new TextBlock
+                        {
+                            Text = message,
+                            TextWrapping = TextWrapping.Wrap,
+                            FontSize = 14,
+                            Foreground = (IBrush)Application.Current.FindResource("PrimaryText")!,
+                            Margin = new Thickness(0, 0, 0, 16)
+                        },
+                        new StackPanel
+                        {
+                            Orientation = global::Avalonia.Layout.Orientation.Horizontal,
+                            HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Right,
+                            Children =
+                            {
+                                new Button { Content = "No", Classes = { "secondary" }, Margin = new Thickness(0, 0, 8, 0), Tag = false },
+                                new Button { Content = "Yes", Classes = { "primary" }, Tag = true }
+                            }
                         }
                     }
                 }
             }
         };
-        var result = await dialog.ShowDialog<bool>(this);
+        // Wire up buttons
+        if (dialog.Content is Border b && b.Child is StackPanel sp)
+        {
+            if (sp.Children[2] is StackPanel btnPanel)
+            {
+                if (btnPanel.Children[0] is Button noBtn)
+                    noBtn.Click += (_, _) => { result = false; dialog.Close(); };
+                if (btnPanel.Children[1] is Button yesBtn)
+                    yesBtn.Click += (_, _) => { result = true; dialog.Close(); };
+            }
+        }
+        await dialog.ShowDialog(this);
         return result;
     }
 }

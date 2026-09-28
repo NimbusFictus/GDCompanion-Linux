@@ -187,16 +187,60 @@ public sealed partial class CatalogService
     {
         var start = new ProcessStartInfo
         {
-            FileName = game.ArchiveToolPath,
             WorkingDirectory = game.RootDirectory,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+
+        // On Linux, ArchiveTool.exe must run through Wine (Proton)
+        if (!OperatingSystem.IsWindows())
+        {
+            // Find Proton wine64 binary
+            var steamDirs = new[] {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/common"),
+                "/mnt/data/SteamLibrary/steamapps/common",
+            }.Where(Directory.Exists).ToArray();
+
+            string? protonDir = null;
+            foreach (var steamDir in steamDirs)
+            {
+                var found = Directory.GetDirectories(steamDir, "Proton*").FirstOrDefault();
+                if (found is not null) { protonDir = found; break; }
+            }
+
+            var wineBin = protonDir is not null
+                ? Path.Combine(protonDir, "files", "lib", "wine", "x86_64-unix", "wine64")
+                : "wine";
+            if (!File.Exists(wineBin)) wineBin = "wine";
+
+            start.FileName = wineBin;
+            start.ArgumentList.Add(game.ArchiveToolPath);
+
+            // Set WINEPREFIX to Grim Dawn's compatdata
+            var prefixCandidates = new[] {
+                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/compatdata/219990/pfx"),
+                "/mnt/data/SteamLibrary/steamapps/compatdata/219990/pfx",
+            };
+            var winePrefix = prefixCandidates.FirstOrDefault(Directory.Exists);
+            if (winePrefix is not null)
+            {
+                start.EnvironmentVariables["WINEPREFIX"] = winePrefix;
+                start.EnvironmentVariables["WINEDEBUG"] = "-all";
+            }
+        }
+        else
+        {
+            start.FileName = game.ArchiveToolPath;
+        }
         start.ArgumentList.Add(archive.DatabasePath);
         start.ArgumentList.Add("-database");
-        start.ArgumentList.Add(outputDirectory);
+        // On Linux, ArchiveTool.exe runs under Wine and needs Windows-style paths (Z: = /)
+        var wineOutputDir = OperatingSystem.IsWindows()
+            ? outputDirectory
+            : "Z:" + outputDirectory.Replace('/', '\\');
+        start.ArgumentList.Add(wineOutputDir);
         using var process = new Process { StartInfo = start };
         process.Start();
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
@@ -329,10 +373,17 @@ public sealed partial class CatalogService
     private static string GetArchiveToolSafeWorkDirectory(string? preferred)
     {
         var path = preferred ?? Path.Combine(CompanionDataPaths.DirectoryPath, "CatalogWork");
-        Directory.CreateDirectory(path);
         // On Linux, 8.3 short paths do not exist. The path is used as-is.
         // The period check is retained for Windows compatibility when running under Wine.
-        if (path.Contains('.')) throw new InvalidOperationException("ArchiveTool cannot extract to a path containing a period. Move the application cache to a path without periods.");
+        // On Linux, if the path contains a period, fall back to /tmp/gdcompanion-work
+        // since ArchiveTool.exe runs under Wine and may choke on paths with periods.
+        if (path.Contains('.') && !OperatingSystem.IsWindows())
+        {
+            path = "/tmp/gdcompanion-work";
+        }
+        Directory.CreateDirectory(path);
+        if (path.Contains('.'))
+            throw new InvalidOperationException("ArchiveTool cannot extract to a path containing a period. Move the application cache to a path without periods.");
         return path;
     }
 

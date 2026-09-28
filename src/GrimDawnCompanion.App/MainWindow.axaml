@@ -9,7 +9,7 @@
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
 
-    <Border Grid.Row="0" Background="#0B1525" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1">
+    <Border Grid.Row="0" Background="#0B1525" BorderBrush="{StaticResource BorderBrush}" BorderThickness="0,0,0,1" PointerPressed="TitleBarPointerPressed">
       <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
@@ -19,8 +19,8 @@
         <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
         <Button x:Name="RadarStatusButton" Click="ToggleNavigationMarkers"
                 IsEnabled="{Binding #NavigationToggleButton.IsEnabled}"
-                Classes="primary"
-                Margin="0,0,8,0" VerticalAlignment="Center">
+                Margin="0,0,8,0" VerticalAlignment="Center"
+                Background="{StaticResource PanelRaised}" BorderThickness="0" Padding="10,4" CornerRadius="12">
           <StackPanel Orientation="Horizontal">
             <Ellipse Width="6" Height="6" Margin="0,0,7,0" VerticalAlignment="Center" Fill="{StaticResource SecondaryText}"/>
             <TextBlock x:Name="RadarIndicatorText" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Text="Radar Inactive"/>
@@ -40,15 +40,9 @@
         </Border>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal">
-          <Button Classes="titlebar" Click="MinimizeWindow" ToolTip.Tip="Minimize">
-            <Viewbox Width="12" Height="12"><Path Data="M 1,9 L 11,9" Stroke="{Binding $self.Foreground}" StrokeThickness="1.25"/></Viewbox>
-          </Button>
-          <Button x:Name="MaximizeButton" Classes="titlebar" Click="ToggleMaximize" ToolTip.Tip="Maximize">
-            <Viewbox Width="12" Height="12"><Path x:Name="MaximizeGlyph" Data="M 1,1 L 11,1 11,11 1,11 Z" Stroke="{Binding $self.Foreground}" StrokeThickness="1.15" Fill="Transparent"/></Viewbox>
-          </Button>
-          <Button Classes="closeTitleBar" Click="CloseWindow" ToolTip.Tip="Exit">
-            <Viewbox Width="12" Height="12"><Path Data="M 1.5,1.5 L 10.5,10.5 M 10.5,1.5 L 1.5,10.5" Stroke="{Binding $self.Foreground}" StrokeThickness="1.25"/></Viewbox>
-          </Button>
+          <Button Classes="titlebar" Click="MinimizeWindow" ToolTip.Tip="Minimize" Content="–" FontSize="14"/>
+          <Button x:Name="MaximizeButton" Classes="titlebar" Click="ToggleMaximize" ToolTip.Tip="Maximize" Content="□" FontSize="12"/>
+          <Button Classes="closeTitleBar" Click="CloseWindow" ToolTip.Tip="Exit" Content="✕" FontSize="12"/>
         </StackPanel>
       </Grid>
     </Border>

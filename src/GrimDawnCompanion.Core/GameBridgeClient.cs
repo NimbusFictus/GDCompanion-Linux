@@ -75,6 +75,8 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
             throw new InvalidOperationException($"The game bridge returned an unexpected handshake: {response}");
         }
         ParseHandshake(response);
+        // Debug: write full handshake to file for diagnostics
+        try { File.WriteAllText("/tmp/gdc-pong.txt", response); } catch { }
         return response;
     }
 
@@ -230,7 +232,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         quantity = Math.Clamp(quantity, 1, 1000);
         var path = item.RecordPath.Replace("\\", "/").Replace("\"", "\\\"");
         var lua = $"local p=Game.GetLocalPlayer(); if p~=nil then p:GiveItem(\"{path}\",{quantity},{completeComponent.ToString().ToLowerInvariant()}) end";
-        return await SendAsync("LUA\t" + lua, cancellationToken);
+        return await SendAsync("LUA_SYNC\t" + lua, cancellationToken);
     }
 
     public async Task<string> RunLuaAsync(string script, CancellationToken cancellationToken = default) =>
@@ -589,7 +591,10 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
             var reader = _reader;
             if (writer is null || reader is null) throw new InvalidOperationException("The game bridge is disconnected.");
             await writer.WriteLineAsync(command.AsMemory(), timeout.Token);
-            return await reader.ReadLineAsync(timeout.Token) ?? throw new IOException("The game bridge disconnected.");
+            var response = await reader.ReadLineAsync(timeout.Token) ?? throw new IOException("The game bridge disconnected.");
+            // Debug logging
+            try { File.AppendAllText("/tmp/gdc-bridge.log", $"{DateTime.Now:HH:mm:ss.fff} >> {command}\n{DateTime.Now:HH:mm:ss.fff} << {response}\n"); } catch { }
+            return response;
         }
         finally { _sendLock.Release(); }
     }
