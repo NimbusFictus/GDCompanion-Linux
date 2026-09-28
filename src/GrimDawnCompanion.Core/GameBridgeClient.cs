@@ -40,9 +40,11 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         // Since we can't easily get the Wine PID from the Linux side, scan ports 27000-27999.
         if (!await TryConnectTcpScanAsync(cancellationToken))
         {
-            // DLL not loaded yet — inject it using the Wine injector
+            // DLL not loaded yet — inject it using the Wine injector.
+            // The DLL's import table has been patched (api-ms-win-crt-* → ucrtbase.dll)
+            // so Wine's LoadLibraryW can resolve all imports.
             await Task.Run(() => InjectViaWine(pid, Path.GetFullPath(bridgeDllPath), game), cancellationToken);
-            var deadline = DateTime.UtcNow.AddSeconds(12);
+            var deadline = DateTime.UtcNow.AddSeconds(15);
             while (DateTime.UtcNow < deadline && !await TryConnectTcpScanAsync(cancellationToken))
                 await Task.Delay(200, cancellationToken);
         }
@@ -52,9 +54,26 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
                 "The bridge did not open its TCP command channel after injection. " +
                 "The DLL may have failed to load inside Wine.");
 
-        var response = await SendAsync("PING", cancellationToken);
-        if (!response.StartsWith("PONG", StringComparison.Ordinal))
-            throw new InvalidOperationException("The game bridge returned an unexpected handshake.");
+        // The bridge may still be initializing (waiting for Engine.dll/Game.dll to load,
+        // installing MinHook hooks). It responds with "ERROR INIT <code>" until g_ready=true.
+        // Retry the handshake for up to 15 seconds.
+        string response;
+        var handshakeDeadline = DateTime.UtcNow.AddSeconds(15);
+        while (true)
+        {
+            response = await SendAsync("PING", cancellationToken);
+            if (response.StartsWith("PONG", StringComparison.Ordinal))
+                break;
+            if (response.StartsWith("ERROR INIT", StringComparison.Ordinal))
+            {
+                if (DateTime.UtcNow >= handshakeDeadline)
+                    throw new InvalidOperationException(
+                        $"The bridge did not finish initializing within 15 seconds. Last response: {response}");
+                await Task.Delay(300, cancellationToken);
+                continue;
+            }
+            throw new InvalidOperationException($"The game bridge returned an unexpected handshake: {response}");
+        }
         ParseHandshake(response);
         return response;
     }
@@ -77,6 +96,21 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     private void InjectViaWine(int targetPid, string dllPath, GameInstallation game)
     {
+        // Resolve the actual DLL path — check the passed path, then the Grim Dawn install dir
+        var resolvedDllPath = dllPath;
+        if (!File.Exists(resolvedDllPath))
+        {
+            resolvedDllPath = Path.Combine(game.RootDirectory, "x64", "GrimDawnBridge.dll");
+        }
+        if (!File.Exists(resolvedDllPath))
+            throw new InvalidOperationException($"GrimDawnBridge.dll not found. Checked: {dllPath}, {Path.Combine(game.RootDirectory, "x64")}");
+
+        // Copy the DLL to a spaceless path — spaces in "Grim Dawn" break LoadLibraryW inside Wine.
+        // Also use Z: drive (maps to / on Linux) which always works.
+        var tempDllPath = $"/tmp/GrimDawnBridge_{targetPid}.dll";
+        File.Copy(resolvedDllPath, tempDllPath, overwrite: true);
+        var wineDllPath = "Z:" + tempDllPath.Replace('/', '\\');
+
         // Find the Proton Wine binary — check all Steam library paths
         var steamDirs = new[] {
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/common"),
@@ -112,14 +146,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
             // Try the game install directory
             injectorPath = Path.Combine(game.RootDirectory, "x64", "GrimDawnInjector.exe");
         }
-        if (!File.Exists(injectorPath)) throw new InvalidOperationException($"Injector not found. Checked: {Path.GetDirectoryName(dllPath)}, {Path.Combine(game.RootDirectory, "x64")}");
-
-        // Convert the DLL path to a Windows-style path for Wine
-        // Proton maps S: to the Steam library and Z: to /
-        // Try S: first (game is on Steam library), then Z: (root filesystem)
-        var wineDllPath = dllPath.StartsWith("/mnt/data/SteamLibrary/")
-            ? "S:" + dllPath.Substring("/mnt/data/SteamLibrary".Length).Replace('/', '\\')
-            : "Z:" + dllPath.Replace('/', '\\');
+        if (!File.Exists(injectorPath)) throw new InvalidOperationException($"Injector not found. Checked: {Path.GetDirectoryName(resolvedDllPath)}, {Path.Combine(game.RootDirectory, "x64")}");
 
         // Launch the injector inside Wine — it finds Grim Dawn by process name
         var psi = new ProcessStartInfo
@@ -492,16 +519,18 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     private async Task<bool> TryConnectTcpScanAsync(CancellationToken cancellationToken)
     {
-        // Scan ports 27000-27999 — Wine PID differs from Linux PID so we can't calculate the exact port
+        // Scan ports 27000-27999 — Wine PID differs from Linux PID so we can't calculate the exact port.
+        // Some ports in this range may be used by other services (e.g. HTTP servers on 27003).
+        // Connect, send PING, and verify the response is from the bridge (PONG or ERROR INIT) before accepting.
         for (int port = 27000; port <= 27999; port++)
         {
-            if (await TryConnectTcpAsync(port, 50, cancellationToken))
+            if (await TryConnectAndVerifyBridgeAsync(port, 50, cancellationToken))
                 return true;
         }
         return false;
     }
 
-    private async Task<bool> TryConnectTcpAsync(int port, int timeoutMilliseconds, CancellationToken cancellationToken)
+    private async Task<bool> TryConnectAndVerifyBridgeAsync(int port, int timeoutMs, CancellationToken cancellationToken)
     {
         if (IsConnected) return true;
         await DisposeTcpAsync();
@@ -509,13 +538,40 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(timeoutMilliseconds);
+            timeout.CancelAfter(timeoutMs);
             await tcp.ConnectAsync("127.0.0.1", port, timeout.Token);
             _tcp = tcp;
             var stream = tcp.GetStream();
             _reader = new StreamReader(stream, new UTF8Encoding(false), false, 4096, true);
             _writer = new StreamWriter(stream, new UTF8Encoding(false), 4096, true) { AutoFlush = true, NewLine = "\n" };
-            return true;
+
+            // Send PING and check if the response looks like the bridge protocol.
+            // Bridge responds with "PONG <version> ..." or "ERROR INIT <code>".
+            // Non-bridge services (HTTP servers, etc.) will return something else (e.g. "HTTP/1.1 400 Bad Request").
+            using var pingTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            pingTimeout.CancelAfter(500);
+            try
+            {
+                await _writer.WriteLineAsync("PING".AsMemory(), pingTimeout.Token);
+                var response = await _reader.ReadLineAsync(pingTimeout.Token);
+                if (response is not null &&
+                    (response.StartsWith("PONG", StringComparison.Ordinal) ||
+                     response.StartsWith("ERROR INIT", StringComparison.Ordinal)))
+                {
+                    return true; // This is the bridge
+                }
+                // Not the bridge — close and continue scanning
+                DisconnectLocally();
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                DisconnectLocally();
+            }
+            catch (IOException)
+            {
+                DisconnectLocally();
+            }
+            return false;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { tcp.Dispose(); return false; }
         catch (IOException) { tcp.Dispose(); return false; }
