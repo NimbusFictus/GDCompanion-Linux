@@ -1,5 +1,6 @@
 #pragma once
 #include "CharacterResourceState.h"
+#include "MsvcString.h"
 
 namespace CharacterResource
 {
@@ -9,8 +10,12 @@ namespace CharacterResource
     using SubtractMoney = unsigned(__fastcall*)(void*,unsigned);
     using ReadSpent = unsigned(__fastcall*)(void*,int);
     using ReadBool = bool(__fastcall*)(void*);
-    using ModName = const std::string&(__fastcall*)(void*);
+    // modName returns const std::string& (reference to internal member).
+    // We read it as const MsvcString& to avoid MinGW/MSVC ABI mismatch on .empty().
+    using ModName = const MsvcString&(__fastcall*)(void*);
     using Singleton = void*(__cdecl*)();
+    // getTable/loadTable take const std::string& — MinGW std::string works for heap
+    // strings (pointer at offset 0 in both ABIs). Record paths are all >15 chars.
     using GetTable = const void*(__fastcall*)(void*,const std::string&);
     using TableInt = int(__fastcall*)(const void*,const char*,int);
     using TableArrayInt = int(__fastcall*)(const void*,const char*,unsigned,int);
@@ -65,9 +70,6 @@ namespace CharacterResource
     }
     inline const char* ReadProgression(void* player, Snapshot& s)
     {
-        // Audited ExperienceLevelControl at player+0x16E8. ReceiveExperience's
-        // level-up loop adds +0x2C attributes and indexes the +0x30 int vector,
-        // repeating its final element for levels beyond the table length.
         const auto bytes=static_cast<const unsigned char*>(player);
         s.progression.attributePerLevel=*reinterpret_cast<const unsigned*>(bytes+0x1714);
         const auto begin=*reinterpret_cast<const uintptr_t*>(bytes+0x1718);
@@ -100,7 +102,8 @@ namespace CharacterResource
         auto engine=MasteryRespec::engineInstance ? *MasteryRespec::engineInstance : nullptr;
         auto info=engine ? MasteryRespec::gameInfo(engine) : nullptr;
         if (!info || !MasteryRespec::singlePlayer(info)) return "ERROR RESOURCE_SINGLE_PLAYER_ONLY";
-        if (!modName(info).empty()) return "ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED";
+        // Read modName via MsvcString to avoid ABI mismatch on .empty()
+        if (modName(info).length() > 0) return "ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED";
         if (MasteryRespec::attacked(player)) return "ERROR RESOURCE_IN_COMBAT";
         auto manager=MasteryAudit::skillManager(player);
         if (!manager || MasteryAudit::skillSet(manager)!=0) return "ERROR RESOURCE_UNSUPPORTED_SKILL_SET";

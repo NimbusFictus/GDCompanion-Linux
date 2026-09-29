@@ -19,7 +19,14 @@ struct MsvcString
 {
     alignas(8) unsigned char data[32];
 
-    MsvcString() { std::memset(data, 0, sizeof(data)); }
+    MsvcString() {
+        // Initialize as a valid empty MSVC SSO string: size=0, capacity=15
+        std::memset(data, 0, 16); // clear ptr/buf union + null terminator
+        size_t sz = 0;
+        std::memcpy(data + 16, &sz, sizeof(sz));
+        size_t cap = 15;
+        std::memcpy(data + 24, &cap, sizeof(cap));
+    }
     // No destructor — we leak any MSVC-heap-allocated memory rather than
     // risk calling HeapFree on memory managed by MSVC's allocator.
     // The strings are short-lived and the leak is bounded (one per region/quest lookup).
@@ -48,6 +55,54 @@ struct MsvcString
     bool empty() const { return length() == 0; }
     std::string str() const { const char* p = chars(); size_t n = length(); return n > 0 && n < 4096 ? std::string(p, n) : std::string(); }
 
+    // Construct an MSVC-layout std::string from a C string.
+    // For SSO strings (<=15 chars): copy data into the inline buffer,
+    // set size, set capacity to 15 (SSO marker).
+    // For longer strings: allocate with HeapAlloc, copy data, set ptr/size/capacity.
+    // The caller must not destruct this — it leaks on scope exit if >15 chars.
+    void from_cstr(const char* s)
+    {
+        std::memset(data, 0, sizeof(data));
+        if (!s) return;
+        size_t len = std::strlen(s);
+        if (len <= 15)
+        {
+            // SSO mode: data in inline buffer, capacity = 15
+            std::memcpy(data, s, len);
+            size_t sz = len;
+            std::memcpy(data + 16, &sz, sizeof(sz));
+            size_t cap = 15;
+            std::memcpy(data + 24, &cap, sizeof(cap));
+        }
+        else
+        {
+            // Heap mode: allocate via ucrtbase.dll's malloc (MSVC's std::string allocator).
+            // HeapAlloc on process heap != ucrtbase malloc under Wine — MSVC's string
+            // copy constructor calls malloc/free from ucrtbase, so we must match.
+            static void* (*pMalloc)(size_t) = nullptr;
+            if (!pMalloc)
+            {
+                HMODULE ucrt = GetModuleHandleW(L"ucrtbase.dll");
+                if (!ucrt) ucrt = LoadLibraryW(L"ucrtbase.dll");
+                if (ucrt)
+                    pMalloc = reinterpret_cast<decltype(pMalloc)>(GetProcAddress(ucrt, "malloc"));
+            }
+            if (pMalloc)
+            {
+                size_t cap = len; // capacity = size (MSVC convention)
+                void* ptr = pMalloc(cap + 1);
+                if (ptr)
+                {
+                    std::memcpy(ptr, s, len + 1); // include null terminator
+                    std::memcpy(data, &ptr, sizeof(ptr));
+                    size_t sz = len;
+                    std::memcpy(data + 16, &sz, sizeof(sz));
+                    std::memcpy(data + 24, &cap, sizeof(cap));
+                }
+            }
+        }
+    }
+
     // Free MSVC-allocated heap memory. MSVC's std::string uses ucrtbase.dll's
     // free() to deallocate heap buffers. We resolve it lazily.
     void cleanup()
@@ -60,21 +115,17 @@ struct MsvcString
             std::memcpy(&ptr, data, sizeof(ptr));
             if (ptr)
             {
-                // Use Windows HeapFree on the process default heap, which is what
-                // ucrtbase.dll's free() ultimately calls.
-                static HANDLE (*pGetProcessHeap)() = nullptr;
-                static BOOL (*pHeapFree)(HANDLE, DWORD, void*) = nullptr;
-                if (!pGetProcessHeap)
+                // Use ucrtbase.dll's free (matches MSVC's std::string allocator)
+                static void (*pFree)(void*) = nullptr;
+                if (!pFree)
                 {
-                    HMODULE kernel32 = GetModuleHandleW(L"kernel32.dll");
-                    if (kernel32)
-                    {
-                        pGetProcessHeap = reinterpret_cast<decltype(pGetProcessHeap)>(GetProcAddress(kernel32, "GetProcessHeap"));
-                        pHeapFree = reinterpret_cast<decltype(pHeapFree)>(GetProcAddress(kernel32, "HeapFree"));
-                    }
+                    HMODULE ucrt = GetModuleHandleW(L"ucrtbase.dll");
+                    if (!ucrt) ucrt = LoadLibraryW(L"ucrtbase.dll");
+                    if (ucrt)
+                        pFree = reinterpret_cast<decltype(pFree)>(GetProcAddress(ucrt, "free"));
                 }
-                if (pGetProcessHeap && pHeapFree)
-                    pHeapFree(pGetProcessHeap(), 0, ptr);
+                if (pFree)
+                    pFree(ptr);
             }
         }
         std::memset(data, 0, sizeof(data));

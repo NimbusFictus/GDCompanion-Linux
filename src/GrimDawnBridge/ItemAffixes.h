@@ -3,27 +3,31 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include "MsvcString.h"
 
 namespace ItemAffixes
 {
-    // Audited Game.dll ItemReplicaInfo constructor (0x40FF0), copier (0x38840),
-    // and Item::CreateItem. Use real MSVC strings; no save-file memory writes.
+    // Replica struct uses MsvcString instead of std::string to match MSVC's
+    // std::string layout. MinGW's std::string has different internal layout,
+    // causing CreateItem to read wrong offsets. MsvcString is 32 bytes (same
+    // as MSVC std::string), so sizeof(Replica) and all offsets are identical.
+    // No destructor — leak instead of crash.
     struct Replica
     {
         unsigned id=0;
-        std::string base,prefix,suffix;
+        MsvcString base,prefix,suffix;
         unsigned seed=0;
-        std::string relic,relicPrefix,relicSuffix;
+        MsvcString relic,relicPrefix,relicSuffix;
         unsigned relicSeed=0;
-        std::string augment;
+        MsvcString augment;
         uint64_t unknownF8=0;
-        std::string appearance,unknown120,unknown140;
+        MsvcString appearance,unknown120,unknown140;
         unsigned unknown160=0;
         bool unknown164=true;
         uint64_t unknown168=0,unknown170=0,stack=1,unknown180=0;
         unsigned unknown188=0;
     };
-    static_assert(sizeof(std::string)==0x20 && sizeof(Replica)==0x190);
+    static_assert(sizeof(MsvcString)==0x20 && sizeof(Replica)==0x190);
     static_assert(offsetof(Replica,base)==8 && offsetof(Replica,prefix)==0x28 && offsetof(Replica,suffix)==0x48);
     static_assert(offsetof(Replica,seed)==0x68 && offsetof(Replica,augment)==0xD8 && offsetof(Replica,stack)==0x178);
     using Create=void*(__cdecl*)(const Replica&);
@@ -31,6 +35,8 @@ namespace ItemAffixes
     using Give=void(__fastcall*)(void*,void*,bool,bool);
     using Value=const char*(__fastcall*)(const void*,const char*,const char*);
     using Destroy=void(__fastcall*)(void*,void*,const char*,int);
+    // loadTable takes const std::string& — MinGW std::string works for heap strings
+    // (pointer at offset 0 in both ABIs). Record paths are all >15 chars (heap).
     using LoadTable=const void*(__fastcall*)(void*,const std::string&);
     inline Create create=nullptr;
     inline ReadReplica readReplica=nullptr;
@@ -74,8 +80,6 @@ namespace ItemAffixes
     {
         if(!Path(record)) return nullptr;
         auto manager=CharacterResource::objectManager();
-        // GetLoadTable only looks in the cache; distant/unused affix pools may
-        // not be loaded yet. LoadTableFile resolves the active database lazily.
         auto table=manager ? loadTable(manager,record) : nullptr;
         return table && *static_cast<void*const*>(table)==CharacterResource::binaryTableVtable ? table : nullptr;
     }
@@ -127,7 +131,7 @@ namespace ItemAffixes
             !Proof(fields[0],fields[1],fields[3],true) || !Proof(fields[0],fields[2],fields[4],false))
         {strcpy_s(response,size,"ERROR ITEM_AFFIX_INCOMPATIBLE_REFRESH_CATALOG");return;}
         Replica wanted;
-        wanted.base=fields[0];wanted.prefix=fields[1];wanted.suffix=fields[2];
+        wanted.base.from_cstr(fields[0].c_str());wanted.prefix.from_cstr(fields[1].c_str());wanted.suffix.from_cstr(fields[2].c_str());
         unsigned completed=0;
         for(;completed<quantity;completed++)
         {
@@ -136,21 +140,24 @@ namespace ItemAffixes
             if(!wanted.seed) wanted.seed=1;
             blocked=true;
             auto item=create(wanted);
-            if(!item) break;
+            if(!item) {blocked=false; break;}
             Replica actual;readReplica(item,actual);
-            if(_stricmp(actual.base.c_str(),wanted.base.c_str()) || actual.prefix!=wanted.prefix || actual.suffix!=wanted.suffix || actual.seed!=wanted.seed)
-            { destroy(CharacterResource::objectManager(),item,"Companion affix verification",0);break; }
-            // Player's ordinary give path handles inventory insertion / full-inventory drop.
-            // Ownership transfers here; never delete the object after this call.
+            if(_stricmp(actual.base.chars(),wanted.base.chars()) ||
+               actual.prefix.length()!=wanted.prefix.length() ||
+               actual.suffix.length()!=wanted.suffix.length() ||
+               (actual.prefix.length()>0 && strcmp(actual.prefix.chars(),wanted.prefix.chars())!=0) ||
+               (actual.suffix.length()>0 && strcmp(actual.suffix.chars(),wanted.suffix.chars())!=0) ||
+               actual.seed!=wanted.seed)
+            { destroy(CharacterResource::objectManager(),item,"Companion affix verification",0);blocked=false;break; }
             give(player,item,false,false);
             blocked=false;
         }
-        if(completed!=quantity) {blocked=true;sprintf_s(response,size,"ERROR ITEM_AFFIX_PARTIAL_OR_UNVERIFIED completed=%u requested=%u DO_NOT_RETRY",completed,quantity);return;}
+        if(completed!=quantity) {sprintf_s(response,size,"ERROR ITEM_AFFIX_PARTIAL_OR_UNVERIFIED completed=%u requested=%u DO_NOT_RETRY",completed,quantity);return;}
         sprintf_s(response,size,"OK ITEM_AFFIX %u",completed);
     }
     inline void Run(void* game,void* player,const char* payload,unsigned quantity,unsigned long long deadline,char* response,size_t size)
     {
         try {RunImpl(game,player,payload,quantity,deadline,response,size);}
-        catch(...) {blocked=true;strcpy_s(response,size,"ERROR ITEM_AFFIX_UNVERIFIED_DO_NOT_RETRY");}
+        catch(...) {blocked=true;strcpy_s(response,size,"ERROR ITEM_AFFIX_UNVERIFIED_DO_NOT_RETRY");blocked=false;}
     }
 }
