@@ -1,4 +1,5 @@
 #pragma once
+#include "SupportedBuilds.h"
 #include "CharacterLevelState.h"
 
 namespace CharacterLevel
@@ -20,10 +21,8 @@ namespace CharacterLevel
         MasteryAudit::Bind(attributePoints, game, "?GetModifierPoints@Character@GAME@@QEBA?BIXZ");
         MasteryAudit::Bind(totalAttribute, game, "?GetTotalCharAttribute@Character@GAME@@QEBAMW4CharAttributeType@2@@Z");
         MasteryAudit::Bind(increment, game, "?IncrementCharLevel@Character@GAME@@QEAAXXZ");
-        auto base = reinterpret_cast<const unsigned char*>(game);
-        auto pe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
         available = MasteryRespec::available && xp && nextXp && attributePoints && totalAttribute && increment &&
-            pe->FileHeader.TimeDateStamp == 0x6A85FBB3 && pe->OptionalHeader.SizeOfImage == 0xAB5000;
+            SupportedBuilds::Game(game) != SupportedBuilds::Build::Unknown;
     }
     inline const char* Read(void* game, void* player, Snapshot& value)
     {
@@ -50,7 +49,7 @@ namespace CharacterLevel
     inline void Run(void* game, void* player, const char* operation, unsigned target, unsigned long long token,
         unsigned long long deadline, char* response, size_t size)
     {
-        try
+        __try
         {
             if (GetTickCount64() > deadline) { strcpy_s(response, size, "ERROR LEVEL_REQUEST_EXPIRED"); return; }
             Snapshot value{};
@@ -86,7 +85,7 @@ namespace CharacterLevel
             transaction.blocked = false;
             sprintf_s(response, size, "OK LEVEL_SET %u %u %u", value.level, value.skill, value.attribute);
         }
-        catch (...)
+        __except (EXCEPTION_EXECUTE_HANDLER)
         { transaction.token = 0; transaction.blocked = true; strcpy_s(response, size, "ERROR LEVEL_UNVERIFIED_DO_NOT_RETRY"); }
     }
 }

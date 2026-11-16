@@ -1,6 +1,6 @@
 #pragma once
+#include "SupportedBuilds.h"
 #include "CharacterResourceState.h"
-#include "MsvcString.h"
 
 namespace CharacterResource
 {
@@ -10,12 +10,8 @@ namespace CharacterResource
     using SubtractMoney = unsigned(__fastcall*)(void*,unsigned);
     using ReadSpent = unsigned(__fastcall*)(void*,int);
     using ReadBool = bool(__fastcall*)(void*);
-    // modName returns const std::string& (reference to internal member).
-    // We read it as const MsvcString& to avoid MinGW/MSVC ABI mismatch on .empty().
-    using ModName = const MsvcString&(__fastcall*)(void*);
+    using ModName = const std::string&(__fastcall*)(void*);
     using Singleton = void*(__cdecl*)();
-    // getTable/loadTable take const std::string& — MinGW std::string works for heap
-    // strings (pointer at offset 0 in both ABIs). Record paths are all >15 chars.
     using GetTable = const void*(__fastcall*)(void*,const std::string&);
     using TableInt = int(__fastcall*)(const void*,const char*,int);
     using TableArrayInt = int(__fastcall*)(const void*,const char*,unsigned,int);
@@ -61,15 +57,16 @@ namespace CharacterResource
         Bind(expansionLoaded[1],engine,"?IsExpansion2Loaded@Engine@GAME@@QEBA_NXZ");
         Bind(expansionLoaded[2],engine,"?IsExpansion3Loaded@Engine@GAME@@QEBA_NXZ");
         Bind(modName,engine,"?GetModName@GameInfo@GAME@@QEBAAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@XZ");
-        auto base=reinterpret_cast<const unsigned char*>(game);
-        auto pe=reinterpret_cast<const IMAGE_NT_HEADERS64*>(base+reinterpret_cast<const IMAGE_DOS_HEADER*>(base)->e_lfanew);
         available=MasteryRespec::available && objectManager && getTable && tableInt && tableArrayInt && binaryTableVtable && customDatabase && money && attribute && attributeSpent && addMoney && subtractMoney &&
             changeSkill && changeAttribute && addDevotion && removeDevotion && addEarned && removeEarned && modName &&
             expansionLoaded[0] && expansionLoaded[1] && expansionLoaded[2] &&
-            pe->FileHeader.TimeDateStamp==0x6A85FBB3 && pe->OptionalHeader.SizeOfImage==0xAB5000;
+            SupportedBuilds::Game(game) != SupportedBuilds::Build::Unknown;
     }
     inline const char* ReadProgression(void* player, Snapshot& s)
     {
+        // Audited ExperienceLevelControl at player+0x16E8. ReceiveExperience's
+        // level-up loop adds +0x2C attributes and indexes the +0x30 int vector,
+        // repeating its final element for levels beyond the table length.
         const auto bytes=static_cast<const unsigned char*>(player);
         s.progression.attributePerLevel=*reinterpret_cast<const unsigned*>(bytes+0x1714);
         const auto begin=*reinterpret_cast<const uintptr_t*>(bytes+0x1718);
@@ -102,8 +99,7 @@ namespace CharacterResource
         auto engine=MasteryRespec::engineInstance ? *MasteryRespec::engineInstance : nullptr;
         auto info=engine ? MasteryRespec::gameInfo(engine) : nullptr;
         if (!info || !MasteryRespec::singlePlayer(info)) return "ERROR RESOURCE_SINGLE_PLAYER_ONLY";
-        // Read modName via MsvcString to avoid ABI mismatch on .empty()
-        if (modName(info).length() > 0) return "ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED";
+        if (!modName(info).empty()) return "ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED";
         if (MasteryRespec::attacked(player)) return "ERROR RESOURCE_IN_COMBAT";
         auto manager=MasteryAudit::skillManager(player);
         if (!manager || MasteryAudit::skillSet(manager)!=0) return "ERROR RESOURCE_UNSUPPORTED_SKILL_SET";
@@ -134,7 +130,7 @@ namespace CharacterResource
     inline void Run(void* game, void* player, const char* op, unsigned kind, unsigned target,
         unsigned long long token, unsigned long long deadline, char* response, size_t size)
     {
-        try
+        __try
         {
             if (GetTickCount64()>deadline) { strcpy_s(response,size,"ERROR RESOURCE_REQUEST_EXPIRED");return; }
             Snapshot s{};
@@ -172,7 +168,7 @@ namespace CharacterResource
             transaction.blocked=false;
             sprintf_s(response,size,"OK RESOURCES %u %u %u %u",after.value[0],after.value[1],after.value[2],after.value[3]);
         }
-        catch(...)
+        __except(EXCEPTION_EXECUTE_HANDLER)
         { transaction.token=0;transaction.blocked=true;strcpy_s(response,size,"ERROR RESOURCE_UNVERIFIED_DO_NOT_RETRY"); }
     }
 }

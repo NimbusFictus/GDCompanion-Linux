@@ -232,7 +232,7 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         quantity = Math.Clamp(quantity, 1, 1000);
         var path = item.RecordPath.Replace("\\", "/").Replace("\"", "\\\"");
         var lua = $"local p=Game.GetLocalPlayer(); if p~=nil then p:GiveItem(\"{path}\",{quantity},{completeComponent.ToString().ToLowerInvariant()}) end";
-        return await SendAsync("LUA_SYNC\t" + lua, cancellationToken);
+        return await RunLuaSynchronousAsync(lua, cancellationToken);
     }
 
     public async Task<string> RunLuaAsync(string script, CancellationToken cancellationToken = default) =>

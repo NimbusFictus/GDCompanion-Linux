@@ -171,7 +171,7 @@ namespace MasteryRespec
     inline void Run(void* engine, void* player, const char* operation, unsigned long long requestedToken,
         unsigned long long deadline, char* response, size_t size)
     {
-        try
+        __try
         {
             if (strcmp(operation, "STATUS") == 0)
             {
@@ -271,7 +271,7 @@ namespace MasteryRespec
             mutationBlocked = false;
             strcpy_s(response, size, lastResult);
         }
-        catch (...)
+        __except (EXCEPTION_EXECUTE_HANDLER)
         {
             // A fault after the first write permanently closes this bridge's
             // mutation gate. Never infer success, save, or add a guessed refund.

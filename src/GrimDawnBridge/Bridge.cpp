@@ -1,6 +1,3 @@
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#pragma comment(lib, "ws2_32.lib")
 #include <windows.h>
 #include <MinHook.h>
 #include <array>
@@ -15,7 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <string>
-#include "MsvcString.h"
+#include "SupportedBuilds.h"
 #include "MinimapTelemetry.h"
 #include "MasteryAudit.h"
 #include "MasteryRespec.h"
@@ -125,11 +122,9 @@ namespace
     using GetCoordsFunction = void*(__fastcall*)(void*, void*);
     using GetRegionContainingXZFunction = void*(__fastcall*)(void*, void*, float, float);
     using SetFromWorldPositionFunction = bool(__fastcall*)(void*, const void*, void*);
-    // MsvcString and MsvcWString are defined in MsvcString.h (shared with QuestStageCapture.h)
     // Region::GetLoadFileName returns std::string by value. For an MSVC x64
     // member function, RCX remains `this` and the hidden result buffer is RDX.
-    // We use MsvcString* instead of std::string* to match the MSVC layout.
-    using GetRegionLoadFileNameFunction = void(__fastcall*)(void*, MsvcString*);
+    using GetRegionLoadFileNameFunction = void(__fastcall*)(void*, std::string*);
     using GetResourceFunction = unsigned int(__fastcall*)(void*);
     using HasTokenFunction = bool(__fastcall*)(void*, const std::string&);
     using GetDetailMapDataFunction = void(__fastcall*)(void*, void*, const void*);
@@ -636,7 +631,7 @@ namespace
             const auto bytes = vector->begin && vector->end >= vector->begin
                 ? static_cast<unsigned long long>(vector->end - vector->begin) : 0;
             g_lastQuestCount.store(bytes / sizeof(void*), std::memory_order_relaxed);
-            // The external radar only observes game-owned results. Filter 1 is
+            // Radar capture only observes game-owned results. Filter 1 is
             // the active list and filter 4 is the game's tracked subset. No
             // filter or quest object is changed for radar capture.
             if (g_captureActiveQuests.load(std::memory_order_relaxed) && (filter == 1 || filter == 4) && g_getQuestFileName &&
@@ -991,22 +986,22 @@ namespace
                 MH_RemoveHook(created[index]);
             }
         };
-        if (MH_CreateHook(g_getDetailMapDataTarget, (void*)&HookedGetDetailMapData,
+        if (MH_CreateHook(g_getDetailMapDataTarget, &HookedGetDetailMapData,
             reinterpret_cast<void**>(&g_originalGetDetailMapData)) != MH_OK) return false;
         created[createdCount++] = g_getDetailMapDataTarget;
-        if (MH_CreateHook(g_appendAreaMapDataTarget, (void*)&HookedAppendAreaMapData,
+        if (MH_CreateHook(g_appendAreaMapDataTarget, &HookedAppendAreaMapData,
             reinterpret_cast<void**>(&g_originalAppendAreaMapData)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_appendAreaMapDataTarget;
-        if (MH_CreateHook(g_isMarkerUidKnownTarget, (void*)&HookedIsMarkerUidKnown,
+        if (MH_CreateHook(g_isMarkerUidKnownTarget, &HookedIsMarkerUidKnown,
             reinterpret_cast<void**>(&g_originalIsMarkerUidKnown)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_isMarkerUidKnownTarget;
-        if (MH_CreateHook(g_getQuestsTarget, (void*)&HookedGetQuests,
+        if (MH_CreateHook(g_getQuestsTarget, &HookedGetQuests,
             reinterpret_cast<void**>(&g_originalGetQuests)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_getQuestsTarget;
-        if (MH_CreateHook(g_appendQuestMapDataTarget, (void*)&HookedAppendQuestMapData,
+        if (MH_CreateHook(g_appendQuestMapDataTarget, &HookedAppendQuestMapData,
             reinterpret_cast<void**>(&g_originalAppendQuestMapData)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_appendQuestMapDataTarget;
-        if (MH_CreateHook(g_fixedDoorUpdateTarget, (void*)&HookedFixedDoorUpdate,
+        if (MH_CreateHook(g_fixedDoorUpdateTarget, &HookedFixedDoorUpdate,
             reinterpret_cast<void**>(&g_originalFixedDoorUpdate)) != MH_OK) { cleanup(); return false; }
         created[createdCount++] = g_fixedDoorUpdateTarget;
         constexpr std::array<IsOfInterestFunction, 8> poiDetours =
@@ -1079,7 +1074,7 @@ namespace
     bool ReadCurrentQuestTasks(std::string& snapshot)
     {
         // Wrapper keeps SEH outside functions with C++ local destructors.
-        try
+        __try
         {
             const auto game = g_gameEngine ? *g_gameEngine : nullptr;
             if (!game || !GetPlayer() || !MasteryAudit::loading || MasteryAudit::loading(game) ||
@@ -1087,7 +1082,7 @@ namespace
             return QuestStageCapture::ReadTrackedRepository(*g_questRepository, g_questTracked,
                 {g_getQuestFileName, g_getNumTasks, g_getTaskByIndex, g_getTaskUid, g_taskInProgress}, snapshot);
         }
-        catch (...) { return false; }
+        __except (EXCEPTION_EXECUTE_HANDLER) { return false; }
     }
 
     void ExecuteRequest(void* manager, const std::shared_ptr<WorkRequest>& request)
@@ -1144,6 +1139,11 @@ namespace
         }
         if (request->kind == WorkKind::Lua)
         {
+            if (request->deadline && GetTickCount64() > request->deadline)
+            {
+                Complete(request, "ERROR LUA_REQUEST_EXPIRED");
+                return;
+            }
             Complete(request, g_runCode && manager && g_runCode(manager, request->payload.data()) ? "OK LUA" : "ERROR LUA_EXECUTION_FAILED");
             return;
         }
@@ -1196,13 +1196,18 @@ namespace
         }
         if (request->kind == WorkKind::PlayerRegion)
         {
-            if (!g_getCoords) { Complete(request, "ERROR REGION_UNAVAILABLE"); return; }
-            // Region::GetLoadFileName returns std::string by value — MSVC's std::string
-            // ABI differs from MinGW-w64's, and manually freeing the MSVC-allocated
-            // memory causes crashes. Skip region lookup for now; the radar works
-            // without it (just can't resolve quest markers by region).
-            Complete(request, "ERROR REGION_UNAVAILABLE");
-            return;
+            if (!g_getCoords || !g_getRegionLoadFileName) { Complete(request, "ERROR REGION_UNAVAILABLE"); return; }
+            alignas(16) std::array<unsigned char, 0x40> coordinates{};
+            g_getCoords(player, coordinates.data());
+            void* region = nullptr;
+            std::memcpy(&region, coordinates.data(), sizeof(region));
+            if (!region) { Complete(request, "ERROR NO_PLAYER_REGION"); return; }
+            std::string path;
+            g_getRegionLoadFileName(region, &path);
+            if (path.empty() || path.size() >= kResponseSize - 16) { Complete(request, "ERROR INVALID_PLAYER_REGION"); return; }
+            char response[kResponseSize]{};
+            sprintf_s(response, "OK REGION\t%s", path.c_str());
+            Complete(request, response);
         }
     }
 
@@ -1242,11 +1247,8 @@ namespace
         g_questTracked = Resolve<bool(*)(void*)>(game, "?IsTracked@Quest2@GAME@@QEBA_NXZ");
         // Semantics and ABI audited against this game image; unknown versions
         // retain nearby native stars instead of guessing task states.
-        const auto gameBase = reinterpret_cast<const unsigned char*>(game);
-        const auto gameDos = reinterpret_cast<const IMAGE_DOS_HEADER*>(gameBase);
-        const auto gamePe = reinterpret_cast<const IMAGE_NT_HEADERS64*>(gameBase + gameDos->e_lfanew);
         g_questTasksAvailable = g_questRepository && g_questTracked && g_getQuestFileName && g_getNumTasks && g_getTaskByIndex && g_getTaskUid && g_taskInProgress &&
-            gamePe->FileHeader.TimeDateStamp == 0x6A85FBB3 && gamePe->OptionalHeader.SizeOfImage == 0xAB5000;
+            SupportedBuilds::Game(game) != SupportedBuilds::Build::Unknown;
         const bool common = g_gameEngine && g_getMainPlayer;
         if (common)
         {
@@ -1259,25 +1261,24 @@ namespace
         const bool navigation = InstallNavigationHooks(game);
         if (navigation) g_capabilities.fetch_or(8);
         if (common && g_getCoords) g_capabilities.fetch_or(16);
-        // Region lookup disabled — MSVC std::string ABI mismatch causes crashes
-        // when calling GetRegionLoadFileName. The radar works without region data.
-        // if (common && g_getCoords && g_getRegionLoadFileName) g_capabilities.fetch_or(128);
+        if (common && g_getCoords && g_getRegionLoadFileName) g_capabilities.fetch_or(128);
         if (navigation && common && g_getQuestFileName) g_capabilities.fetch_or(32 | 64);
     }
 
-    void Reply(SOCKET sock, const char* value)
+    void Reply(HANDLE pipe, const char* value)
     {
         char line[kResponseSize + 2]{};
         sprintf_s(line, "%s\n", value);
-        send(sock, line, static_cast<int>(std::strlen(line)), 0);
+        DWORD written = 0;
+        WriteFile(pipe, line, static_cast<DWORD>(std::strlen(line)), &written, nullptr);
     }
 
-    void SubmitAndWait(SOCKET sock, const std::shared_ptr<WorkRequest>& request)
+    void SubmitAndWait(HANDLE pipe, const std::shared_ptr<WorkRequest>& request)
     {
-        if (!Enqueue(request)) { Reply(sock, "ERROR QUEUE_FULL"); return; }
+        if (!Enqueue(request)) { Reply(pipe, "ERROR QUEUE_FULL"); return; }
         std::unique_lock lock(request->mutex);
-        if (!request->completedCondition.wait_for(lock, std::chrono::seconds(8), [&] { return request->completed; })) Reply(sock, "ERROR GAME_THREAD_TIMEOUT");
-        else Reply(sock, request->response.data());
+        if (!request->completedCondition.wait_for(lock, std::chrono::seconds(8), [&] { return request->completed; })) Reply(pipe, "ERROR GAME_THREAD_TIMEOUT");
+        else Reply(pipe, request->response.data());
     }
 
     bool ParseResource(const char* value, ResourceKind& resource)
@@ -1290,11 +1291,11 @@ namespace
         return true;
     }
 
-    void ServeLine(SOCKET sock, char* line)
+    void ServeLine(HANDLE pipe, char* line)
     {
         if (strcmp(line, "PING") == 0)
         {
-            if (!g_ready) { char value[64]{}; sprintf_s(value, "ERROR INIT %lu", g_error.load()); Reply(sock, value); return; }
+            if (!g_ready) { char value[64]{}; sprintf_s(value, "ERROR INIT %lu", g_error.load()); Reply(pipe, value); return; }
             char capabilities[512] = "PONG 38 READY CAPS=LUA_SYNC,UNLOAD";
             if (ItemAffixes::available) strcat_s(capabilities, ",ITEM_AFFIXES");
             if ((g_capabilities.load() & 1) != 0) strcat_s(capabilities, ",RESOURCES");
@@ -1318,26 +1319,26 @@ namespace
             if (PersistentBookmarks::loadingAvailable) strcat_s(capabilities, ",BOOKMARK_LOADING");
             if (PersistentBookmarks::available && PersistentBookmarks::zoneRecord && PersistentBookmarks::zoneManager && PersistentBookmarks::zoneData && PersistentBookmarks::localization && PersistentBookmarks::localize)
                 strcat_s(capabilities, ",BOOKMARK_LABELS");
-            Reply(sock, capabilities); return;
+            Reply(pipe, capabilities); return;
         }
-        if (!g_ready) { Reply(sock, "ERROR NOT_READY"); return; }
+        if (!g_ready) { Reply(pipe, "ERROR NOT_READY"); return; }
         if (strncmp(line, "BOOKMARK\t", 9) == 0)
         {
-            if (strlen(line + 9) >= kCommandSize) { Reply(sock, "ERROR BOOKMARK_INVALID_REQUEST"); return; }
+            if (strlen(line + 9) >= kCommandSize) { Reply(pipe, "ERROR BOOKMARK_INVALID_REQUEST"); return; }
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::Bookmark;
             strcpy_s(request->payload.data(), request->payload.size(), line + 9);
             // Bookmark actions must not sit through a loading pause and fire later.
             // STATUS remains pollable and never submits a second movement.
             request->deadline = GetTickCount64() + 500;
-            SubmitAndWait(sock, request); return;
+            SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "SHUTDOWN") == 0)
         {
             GameplayAssists::Stop();
             if (GameplayAssists::speedTouched.load())
-            { Reply(sock, "ERROR DISABLE_ASSISTS_BEFORE_UNLOAD"); return; }
+            { Reply(pipe, "ERROR DISABLE_ASSISTS_BEFORE_UNLOAD"); return; }
             ClearNavigationState();
-            Reply(sock, "OK UNLOADING");
+            Reply(pipe, "OK UNLOADING");
             g_ready = false;
             g_shutdownRequested = true;
             return;
@@ -1355,24 +1356,24 @@ namespace
             {
                 const bool set = strncmp(line + 8, "SET\t", 4) == 0;
                 const bool pulse = strncmp(line + 8, "PULSE\t", 6) == 0;
-                if (!set && !pulse) { Reply(sock, "ERROR INVALID_ASSIST_COMMAND"); return; }
+                if (!set && !pulse) { Reply(pipe, "ERROR INVALID_ASSIST_COMMAND"); return; }
                 const char* cursor = line + (set ? 12 : 14), *end = line + strlen(line);
                 auto number = std::from_chars(cursor, end, request->masteryToken);
                 if (number.ec != std::errc{} || !request->masteryToken || (set ? number.ptr == end || *number.ptr != '\t' : number.ptr != end))
-                { Reply(sock, "ERROR INVALID_ASSIST_REVISION"); return; }
+                { Reply(pipe, "ERROR INVALID_ASSIST_REVISION"); return; }
                 if (set)
                 {
                     number = std::from_chars(number.ptr + 1, end, request->assistMask);
                     if (number.ec != std::errc{} || number.ptr == end || *number.ptr != '\t')
-                    { Reply(sock, "ERROR INVALID_ASSIST_OPTIONS"); return; }
+                    { Reply(pipe, "ERROR INVALID_ASSIST_OPTIONS"); return; }
                     number = std::from_chars(number.ptr + 1, end, request->assistSpeed);
                     if (number.ec != std::errc{} || number.ptr != end || request->assistMask > 15 ||
                         request->assistSpeed < 100 || request->assistSpeed > 200)
-                    { Reply(sock, "ERROR INVALID_ASSIST_OPTIONS"); return; }
+                    { Reply(pipe, "ERROR INVALID_ASSIST_OPTIONS"); return; }
                 }
                 strcpy_s(request->payload.data(), request->payload.size(), set ? "SET" : "PULSE");
             }
-            SubmitAndWait(sock, request); return;
+            SubmitAndWait(pipe, request); return;
         }
         if (strncmp(line,"ITEM_AFFIX\t",11)==0)
         {
@@ -1380,30 +1381,34 @@ namespace
             const auto end=line+strlen(line);
             const auto number=std::from_chars(line+11,end,request->amount);
             if(number.ec!=std::errc{} || number.ptr==end || *number.ptr!='\t' || request->amount<1 || request->amount>100 || strlen(number.ptr+1)>=kCommandSize)
-            { Reply(sock,"ERROR ITEM_AFFIX_ARGUMENTS");return; }
+            { Reply(pipe,"ERROR ITEM_AFFIX_ARGUMENTS");return; }
             strcpy_s(request->payload.data(),request->payload.size(),number.ptr+1);
-            request->deadline=GetTickCount64()+5000;SubmitAndWait(sock,request);return;
+            request->deadline=GetTickCount64()+5000;SubmitAndWait(pipe,request);return;
         }
         if (strncmp(line, "LUA\t", 4) == 0)
         {
-            if (strlen(line + 4) >= kCommandSize) { Reply(sock, "ERROR COMMAND_TOO_LONG"); return; }
+            if (strlen(line + 4) >= kCommandSize) { Reply(pipe, "ERROR COMMAND_TOO_LONG"); return; }
             auto request = std::make_shared<WorkRequest>();
             strcpy_s(request->payload.data(), request->payload.size(), line + 4);
-            if (Enqueue(request)) Reply(sock, "QUEUED"); else Reply(sock, "ERROR QUEUE_FULL_OR_COMMAND_TOO_LONG");
+            request->deadline = GetTickCount64() + 7500;
+            if (Enqueue(request)) Reply(pipe, "QUEUED"); else Reply(pipe, "ERROR QUEUE_FULL_OR_COMMAND_TOO_LONG");
             return;
         }
         if (strncmp(line, "LUA_SYNC\t", 9) == 0)
         {
-            if (strlen(line + 9) >= kCommandSize) { Reply(sock, "ERROR COMMAND_TOO_LONG"); return; }
-            auto request = std::make_shared<WorkRequest>(); strcpy_s(request->payload.data(), request->payload.size(), line + 9); SubmitAndWait(sock, request); return;
+            if (strlen(line + 9) >= kCommandSize) { Reply(pipe, "ERROR COMMAND_TOO_LONG"); return; }
+            auto request = std::make_shared<WorkRequest>();
+            strcpy_s(request->payload.data(), request->payload.size(), line + 9);
+            request->deadline = GetTickCount64() + 7500;
+            SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "RESOURCE\tGET") == 0)
         {
-            auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::ResourceGet; SubmitAndWait(sock, request); return;
+            auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::ResourceGet; SubmitAndWait(pipe, request); return;
         }
         if (strncmp(line,"RESOURCE\t",9)==0)
         {
-            if (!CharacterResource::available) { Reply(sock,"ERROR RESOURCE_SET_UNAVAILABLE");return; }
+            if (!CharacterResource::available) { Reply(pipe,"ERROR RESOURCE_SET_UNAVAILABLE");return; }
             const auto parts=RadarCanvas::Split(line,'\t');
             auto request=std::make_shared<WorkRequest>();request->kind=WorkKind::ResourceSet;
             request->deadline=GetTickCount64()+5000;
@@ -1413,73 +1418,73 @@ namespace
             else if (parts.size()==4 && (parts[1]=="PREPARE" || parts[1]=="PREPARE_BYPASS") && RadarCanvas::Number(parts[3],request->amount))
             {
                 const std::string kind(parts[2]);
-                if (!ParseResource(kind.c_str(),request->resource)) { Reply(sock,"ERROR INVALID_RESOURCE");return; }
+                if (!ParseResource(kind.c_str(),request->resource)) { Reply(pipe,"ERROR INVALID_RESOURCE");return; }
                 strcpy_s(request->payload.data(),request->payload.size(),parts[1]=="PREPARE_BYPASS" ? "PREPARE_BYPASS" : "PREPARE");
             }
-            else { Reply(sock,"ERROR RESOURCE_USE_CAPPED_SET_WORKFLOW");return; }
-            SubmitAndWait(sock,request);return;
+            else { Reply(pipe,"ERROR RESOURCE_USE_CAPPED_SET_WORKFLOW");return; }
+            SubmitAndWait(pipe,request);return;
         }
         if (strncmp(line, "LEVEL\t", 6) == 0)
         {
-            if (!CharacterLevel::available) { Reply(sock, "ERROR LEVEL_UNAVAILABLE"); return; }
+            if (!CharacterLevel::available) { Reply(pipe, "ERROR LEVEL_UNAVAILABLE"); return; }
             const auto parts = RadarCanvas::Split(line, '\t');
             unsigned long long value = 0;
             if (parts.size() != 3 || !RadarCanvas::Number(parts[2], value) || !value ||
                 (parts[1] != "PREPARE" && parts[1] != "COMMIT") || (parts[1] == "PREPARE" && value > CharacterLevel::HardLimit))
-            { Reply(sock, "ERROR LEVEL_EXCEEDS_GAME_CAP"); return; }
+            { Reply(pipe, "ERROR LEVEL_EXCEEDS_GAME_CAP"); return; }
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::CharacterLevel;
             strcpy_s(request->payload.data(), request->payload.size(), parts[1] == "PREPARE" ? "PREPARE" : "COMMIT");
             request->amount = static_cast<unsigned>(value); request->masteryToken = value;
             request->deadline = GetTickCount64() + 5000;
-            SubmitAndWait(sock, request); return;
+            SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "MASTERY\tAUDIT") == 0)
         {
-            auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::MasteryAudit; SubmitAndWait(sock, request); return;
+            auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::MasteryAudit; SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "MASTERY\tPREPARE") == 0)
         {
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::MasteryRespec;
-            strcpy_s(request->payload.data(), request->payload.size(), "PREPARE"); SubmitAndWait(sock, request); return;
+            strcpy_s(request->payload.data(), request->payload.size(), "PREPARE"); SubmitAndWait(pipe, request); return;
         }
         if (strncmp(line, "MASTERY\tCOMMIT\t", 15) == 0 || strncmp(line, "MASTERY\tSTATUS\t", 15) == 0)
         {
             unsigned long long token = 0;
             const auto parsed = std::from_chars(line + 15, line + strlen(line), token);
-            if (parsed.ec != std::errc{} || *parsed.ptr || !token) { Reply(sock, "ERROR MASTERY_INVALID_TOKEN"); return; }
+            if (parsed.ec != std::errc{} || *parsed.ptr || !token) { Reply(pipe, "ERROR MASTERY_INVALID_TOKEN"); return; }
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::MasteryRespec;
             strcpy_s(request->payload.data(), request->payload.size(), line[8] == 'C' ? "COMMIT" : "STATUS");
             request->masteryToken = token; request->deadline = GetTickCount64() + 5000;
-            SubmitAndWait(sock, request); return;
+            SubmitAndWait(pipe, request); return;
         }
         if (strncmp(line, "TOKEN\tHAS\t", 10) == 0)
         {
             const char* token = line + 10;
-            if (!*token || strlen(token) >= 160) { Reply(sock, "ERROR INVALID_TOKEN"); return; }
+            if (!*token || strlen(token) >= 160) { Reply(pipe, "ERROR INVALID_TOKEN"); return; }
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::TokenHas;
-            strcpy_s(request->payload.data(), request->payload.size(), token); SubmitAndWait(sock, request); return;
+            strcpy_s(request->payload.data(), request->payload.size(), token); SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "PLAYER\tPOSITION") == 0)
         {
-            if ((g_capabilities.load() & 16) == 0) { Reply(sock, "ERROR POSITION_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 16) == 0) { Reply(pipe, "ERROR POSITION_UNAVAILABLE"); return; }
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::PlayerPosition;
-            SubmitAndWait(sock, request); return;
+            SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "PLAYER\tREGION") == 0)
         {
-            if ((g_capabilities.load() & 128) == 0) { Reply(sock, "ERROR REGION_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 128) == 0) { Reply(pipe, "ERROR REGION_UNAVAILABLE"); return; }
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::PlayerRegion;
-            SubmitAndWait(sock, request); return;
+            SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "QUEST\tTASKS") == 0)
         {
-            if (!g_questTasksAvailable) { Reply(sock, "ERROR QUEST_TASKS_UNAVAILABLE"); return; }
+            if (!g_questTasksAvailable) { Reply(pipe, "ERROR QUEST_TASKS_UNAVAILABLE"); return; }
             auto request = std::make_shared<WorkRequest>(); request->kind = WorkKind::QuestTasks;
-            SubmitAndWait(sock, request); return;
+            SubmitAndWait(pipe, request); return;
         }
         if (strcmp(line, "QUEST\tACTIVE") == 0)
         {
-            if ((g_capabilities.load() & 32) == 0) { Reply(sock, "ERROR QUESTS_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 32) == 0) { Reply(pipe, "ERROR QUESTS_UNAVAILABLE"); return; }
             std::array<std::array<char, kQuestPathSize>, kActiveQuestSlots> paths{};
             size_t count = 0;
             AcquireSRWLockShared(&g_activeQuestLock);
@@ -1494,25 +1499,25 @@ namespace
                 strcat_s(response.data(), response.size(), "\t");
                 strcat_s(response.data(), response.size(), paths[index].data());
             }
-            Reply(sock, response.data()); return;
+            Reply(pipe, response.data()); return;
         }
         if (strncmp(line, "RADAR\tCANVAS\t", 13) == 0)
         {
-            if (!RadarCanvas::available) { Reply(sock, "ERROR RADAR_CANVAS_UNAVAILABLE"); return; }
+            if (!RadarCanvas::available) { Reply(pipe, "ERROR RADAR_CANVAS_UNAVAILABLE"); return; }
             if (strcmp(line + 13, "STATUS") == 0)
             {
                 const auto last = RadarCanvas::lastDraw.load();
                 char response[96]{};
                 sprintf_s(response, "OK RADAR_CANVAS %u %llu", RadarCanvas::drawnCount.load(), last ? GetTickCount64() - last : 999999ULL);
-                Reply(sock, response); return;
+                Reply(pipe, response); return;
             }
             if (strcmp(line + 13, "CLEAR") != 0 && !g_captureActiveQuests.load() && !g_capturePointOfInterestMarkers.load())
-            { Reply(sock, "ERROR RADAR_INACTIVE"); return; }
-            Reply(sock, RadarCanvas::Command(line + 13) ? "OK RADAR_CANVAS" : "ERROR RADAR_CANVAS_FRAME"); return;
+            { Reply(pipe, "ERROR RADAR_INACTIVE"); return; }
+            Reply(pipe, RadarCanvas::Command(line + 13) ? "OK RADAR_CANVAS" : "ERROR RADAR_CANVAS_FRAME"); return;
         }
         if (strcmp(line, "RADAR\tMARKERS") == 0)
         {
-            if ((g_capabilities.load() & 64) == 0) { Reply(sock, "ERROR RADAR_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 64) == 0) { Reply(pipe, "ERROR RADAR_UNAVAILABLE"); return; }
             std::array<LiveMapMarker, kLiveMapMarkerSlots> markers{};
             size_t count = 0;
             AcquireSRWLockShared(&g_liveMapMarkerLock);
@@ -1530,18 +1535,18 @@ namespace
                 strcat_s(response.data(), response.size(), "\t");
                 strcat_s(response.data(), response.size(), entry);
             }
-            Reply(sock, response.data()); return;
+            Reply(pipe, response.data()); return;
         }
         if (strncmp(line, "RADAR\tSET\t", 10) == 0)
         {
-            if ((g_capabilities.load() & 64) == 0) { Reply(sock, "ERROR RADAR_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 64) == 0) { Reply(pipe, "ERROR RADAR_UNAVAILABLE"); return; }
             char* context = nullptr;
             const char* quests = strtok_s(line + 10, "\t", &context);
             const char* points = strtok_s(nullptr, "\t", &context);
             const char* extra = strtok_s(nullptr, "\t", &context);
             if (!quests || extra || (strcmp(quests, "0") != 0 && strcmp(quests, "1") != 0) ||
                 (points && strcmp(points, "0") != 0 && strcmp(points, "1") != 0))
-            { Reply(sock, "ERROR INVALID_RADAR_OPTION"); return; }
+            { Reply(pipe, "ERROR INVALID_RADAR_OPTION"); return; }
             const bool captureQuests = strcmp(quests, "1") == 0;
             const bool capturePoints = points && strcmp(points, "1") == 0;
             g_captureActiveQuests = captureQuests;
@@ -1571,25 +1576,25 @@ namespace
             }
             char response[96]{};
             sprintf_s(response, "OK RADAR QUESTS=%d POIS=%d", captureQuests ? 1 : 0, capturePoints ? 1 : 0);
-            Reply(sock, response); return;
+            Reply(pipe, response); return;
         }
         if (strcmp(line, "NAVIGATION\tCLEAR") == 0)
         {
-            if ((g_capabilities.load() & 8) == 0) { Reply(sock, "ERROR NAVIGATION_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 8) == 0) { Reply(pipe, "ERROR NAVIGATION_UNAVAILABLE"); return; }
             ClearNavigationState();
-            Reply(sock, "OK NAVIGATION QUESTS=0 POIS=0"); return;
+            Reply(pipe, "OK NAVIGATION QUESTS=0 POIS=0"); return;
         }
         if (strcmp(line, "NAVIGATION\tMARKERS\tCLEAR") == 0)
         {
-            if ((g_capabilities.load() & 8) == 0) { Reply(sock, "ERROR NAVIGATION_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 8) == 0) { Reply(pipe, "ERROR NAVIGATION_UNAVAILABLE"); return; }
             AcquireSRWLockExclusive(&g_worldMarkerLock);
             g_worldMarkerCount = 0;
             ReleaseSRWLockExclusive(&g_worldMarkerLock);
-            Reply(sock, "OK NAVIGATION MARKERS=0"); return;
+            Reply(pipe, "OK NAVIGATION MARKERS=0"); return;
         }
         if (strncmp(line, "NAVIGATION\tMARKER\t", 18) == 0)
         {
-            if ((g_capabilities.load() & 8) == 0) { Reply(sock, "ERROR NAVIGATION_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 8) == 0) { Reply(pipe, "ERROR NAVIGATION_UNAVAILABLE"); return; }
             char* context = nullptr;
             strtok_s(line, "\t", &context); strtok_s(nullptr, "\t", &context);
             const char* action = strtok_s(nullptr, "\t", &context);
@@ -1602,29 +1607,29 @@ namespace
             const bool relativeToPlayer = action && strcmp(action, "NEAR") == 0;
             if (!action || (!relativeToPlayer && strcmp(action, "ADD") != 0) || !typeText || !xText || !yText || !zText || extra ||
                 !ParseFloat(xText, x) || !ParseFloat(yText, y) || !ParseFloat(zText, z))
-            { Reply(sock, "ERROR INVALID_MARKER"); return; }
+            { Reply(pipe, "ERROR INVALID_MARKER"); return; }
             const auto parsed = std::from_chars(typeText, typeText + strlen(typeText), type);
             if (parsed.ec != std::errc{} || *parsed.ptr != '\0' || type != 3)
-            { Reply(sock, "ERROR INVALID_MARKER_TYPE"); return; }
+            { Reply(pipe, "ERROR INVALID_MARKER_TYPE"); return; }
             AcquireSRWLockExclusive(&g_worldMarkerLock);
             if (g_worldMarkerCount >= g_worldMarkers.size())
             {
                 ReleaseSRWLockExclusive(&g_worldMarkerLock);
-                Reply(sock, "ERROR MARKER_LIMIT"); return;
+                Reply(pipe, "ERROR MARKER_LIMIT"); return;
             }
             g_worldMarkers[g_worldMarkerCount++] = { type, x, y, z, relativeToPlayer };
             const auto count = g_worldMarkerCount;
             ReleaseSRWLockExclusive(&g_worldMarkerLock);
             char response[96]{}; sprintf_s(response, "OK NAVIGATION MARKERS=%zu", count);
-            Reply(sock, response); return;
+            Reply(pipe, response); return;
         }
         if (strcmp(line, "MINIMAP\tFRAME") == 0 || strcmp(line, "MINIMAP\tFRAME2") == 0)
         {
             std::array<float, 6> bounds{};
             std::array<float, 8> transform{};
             unsigned long long context = 0;
-            if (!MinimapProjection::available) { Reply(sock, "ERROR MINIMAP_PROJECTION_UNAVAILABLE"); return; }
-            if (!MinimapTelemetry::ReadFrame(bounds, transform, &context)) { Reply(sock, "OK MINIMAP_FRAME HIDDEN"); return; }
+            if (!MinimapProjection::available) { Reply(pipe, "ERROR MINIMAP_PROJECTION_UNAVAILABLE"); return; }
+            if (!MinimapTelemetry::ReadFrame(bounds, transform, &context)) { Reply(pipe, "OK MINIMAP_FRAME HIDDEN"); return; }
             char response[512]{};
             sprintf_s(response, "OK MINIMAP_FRAME %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g %.9g",
                 bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5],
@@ -1633,21 +1638,21 @@ namespace
             {
                 char suffix[32]{}; sprintf_s(suffix, " %llu", context); strcat_s(response, suffix);
             }
-            Reply(sock, response); return;
+            Reply(pipe, response); return;
         }
         if (strcmp(line, "MINIMAP\tBOUNDS") == 0)
         {
             std::array<float, 6> bounds{};
-            if (!MinimapTelemetry::available) { Reply(sock, "ERROR MINIMAP_UNAVAILABLE"); return; }
-            if (!MinimapTelemetry::Read(bounds)) { Reply(sock, "OK MINIMAP HIDDEN"); return; }
+            if (!MinimapTelemetry::available) { Reply(pipe, "ERROR MINIMAP_UNAVAILABLE"); return; }
+            if (!MinimapTelemetry::Read(bounds)) { Reply(pipe, "OK MINIMAP HIDDEN"); return; }
             char response[256]{};
             sprintf_s(response, "OK MINIMAP %.9g %.9g %.9g %.9g %.9g %.9g",
                 bounds[0], bounds[1], bounds[2], bounds[3], bounds[4], bounds[5]);
-            Reply(sock, response); return;
+            Reply(pipe, response); return;
         }
         if (strcmp(line, "NAVIGATION\tSTATUS") == 0)
         {
-            if ((g_capabilities.load() & 8) == 0) { Reply(sock, "ERROR NAVIGATION_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 8) == 0) { Reply(pipe, "ERROR NAVIGATION_UNAVAILABLE"); return; }
             char response[800]{};
             sprintf_s(response,
                 "OK NAVIGATION QUESTS=%d POIS=%d MAP=%llu MAP_NUGGETS=%llu AREA=%llu AREA_NUGGETS=%llu POI_FILTERS=%llu SYNTH=%llu MARKER_CALLS=%llu MARKER_OVERRIDES=%llu QUEST_LISTS=%llu QUEST_FILTERS=%llu QUEST_RESULTS=%llu QUEST_MARKER_CALLS=%llu QUEST_EXPANDED=%llu QUEST_MARKERS=%llu T3=%llu T5=%llu T6=%llu T12=%llu T14=%llu T16=%llu T19=%llu",
@@ -1658,18 +1663,18 @@ namespace
                 g_questMarkerExpandedCount.load(), g_questMarkerAppendCount.load(), g_lastMapTypeCounts[0].load(), g_lastMapTypeCounts[1].load(),
                 g_lastMapTypeCounts[2].load(), g_lastMapTypeCounts[3].load(), g_lastMapTypeCounts[4].load(),
                 g_lastMapTypeCounts[5].load(), g_lastMapTypeCounts[6].load());
-            Reply(sock, response); return;
+            Reply(pipe, response); return;
         }
         if (strncmp(line, "NAVIGATION\tSET\t", 15) == 0)
         {
-            if ((g_capabilities.load() & 8) == 0) { Reply(sock, "ERROR NAVIGATION_UNAVAILABLE"); return; }
+            if ((g_capabilities.load() & 8) == 0) { Reply(pipe, "ERROR NAVIGATION_UNAVAILABLE"); return; }
             char* context = nullptr; strtok_s(line, "\t", &context); strtok_s(nullptr, "\t", &context);
             const char* quests = strtok_s(nullptr, "\t", &context); const char* points = strtok_s(nullptr, "\t", &context);
             const char* extra = strtok_s(nullptr, "\t", &context);
             if (!quests || !points || extra || (strcmp(quests, "0") != 0 && strcmp(quests, "1") != 0) ||
                 (strcmp(points, "0") != 0 && strcmp(points, "1") != 0))
             {
-                Reply(sock, "ERROR INVALID_NAVIGATION_OPTIONS"); return;
+                Reply(pipe, "ERROR INVALID_NAVIGATION_OPTIONS"); return;
             }
             g_showActiveQuestMarkers = strcmp(quests, "1") == 0;
             g_showPointOfInterestMarkers = strcmp(points, "1") == 0;
@@ -1677,59 +1682,38 @@ namespace
             char response[96]{};
             sprintf_s(response, "OK NAVIGATION QUESTS=%d POIS=%d", g_showActiveQuestMarkers.load() ? 1 : 0,
                 g_showPointOfInterestMarkers.load() ? 1 : 0);
-            Reply(sock, response); return;
+            Reply(pipe, response); return;
         }
-        Reply(sock, "ERROR UNKNOWN_COMMAND");
+        Reply(pipe, "ERROR UNKNOWN_COMMAND");
     }
 
-    void ServeClient(SOCKET sock)
+    void ServeClient(HANDLE pipe)
     {
         GameplayAssists::Stop();
         std::array<char, kCommandSize + 16> buffer{};
-        int received = 0;
-        while (!g_shutdownRequested && (received = recv(sock, buffer.data(), static_cast<int>(buffer.size() - 1), 0)) > 0)
+        DWORD received = 0;
+        while (!g_shutdownRequested && ReadFile(pipe, buffer.data(), static_cast<DWORD>(buffer.size() - 1), &received, nullptr) && received > 0)
         {
             buffer[received] = '\0';
             char* context = nullptr;
-            for (char* line = strtok_s(buffer.data(), "\r\n", &context); line && !g_shutdownRequested; line = strtok_s(nullptr, "\r\n", &context)) ServeLine(sock, line);
+            for (char* line = strtok_s(buffer.data(), "\r\n", &context); line && !g_shutdownRequested; line = strtok_s(nullptr, "\r\n", &context)) ServeLine(pipe, line);
             buffer.fill(0);
         }
-        closesocket(sock);
         GameplayAssists::Stop();
         ClearNavigationState();
     }
 
-    DWORD WINAPI TcpThread(void*)
+    DWORD WINAPI PipeThread(void*)
     {
-        SOCKET listenSock = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-        if (listenSock == INVALID_SOCKET) return WSAGetLastError();
-
-        sockaddr_in addr{};
-        addr.sin_family = AF_INET;
-        addr.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-        addr.sin_port = htons(static_cast<u_short>(27000 + (GetCurrentProcessId() % 1000)));
-
-        if (bind(listenSock, reinterpret_cast<sockaddr*>(&addr), sizeof(addr)) == SOCKET_ERROR)
-        {
-            closesocket(listenSock);
-            return WSAGetLastError();
-        }
-
-        if (listen(listenSock, 1) == SOCKET_ERROR)
-        {
-            closesocket(listenSock);
-            return WSAGetLastError();
-        }
-
+        wchar_t name[128]{};
+        swprintf_s(name, L"\\\\.\\pipe\\GrimDawnCompanion.%lu", GetCurrentProcessId());
         while (!g_shutdownRequested)
         {
-            SOCKET clientSock = accept(listenSock, nullptr, nullptr);
-            if (clientSock == INVALID_SOCKET) break;
-            ServeClient(clientSock);
+            HANDLE pipe = CreateNamedPipeW(name, PIPE_ACCESS_DUPLEX, PIPE_TYPE_BYTE | PIPE_READMODE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS, 1, 8192, 8192, 0, nullptr);
+            if (pipe == INVALID_HANDLE_VALUE) return GetLastError();
+            if (ConnectNamedPipe(pipe, nullptr) || GetLastError() == ERROR_PIPE_CONNECTED) ServeClient(pipe);
+            FlushFileBuffers(pipe); DisconnectNamedPipe(pipe); CloseHandle(pipe);
         }
-
-        closesocket(listenSock);
-
         if (g_updateTarget)
         {
             ClearNavigationState();
@@ -1754,13 +1738,11 @@ namespace
             g_runCode = Resolve<RunCodeFunction>(engine, kRunCodeExport);
             if (!update || !g_runCode) g_error = 2;
             else if (MH_Initialize() != MH_OK) g_error = 3;
-            else if (MH_CreateHook(update, (void*)&HookedUpdate, reinterpret_cast<void**>(&g_originalUpdate)) != MH_OK) g_error = 4;
+            else if (MH_CreateHook(update, &HookedUpdate, reinterpret_cast<void**>(&g_originalUpdate)) != MH_OK) g_error = 4;
             else if (MH_EnableHook(update) != MH_OK) g_error = 5;
             else { ResolveGameApi(engine, game); MinimapTelemetry::Initialize(engine); RadarCanvas::Initialize(engine); MasteryAudit::Initialize(engine, game); MasteryRespec::Initialize(engine, game); CharacterResource::Initialize(engine,game); ItemAffixes::Initialize(engine,game); CharacterLevel::Initialize(game); CharacterLevel::budgetCheck=&CharacterResource::CheckLevel; CharacterLevel::available=CharacterLevel::available && CharacterResource::available; GameplayAssists::Initialize(game, &GetPlayer, g_gameEngine); PersistentBookmarks::Initialize(engine, game); g_ready = true; }
         }
-        WSADATA wsaData;
-        if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) { g_error = 6; return 6; }
-        HANDLE thread = CreateThread(nullptr, 0, TcpThread, nullptr, 0, nullptr);
+        HANDLE thread = CreateThread(nullptr, 0, PipeThread, nullptr, 0, nullptr);
         if (thread) CloseHandle(thread);
         return g_error.load();
     }

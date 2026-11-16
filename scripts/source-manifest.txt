@@ -15,6 +15,7 @@ scripts/build_icon.py
 scripts/package-source.ps1
 scripts/source-manifest.txt
 src/GrimDawnBridge/Bridge.cpp
+src/GrimDawnBridge/BridgeX86.cpp
 src/GrimDawnBridge/CMakeLists.txt
 src/GrimDawnBridge/CharacterLevel.h
 src/GrimDawnBridge/CharacterLevelState.h
@@ -42,6 +43,7 @@ src/GrimDawnBridge/README.md
 src/GrimDawnBridge/RadarCanvas.h
 src/GrimDawnBridge/RadarCanvasState.h
 src/GrimDawnBridge/RadarCanvasStateTests.cpp
+src/GrimDawnBridge/SupportedBuilds.h
 src/GrimDawnCompanion.App/App.xaml
 src/GrimDawnCompanion.App/App.xaml.cs
 src/GrimDawnCompanion.App/AppVersion.cs
@@ -59,8 +61,6 @@ src/GrimDawnCompanion.App/MainWindow.Licensing.cs
 src/GrimDawnCompanion.App/MainWindow.MasteryAudit.cs
 src/GrimDawnCompanion.App/MainWindow.xaml
 src/GrimDawnCompanion.App/MainWindow.xaml.cs
-src/GrimDawnCompanion.App/NavigationOverlayWindow.xaml
-src/GrimDawnCompanion.App/NavigationOverlayWindow.xaml.cs
 src/GrimDawnCompanion.App/app.manifest
 src/GrimDawnCompanion.CatalogBuilder/GrimDawnCompanion.CatalogBuilder.csproj
 src/GrimDawnCompanion.CatalogBuilder/Program.cs

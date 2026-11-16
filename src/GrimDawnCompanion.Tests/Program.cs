@@ -82,8 +82,8 @@ var navigationPage = mainWindowMarkup.Descendants(presentation + "TabControl")
 var utilitiesPage = mainWindowMarkup.Descendants(presentation + "TabControl")
     .Single(page => (string?)page.Attribute(xaml + "Name") == "UtilitiesPage");
 Require(navigationPage.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header"))
-        .SequenceEqual(new[] { "Radar Overlay", "Position Bookmarks" }),
-    "Navigation contains Radar Overlay and Position Bookmarks in order");
+        .SequenceEqual(new[] { "In-Game Radar", "Position Bookmarks" }),
+    "Navigation contains In-Game Radar and Position Bookmarks in order");
 Require(utilitiesPage.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header"))
         .SequenceEqual(new[] { "Gameplay Assists", "Character Resources", "Mastery Respec", "Blueprints", "Quest-Token Inspector" }),
     "Character Utilities retains only character and progression tabs");
@@ -448,13 +448,15 @@ Require(cached.Count == 1, "regional quest cache resets when the active quest se
 
 var profile = Path.Combine(root, "build_test", "compatibility-test.json");
 var compatibility = await new CompatibilityService(profile).VerifyAndUpdateAsync(game);
+Require(compatibility.CanConnect, "required Lua bridge exports resolve in executable sections");
+Require(compatibility.Symbols.Where(x => x.Required).All(x => x.Rva > 0 && x.Fingerprint.Length == 64), "required symbol fingerprints are recorded");
+if (game.Architecture == GameArchitecture.X64)
+{
 var bookmarkSymbols = compatibility.Symbols.Where(x => x.FriendlyName.StartsWith("Bookmark ", StringComparison.Ordinal)).ToArray();
 Require(bookmarkSymbols.Length == 19 && bookmarkSymbols.All(x => x.Found && x.Fingerprint.Length == 64),
     "all persistent bookmark identity readiness and travel symbols resolve without executing game code");
 Require(!compatibility.Symbols.Any(x => x.FriendlyName == "GameEngine::SaveGame()"), "unused SaveGame export is not included in compatibility verification");
 Require(compatibility.Symbols.Any(x => x.FriendlyName == "Character::SetInvincible(bool)"), "invincibility export remains available for planned character utility support");
-Require(compatibility.CanConnect, "required Lua bridge exports resolve in executable sections");
-Require(compatibility.Symbols.Where(x => x.Required).All(x => x.Rva > 0 && x.Fingerprint.Length == 64), "required symbol fingerprints are recorded");
 Require(compatibility.Symbols.Any(x => x.FriendlyName == "GameEngine global instance" && x.Found), "native utility instance export is verified in readable data memory");
 Require(compatibility.Symbols.Where(x => x.FriendlyName.StartsWith("Character::", StringComparison.Ordinal) || x.FriendlyName.StartsWith("Player::", StringComparison.Ordinal)).All(x => x.Found), "character utility exports resolve for this game patch");
 var navigationSymbols = new[]
@@ -467,19 +469,40 @@ var navigationSymbols = new[]
     "FixedItemContainer::IsOfInterest()", "FixedItemShrine::IsOfInterest()", "MonsterShrine::IsOfInterest()",
     "StaticShrine::IsOfInterest()", "StaticTeleporter::IsOfInterest()", "StaticTeleporter::AppendDetailMapData()"
 };
-Require(navigationSymbols.All(name => compatibility.Symbols.Any(x => x.FriendlyName == name && x.Found)), "external radar data exports resolve for this game patch");
+Require(navigationSymbols.All(name => compatibility.Symbols.Any(x => x.FriendlyName == name && x.Found)), "native radar data exports resolve for this game patch");
 var assistNativeSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnBridge", "GameplayAssists.h"));
 var gameExports = new PeExportReader(game.GameDllPath);
 var assistHookMatches = System.Text.RegularExpressions.Regex.Matches(assistNativeSource,
     "\\{ \\\"([^\\\"]+)\\\", reinterpret_cast<void\\*>.*?, (0x[0-9A-Fa-f]+), (0x[0-9A-Fa-f]+) \\}");
-Require(assistHookMatches.Count == 4, "all four assist hooks have explicit code fingerprints");
-foreach (System.Text.RegularExpressions.Match hook in assistHookMatches)
+Require(assistHookMatches.Count >= 8 && assistHookMatches.Cast<System.Text.RegularExpressions.Match>()
+        .GroupBy(hook => hook.Groups[1].Value, StringComparer.Ordinal)
+        .All(group => group.Count() >= 2),
+    "all four assist hooks have explicit fingerprints for every supported game build");
+foreach (var hooks in assistHookMatches.Cast<System.Text.RegularExpressions.Match>()
+             .GroupBy(hook => hook.Groups[1].Value, StringComparer.Ordinal))
 {
-    var export = gameExports.Find(hook.Groups[1].Value);
+    var export = gameExports.Find(hooks.Key);
     uint hash = 2166136261;
     if (export is not null) foreach (var value in export.Prologue.Take(32)) hash = unchecked((hash ^ value) * 16777619);
-    Require(export is { IsExecutable: true } && export.Rva == Convert.ToUInt32(hook.Groups[2].Value[2..], 16) &&
-        hash == Convert.ToUInt32(hook.Groups[3].Value[2..], 16), "assist hook fingerprint matches installed game without executing game code");
+    Require(export is { IsExecutable: true } && hooks.Any(hook =>
+            export.Rva == Convert.ToUInt32(hook.Groups[2].Value[2..], 16) &&
+            hash == Convert.ToUInt32(hook.Groups[3].Value[2..], 16)),
+        "assist hook fingerprint matches installed game without executing game code");
+}
+}
+else
+{
+    Require(compatibility.Symbols.Count == 2 && compatibility.Symbols.All(x => x.Required && x.Found),
+        "x86 compatibility requires only the two audited Lua bridge exports");
+    var engineExports = new PeExportReader(game.EnginePath);
+    Require(engineExports.Find("?Update@LuaManager@GAME@@QAEXH@Z") is { IsExecutable: true, Rva: 0xD93B0 } &&
+            engineExports.Find("?RunCode@LuaManager@GAME@@QAE_NPBD@Z") is { IsExecutable: true, Rva: 0xD8F40 },
+        "x86 Lua exports match the current Steam game RVAs");
+    var x86BridgeSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnBridge", "BridgeX86.cpp"));
+    Require(x86BridgeSource.Contains("CAPS=LUA_SYNC,UNLOAD,X86", StringComparison.Ordinal) &&
+            !x86BridgeSource.Contains("ITEM_AFFIXES", StringComparison.Ordinal) &&
+            !x86BridgeSource.Contains("GAMEPLAY_ASSISTS", StringComparison.Ordinal),
+        "x86 bridge advertises only its audited capability surface");
 }
 await using (var assistCapabilityClient = new GameBridgeClient())
 {
