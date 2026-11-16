@@ -396,7 +396,7 @@ public partial class MainWindow : Window
         try
         {
             var response = await _bridge.SpawnItemAsync(item, 1, false, _lifetime.Token);
-            if (!response.StartsWith("QUEUED", StringComparison.Ordinal)) throw new InvalidOperationException(response);
+            if (!response.StartsWith("QUEUED", StringComparison.Ordinal) && !response.StartsWith("OK LUA", StringComparison.Ordinal)) throw new InvalidOperationException(response);   // LUA_SYNC answers "OK LUA" (upstream still expects "QUEUED")
             SetStatus(title, $"{item.Name} • {detail}", 100);
         }
         catch (Exception ex) { await ShowDialogAsync(ex.Message, "Item delivery not completed"); }
