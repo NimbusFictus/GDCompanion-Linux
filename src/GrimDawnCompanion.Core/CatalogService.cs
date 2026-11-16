@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 8;
+    public const int CurrentSchema = 9;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -272,6 +272,7 @@ public sealed partial class CatalogService
         string className = "", nameTag = "", descriptionTag = "", classification = "", template = "", itemSkill = "";
         var itemLevel = 0;
         var numbers = new Dictionary<string, double>(StringComparer.Ordinal);
+        var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         using var reader = new StreamReader(file, Encoding.UTF8, true, 4096);
         while (reader.ReadLine() is { } line)
         {
@@ -290,7 +291,12 @@ public sealed partial class CatalogService
                 case "templateName": template = value; break;
                 case "itemSkillName": itemSkill = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
                 default:
-                    if ((key.StartsWith("offensive", StringComparison.Ordinal) || key.StartsWith("defensive", StringComparison.Ordinal)) &&
+                    if (key == "armorClassification" || key == "skillName" || key.StartsWith("augmentSkillName", StringComparison.Ordinal) ||
+                        key.StartsWith("augmentMasteryName", StringComparison.Ordinal)) { texts[key] = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break; }
+                    if ((key.StartsWith("offensive", StringComparison.Ordinal) || key.StartsWith("defensive", StringComparison.Ordinal) ||
+                         key.StartsWith("character", StringComparison.Ordinal) || key.StartsWith("retaliation", StringComparison.Ordinal) ||
+                         key.StartsWith("augmentSkillLevel", StringComparison.Ordinal) || key.StartsWith("augmentMasteryLevel", StringComparison.Ordinal) ||
+                         key == "skillCooldownReduction") &&
                         double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0)
                         numbers[key] = number;
                     break;
@@ -301,7 +307,7 @@ public sealed partial class CatalogService
         var hasName = tags.TryGetValue(displayTag, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized));
         var name = hasName ? CleanMarkup(localized!) : Humanize(Path.GetFileNameWithoutExtension(relative));
         if (string.IsNullOrWhiteSpace(name)) name = relative;
-        return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, itemSkill)});
+        return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill)});
     }
 
 
@@ -313,9 +319,25 @@ public sealed partial class CatalogService
         ("Aether","Aether"),("Chaos","Chaos"),("Elemental","Elemental"),("Bleeding","Bleeding"),("Stun","Stun"),
     };
 
-    private static string SummarizeProperties(IReadOnlyDictionary<string, double> n, string skillPath)
+    private static readonly (string Key, string Label)[] FlatStats =
+    {
+        ("characterStrength","Physique"),("characterDexterity","Cunning"),("characterIntelligence","Spirit"),("characterLife","Health"),("characterMana","Energy"),
+        ("characterLifeRegen","Health Regen"),("characterManaRegen","Energy Regen"),("characterOffensiveAbility","Offensive Ability"),("characterDefensiveAbility","Defensive Ability"),
+    };
+    private static readonly (string Key, string Label)[] PercentStats =
+    {
+        ("characterStrengthModifier","Physique"),("characterDexterityModifier","Cunning"),("characterIntelligenceModifier","Spirit"),("characterLifeModifier","Health"),
+        ("characterManaModifier","Energy"),("characterLifeRegenModifier","Health Regen"),("characterManaRegenModifier","Energy Regen"),
+        ("characterOffensiveAbilityModifier","Offensive Ability"),("characterDefensiveAbilityModifier","Defensive Ability"),("characterAttackSpeedModifier","Attack Speed"),
+        ("characterSpellCastSpeedModifier","Cast Speed"),("characterRunSpeedModifier","Movement Speed"),("characterIncreasedExperience","Experience"),
+        ("offensiveTotalDamageModifier","All Damage"),("offensiveCritDamageModifier","Crit Damage"),("retaliationTotalDamageModifier","Retaliation Damage"),
+        ("defensiveProtectionModifier","Armor"),("skillCooldownReduction","Cooldown Reduction"),
+    };
+
+    private static string SummarizeProperties(IReadOnlyDictionary<string, double> n, IReadOnlyDictionary<string, string> t, string skillPath)
     {
         static string Num(double v) => Math.Round(v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        static string Sign(double v) => v > 0 ? "+" : "";
         string Range(string prefix, string key)
         {
             n.TryGetValue(prefix + key + "Min", out var min); n.TryGetValue(prefix + key + "Max", out var max);
@@ -330,20 +352,53 @@ public sealed partial class CatalogService
             if (direct.Length > 0) damage.Add($"{label} {direct}");
             var overTime = Range("offensiveSlow", key);
             if (overTime.Length > 0) damage.Add($"{label} over time {overTime}");
+            var retaliation = Range("retaliation", key);
+            if (retaliation.Length > 0) damage.Add($"{label} retaliation {retaliation}");
         }
         if (damage.Count > 0) parts.Add("Damage: " + string.Join(", ", damage));
-        var modifiers = new List<string>();
+
+        var defense = new List<string>();
+        if (n.TryGetValue("defensiveProtection", out var armor) && armor != 0)
+            defense.Add("Armor " + Num(armor) + (t.TryGetValue("armorClassification", out var kind) && kind.Length > 0 ? $" ({char.ToUpperInvariant(kind[0])}{kind[1..]})" : ""));
+        else if (t.TryGetValue("armorClassification", out var kindOnly) && kindOnly.Length > 0) defense.Add(char.ToUpperInvariant(kindOnly[0]) + kindOnly[1..] + " armor");
+        foreach (var (key, label) in DamageTypes)
+            if (n.TryGetValue("defensive" + key, out var value) && value != 0) defense.Add($"{label} resist {Num(value)}%");
+        if (n.TryGetValue("defensiveElementalResistance", out var elemental) && elemental != 0) defense.Add($"Elemental resist {Num(elemental)}%");
+        if (n.TryGetValue("defensiveFreeze", out var freeze) && freeze != 0) defense.Add($"Freeze resist {Num(freeze)}%");
+        if (n.TryGetValue("defensiveAllMaxResist", out var maxResist) && maxResist != 0) defense.Add($"Max resist {Sign(maxResist)}{Num(maxResist)}%");
+        if (n.TryGetValue("defensiveBlock", out var block) && block != 0)
+            defense.Add($"Block {Num(block)}" + (n.TryGetValue("defensiveBlockChance", out var blockChance) && blockChance != 0 ? $" ({Num(blockChance)}% chance)" : ""));
+        if (defense.Count > 0) parts.Add("Defense: " + string.Join(", ", defense));
+
+        var stats = new List<string>();
+        foreach (var (key, label) in FlatStats)
+            if (n.TryGetValue(key, out var v) && v != 0) stats.Add($"{Sign(v)}{Num(v)} {label}");
+        foreach (var (key, label) in PercentStats)
+            if (n.TryGetValue(key, out var v) && v != 0) stats.Add($"{Sign(v)}{Num(v)}% {label}");
         foreach (var (key, label) in DamageTypes)
         {
-            if (n.TryGetValue("offensive" + key + "Modifier", out var m) && m != 0) modifiers.Add($"{(m > 0 ? "+" : "")}{Num(m)}% {label}");
-            if (n.TryGetValue("offensiveSlow" + key + "Modifier", out var d) && d != 0) modifiers.Add($"{(d > 0 ? "+" : "")}{Num(d)}% {label} over time");
+            if (n.TryGetValue("offensive" + key + "Modifier", out var m) && m != 0) stats.Add($"{Sign(m)}{Num(m)}% {label} damage");
+            if (n.TryGetValue("offensiveSlow" + key + "Modifier", out var d) && d != 0) stats.Add($"{Sign(d)}{Num(d)}% {label} damage over time");
         }
-        if (modifiers.Count > 0) parts.Add("Bonus: " + string.Join(", ", modifiers));
-        var resist = new List<string>();
-        foreach (var (key, label) in DamageTypes)
-            if (n.TryGetValue("defensive" + key, out var value) && value != 0) resist.Add($"{label} {Num(value)}%");
-        if (resist.Count > 0) parts.Add("Resist: " + string.Join(", ", resist));
-        if (!string.IsNullOrEmpty(skillPath)) parts.Add("Skill: \u0001" + skillPath + "\u0002");
+        if (stats.Count > 0) parts.Add("Bonus: " + string.Join(", ", stats));
+
+        var granted = new List<string>();
+        for (var i = 1; i <= 6; i++)
+        {
+            if (t.TryGetValue("augmentSkillName" + i, out var skill) && skill.Length > 0)
+            {
+                n.TryGetValue("augmentSkillLevel" + i, out var level);
+                granted.Add((level != 0 ? "+" + Num(level) + " " : "") + "\u0001" + skill + "\u0002");
+            }
+            if (t.TryGetValue("augmentMasteryName" + i, out var mastery) && mastery.Length > 0)
+            {
+                n.TryGetValue("augmentMasteryLevel" + i, out var level);
+                granted.Add((level != 0 ? "+" + Num(level) + " " : "") + "\u0001" + mastery + "\u0002");
+            }
+        }
+        if (granted.Count > 0) parts.Add("Skills: " + string.Join(", ", granted));
+        if (!string.IsNullOrEmpty(skillPath)) parts.Add("Item skill: \u0001" + skillPath + "\u0002");
+        if (t.TryGetValue("skillName", out var useSkill) && useSkill.Length > 0) parts.Add("Use: \u0001" + useSkill + "\u0002");
         return string.Join(" | ", parts);
     }
 
