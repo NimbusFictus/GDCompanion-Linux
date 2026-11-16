@@ -915,7 +915,7 @@ public partial class MainWindow : Window
         {
             Title = title,
             Width = 420,
-            Height = 200,
+            SizeToContent = SizeToContent.Height, MinHeight = 200, MaxHeight = 800,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (IBrush)Application.Current.FindResource("AppBackground")!,
             SystemDecorations = SystemDecorations.None,
@@ -973,7 +973,7 @@ public partial class MainWindow : Window
         {
             Title = title,
             Width = 480,
-            Height = 280,
+            SizeToContent = SizeToContent.Height, MinHeight = 280, MaxHeight = 800,
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Background = (IBrush)Application.Current.FindResource("AppBackground")!,
             SystemDecorations = SystemDecorations.None,
