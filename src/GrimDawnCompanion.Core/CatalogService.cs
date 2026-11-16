@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 7;
+    public const int CurrentSchema = 8;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -316,16 +316,29 @@ public sealed partial class CatalogService
     private static string SummarizeProperties(IReadOnlyDictionary<string, double> n, string skillPath)
     {
         static string Num(double v) => Math.Round(v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string Range(string prefix, string key)
+        {
+            n.TryGetValue(prefix + key + "Min", out var min); n.TryGetValue(prefix + key + "Max", out var max);
+            return min == 0 && max == 0 ? "" : Num(min) + (max > min ? "-" + Num(max) : "");
+        }
         var parts = new List<string>();
         var damage = new List<string>();
         foreach (var (key, label) in DamageTypes)
         {
-            n.TryGetValue("offensive" + key + "Min", out var min); n.TryGetValue("offensive" + key + "Max", out var max);
-            if (min != 0 || max != 0) damage.Add($"{label} {Num(min)}" + (max > min ? "-" + Num(max) : ""));
-            n.TryGetValue("offensiveSlow" + key + "Min", out var slowMin); n.TryGetValue("offensiveSlow" + key + "Max", out var slowMax);
-            if (slowMin != 0 || slowMax != 0) damage.Add($"{label} over time {Num(slowMin)}" + (slowMax > slowMin ? "-" + Num(slowMax) : ""));
+            // weapons keep their own damage in offensiveBase<Type>Min/Max, other items and monsters in offensive<Type>Min/Max
+            var direct = Range("offensiveBase", key); if (direct.Length == 0) direct = Range("offensive", key);
+            if (direct.Length > 0) damage.Add($"{label} {direct}");
+            var overTime = Range("offensiveSlow", key);
+            if (overTime.Length > 0) damage.Add($"{label} over time {overTime}");
         }
         if (damage.Count > 0) parts.Add("Damage: " + string.Join(", ", damage));
+        var modifiers = new List<string>();
+        foreach (var (key, label) in DamageTypes)
+        {
+            if (n.TryGetValue("offensive" + key + "Modifier", out var m) && m != 0) modifiers.Add($"{(m > 0 ? "+" : "")}{Num(m)}% {label}");
+            if (n.TryGetValue("offensiveSlow" + key + "Modifier", out var d) && d != 0) modifiers.Add($"{(d > 0 ? "+" : "")}{Num(d)}% {label} over time");
+        }
+        if (modifiers.Count > 0) parts.Add("Bonus: " + string.Join(", ", modifiers));
         var resist = new List<string>();
         foreach (var (key, label) in DamageTypes)
             if (n.TryGetValue("defensive" + key, out var value) && value != 0) resist.Add($"{label} {Num(value)}%");
