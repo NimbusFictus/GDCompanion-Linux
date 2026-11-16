@@ -18,8 +18,7 @@ public sealed partial class GameBridgeClient
     {
         if (!File.Exists(bridgeDllPath))
             throw new FileNotFoundException("The official GrimDawnBridge.dll is missing next to the app.", bridgeDllPath);
-        var target = LocateGame()
-            ?? throw new InvalidOperationException("Grim Dawn is not running under Wine/Proton. Start the game through Steam first.");
+        var target = LocateGame();
         ProcessId = target.Pid;
 
         if (!await TryConnectAndVerifyBridgeAsync(RelayPort, 300, cancellationToken))
@@ -92,35 +91,90 @@ public sealed partial class GameBridgeClient
         catch (Exception) when (!cancellationToken.IsCancellationRequested) { return false; }
     }
 
-    // The game process is found by its command line; the Wine binary and prefix come from the running process itself
-    // (so no guessing about Steam library folders or Proton versions).
-    private static WineTarget? LocateGame()
+    private static Dictionary<string, string> ReadEnvironment(string procDir)
     {
+        var environment = new Dictionary<string, string>();
+        try
+        {
+            foreach (var entry in File.ReadAllText(Path.Combine(procDir, "environ")).Split('\0', StringSplitOptions.RemoveEmptyEntries))
+            {
+                var eq = entry.IndexOf('=');
+                if (eq > 0) environment[entry[..eq]] = entry[(eq + 1)..];
+            }
+        }
+        catch { /* not readable */ }
+        return environment;
+    }
+
+    private static string? FindWineBinary(string? exeOfGameProcess, IEnumerable<Dictionary<string, string>> environments)
+    {
+        // 1) next to the game's own Wine process (works when the process runs outside a container)
+        if (exeOfGameProcess is not null && Path.GetFileName(exeOfGameProcess).Contains("wine", StringComparison.OrdinalIgnoreCase))
+        {
+            var sibling = Path.Combine(Path.GetDirectoryName(exeOfGameProcess)!, "wine64");
+            if (File.Exists(sibling)) return sibling;
+            if (File.Exists(exeOfGameProcess) && !exeOfGameProcess.EndsWith("preloader")) return exeOfGameProcess;
+        }
+        // 2) the Proton that Steam started the game with (STEAM_COMPAT_TOOL_PATHS, colon separated)
+        foreach (var environment in environments)
+        {
+            if (!environment.TryGetValue("STEAM_COMPAT_TOOL_PATHS", out var paths)) continue;
+            foreach (var tool in paths.Split(':', StringSplitOptions.RemoveEmptyEntries))
+                foreach (var relative in new[] { "files/bin/wine64", "files/lib/wine/x86_64-unix/wine64", "bin/wine64", "dist/bin/wine64" })
+                {
+                    var candidate = Path.Combine(tool, relative);
+                    if (File.Exists(candidate)) return candidate;
+                }
+        }
+        return null;
+    }
+
+    // Grim Dawn is found by its command line. Under Steam several processes mention "Grim Dawn.exe" (steam-runtime-launch-client,
+    // reaper, proton script): the Wine process itself is the one whose name is "Grim Dawn.exe". Prefix and Proton come from the
+    // environment Steam gave the game, so there is no guessing about library folders.
+    private static WineTarget LocateGame()
+    {
+        var candidates = new List<(int Pid, string Dir, string Comm, Dictionary<string, string> Env)>();
         foreach (var dir in Directory.GetDirectories("/proc"))
         {
             if (!int.TryParse(Path.GetFileName(dir), out var pid)) continue;
             try
             {
                 var cmdline = File.ReadAllText(Path.Combine(dir, "cmdline")).Replace('\0', ' ');
-                if (!cmdline.Contains("Grim Dawn.exe", StringComparison.OrdinalIgnoreCase) && !cmdline.Contains("GrimDawn.exe", StringComparison.OrdinalIgnoreCase)) continue;
-                var environment = new Dictionary<string, string>();
-                foreach (var entry in File.ReadAllText(Path.Combine(dir, "environ")).Split('\0', StringSplitOptions.RemoveEmptyEntries))
-                {
-                    var eq = entry.IndexOf('=');
-                    if (eq > 0) environment[entry[..eq]] = entry[(eq + 1)..];
-                }
-                var prefix = environment.GetValueOrDefault("WINEPREFIX")
-                    ?? (environment.TryGetValue("STEAM_COMPAT_DATA_PATH", out var compat) ? Path.Combine(compat, "pfx") : null);
-                if (prefix is null || !Directory.Exists(prefix)) continue;   // launcher/reaper processes have no prefix of their own
-                var exe = new FileInfo(Path.Combine(dir, "exe")).LinkTarget;
-                if (exe is null) continue;
-                var wine = Path.Combine(Path.GetDirectoryName(exe)!, "wine64");
-                if (!File.Exists(wine)) wine = exe;   // some builds run the game directly under wine64
-                return new WineTarget(pid, wine, prefix, environment);
+                var comm = File.ReadAllText(Path.Combine(dir, "comm")).Trim();
+                var isWineProcess = comm.StartsWith("Grim Dawn", StringComparison.OrdinalIgnoreCase) || comm.StartsWith("GrimDawn", StringComparison.OrdinalIgnoreCase);
+                if (!isWineProcess && !cmdline.Contains("Grim Dawn.exe", StringComparison.OrdinalIgnoreCase)) continue;
+                candidates.Add((pid, dir, comm, ReadEnvironment(dir)));
             }
-            catch { /* process ended or is not readable */ }
+            catch { /* process ended */ }
         }
-        return null;
+        if (candidates.Count == 0)
+            throw new InvalidOperationException("Grim Dawn is not running (no process named \"Grim Dawn.exe\"). Start the game through Steam first.");
+
+        var game = candidates.FirstOrDefault(c => c.Comm.StartsWith("Grim Dawn", StringComparison.OrdinalIgnoreCase));
+        if (game.Dir is null)
+            throw new InvalidOperationException("Found only Steam launcher processes for Grim Dawn, not the game itself yet (processes: " +
+                string.Join(", ", candidates.Select(c => $"{c.Pid} {c.Comm}")) + "). Wait until the game window is up and try again.");
+
+        var environments = new[] { game.Env }.Concat(candidates.Where(c => c.Pid != game.Pid).Select(c => c.Env)).ToList();
+        string? prefix = null;
+        foreach (var environment in environments)
+        {
+            prefix = environment.GetValueOrDefault("WINEPREFIX")
+                ?? (environment.TryGetValue("STEAM_COMPAT_DATA_PATH", out var compat) ? Path.Combine(compat, "pfx") : null);
+            if (prefix is not null && Directory.Exists(prefix)) break;
+            prefix = null;
+        }
+        if (prefix is null)
+            throw new InvalidOperationException($"Found the game (PID {game.Pid}) but not its Wine prefix (WINEPREFIX / STEAM_COMPAT_DATA_PATH not visible).");
+
+        string? exe = null;
+        try { exe = new FileInfo(Path.Combine(game.Dir, "exe")).LinkTarget; } catch { }
+        var wine = FindWineBinary(exe, environments)
+            ?? throw new InvalidOperationException($"Found the game (PID {game.Pid}) and its prefix, but no Wine binary (process exe: {exe ?? "unreadable"}, STEAM_COMPAT_TOOL_PATHS: {environments.Select(e => e.GetValueOrDefault("STEAM_COMPAT_TOOL_PATHS")).FirstOrDefault(v => v is not null) ?? "not set"}).");
+        var merged = new Dictionary<string, string>();
+        foreach (var environment in Enumerable.Reverse(environments)) foreach (var pair in environment) merged[pair.Key] = pair.Value;
+        return new WineTarget(game.Pid, wine, prefix, merged);
     }
 
     private static ProcessStartInfo HelperStartInfo(WineTarget target, string helper, IEnumerable<string> arguments)
