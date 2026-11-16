@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 6;
+    public const int CurrentSchema = 7;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -153,6 +153,7 @@ public sealed partial class CatalogService
         }
 
         var ordered = records.Values
+            .Select(r => r.Properties.Length == 0 ? r : r with { Properties = ResolveSkillMarkers(r.Properties, skillNames) })
             .OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase)
             .ThenBy(x => x.RecordPath, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -268,8 +269,9 @@ public sealed partial class CatalogService
     {
         var relative = Path.GetRelativePath(extractionRoot, file).Replace('\\', '/').ToLowerInvariant();
         if (!IsItemRecordLocation(relative) || IsExcluded(relative)) return null;
-        string className = "", nameTag = "", descriptionTag = "", classification = "", template = "";
+        string className = "", nameTag = "", descriptionTag = "", classification = "", template = "", itemSkill = "";
         var itemLevel = 0;
+        var numbers = new Dictionary<string, double>(StringComparer.Ordinal);
         using var reader = new StreamReader(file, Encoding.UTF8, true, 4096);
         while (reader.ReadLine() is { } line)
         {
@@ -286,6 +288,12 @@ public sealed partial class CatalogService
                 case "itemClassification": classification = value; break;
                 case "itemLevel": int.TryParse(value.Split('.')[0], out itemLevel); break;
                 case "templateName": template = value; break;
+                case "itemSkillName": itemSkill = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
+                default:
+                    if ((key.StartsWith("offensive", StringComparison.Ordinal) || key.StartsWith("defensive", StringComparison.Ordinal)) &&
+                        double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var number) && number != 0)
+                        numbers[key] = number;
+                    break;
             }
         }
         if (!relative.StartsWith("records/items/", StringComparison.Ordinal) && !LooksSpawnable(className, template)) return null;
@@ -293,7 +301,54 @@ public sealed partial class CatalogService
         var hasName = tags.TryGetValue(displayTag, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized));
         var name = hasName ? CleanMarkup(localized!) : Humanize(Path.GetFileNameWithoutExtension(relative));
         if (string.IsNullOrWhiteSpace(name)) name = relative;
-        return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName});
+        return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, itemSkill)});
+    }
+
+
+    // What tells apart records that share a display name (e.g. several "Ritual Wand"): damage types, resistances, granted skill.
+    // Skill is stored as a marker \u0001path\u0002 and replaced by the localized skill name once all skill records are known.
+    private static readonly (string Key, string Label)[] DamageTypes =
+    {
+        ("Physical","Physical"),("Pierce","Pierce"),("Fire","Fire"),("Cold","Cold"),("Lightning","Lightning"),("Poison","Acid"),("Life","Vitality"),
+        ("Aether","Aether"),("Chaos","Chaos"),("Elemental","Elemental"),("Bleeding","Bleeding"),("Stun","Stun"),
+    };
+
+    private static string SummarizeProperties(IReadOnlyDictionary<string, double> n, string skillPath)
+    {
+        static string Num(double v) => Math.Round(v).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var parts = new List<string>();
+        var damage = new List<string>();
+        foreach (var (key, label) in DamageTypes)
+        {
+            n.TryGetValue("offensive" + key + "Min", out var min); n.TryGetValue("offensive" + key + "Max", out var max);
+            if (min != 0 || max != 0) damage.Add($"{label} {Num(min)}" + (max > min ? "-" + Num(max) : ""));
+            n.TryGetValue("offensiveSlow" + key + "Min", out var slowMin); n.TryGetValue("offensiveSlow" + key + "Max", out var slowMax);
+            if (slowMin != 0 || slowMax != 0) damage.Add($"{label} over time {Num(slowMin)}" + (slowMax > slowMin ? "-" + Num(slowMax) : ""));
+        }
+        if (damage.Count > 0) parts.Add("Damage: " + string.Join(", ", damage));
+        var resist = new List<string>();
+        foreach (var (key, label) in DamageTypes)
+            if (n.TryGetValue("defensive" + key, out var value) && value != 0) resist.Add($"{label} {Num(value)}%");
+        if (resist.Count > 0) parts.Add("Resist: " + string.Join(", ", resist));
+        if (!string.IsNullOrEmpty(skillPath)) parts.Add("Skill: \u0001" + skillPath + "\u0002");
+        return string.Join(" | ", parts);
+    }
+
+    private static string ResolveSkillMarkers(string properties, IReadOnlyDictionary<string, string> skillNames)
+    {
+        if (properties.IndexOf('\u0001') < 0) return properties;
+        return Regex.Replace(properties, "\u0001([^\u0002]*)\u0002", m =>
+        {
+            var path = m.Groups[1].Value;
+            // some skills carry only a pointer to a buff record that holds the localized name
+            for (var hops = 0; hops < 3 && skillNames.TryGetValue(path, out var found); hops++)
+            {
+                if (string.IsNullOrWhiteSpace(found)) break;
+                if (!found.EndsWith(".dbr", StringComparison.OrdinalIgnoreCase)) return found;
+                path = found;
+            }
+            return Humanize(Path.GetFileNameWithoutExtension(m.Groups[1].Value));
+        });
     }
 
     private static IEnumerable<(string RecordPath, string QuestPath)> ReadQuestAssociations(string file, string extractionRoot)

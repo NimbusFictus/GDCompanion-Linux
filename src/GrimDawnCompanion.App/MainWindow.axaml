@@ -107,6 +107,7 @@
               <DataGrid ItemsSource="{Binding FilteredItems}" SelectedItem="{Binding SelectedItem}" SelectionMode="Single" AutoGenerateColumns="False">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="ITEM" Binding="{Binding Name}" Width="2*"/>
+                  <DataGridTextColumn Header="PROPERTIES" Binding="{Binding Properties}" Width="2.4*"/>
                   <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="1.15*"/>
                   <DataGridTextColumn Header="RARITY" Binding="{Binding Classification}" Width="0.8*"/>
                   <DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="1.1*"/>
@@ -125,6 +126,8 @@
                     <Border Background="#09111F" CornerRadius="7" Padding="11" Margin="0,6,0,14">
                       <TextBlock Text="{Binding SelectedItem.RecordPath}" FontFamily="Cascadia Mono, Consolas" FontSize="11" TextWrapping="Wrap"/>
                     </Border>
+                    <TextBlock Text="Properties" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                    <TextBlock Text="{Binding SelectedItem.Properties}" TextWrapping="Wrap" Margin="0,4,0,14"/>
                     <Grid Margin="0,0,0,12">
                       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
                       <StackPanel><TextBlock Text="Classification" Foreground="{StaticResource SecondaryText}" FontSize="12"/><TextBlock Text="{Binding SelectedItem.Classification, TargetNullValue=—}" Margin="0,4,0,0"/></StackPanel>

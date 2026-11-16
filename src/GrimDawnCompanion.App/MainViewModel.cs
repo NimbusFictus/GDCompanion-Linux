@@ -170,7 +170,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (string.IsNullOrWhiteSpace(SearchText)) return true;
         return item.Name.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase) ||
                item.RecordPath.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
-               item.Classification.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+               item.Classification.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+               item.Properties.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool Matches(ItemRecord item, string search) => string.IsNullOrWhiteSpace(search) ||

@@ -30,6 +30,8 @@ public sealed record ItemRecord(
     string InternalClass)
 {
     public bool NameUnavailable { get; init; }
+    /// <summary>One-line summary of what distinguishes items that share a name: damage types, resistances, granted skill.</summary>
+    public string Properties { get; init; } = "";
 }
 
 public sealed record QuestTokenRecord(string Name, string Source, int References);
