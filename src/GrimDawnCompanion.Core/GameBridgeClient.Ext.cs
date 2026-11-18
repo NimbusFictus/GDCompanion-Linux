@@ -87,6 +87,36 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
+    /// <summary>Map widget numbers of the game build of 2026-11-13: table in Grim Dawn.exe and the render function it holds.</summary>
+    public const uint MapTableRva = 0x316A90, MapRenderRva = 0x176C10;
+
+    /// <summary>Starts (true) or stops (false) watching the map widget's render calls. Stopping also removes everything drawn.</summary>
+    public async Task WatchMapAsync(string appDirectory, bool on, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync(on ? $"MAPWATCH {MapTableRva:X} {MapRenderRva:X}" : "MAPWATCH 0", cancellationToken);
+        if (!answer.StartsWith("OK MAPWATCH", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+    }
+
+    public static async Task<string> MapStatsAsync(CancellationToken cancellationToken = default) => await ExtLinesAsync("MAPSTATS", TimeSpan.FromSeconds(6), cancellationToken);
+
+    /// <summary>Which things to draw on the big map: the pins and/or a test cross at the point the map is centred on.</summary>
+    public static async Task SetMapDrawAsync(bool pins, bool cross, CancellationToken cancellationToken = default)
+    {
+        var answer = await ExtCommandAsync($"MAPDRAW {(pins ? 1 : 0)} {(cross ? 1 : 0)}", cancellationToken);
+        if (!answer.StartsWith("OK MAPDRAW", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+    }
+
+    public static async Task SetMapPinsAsync(IEnumerable<(float X, float Z, int Kind)> pins, CancellationToken cancellationToken = default)
+    {
+        var list = pins.Take(800).ToList();
+        var text = new StringBuilder($"MAPPINS {list.Count} ");
+        foreach (var p in list) text.Append(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.X:0.##},{p.Z:0.##},{p.Kind};"));
+        var answer = await ExtCommandAsync(text.ToString(), cancellationToken);
+        if (!answer.StartsWith("OK MAPPINS", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+    }
+
     /// <summary>Puts the game table back and unloads the module (no error when it was never loaded).</summary>
     public static async Task ShutdownExtensionAsync(CancellationToken cancellationToken = default)
     {

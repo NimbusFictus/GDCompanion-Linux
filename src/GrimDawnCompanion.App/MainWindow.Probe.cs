@@ -26,4 +26,47 @@ public partial class MainWindow
         catch (Exception ex) { ProbeStatusText.Text = "Probe failed: " + ex.Message; }
         finally { if (sender is Avalonia.Controls.Button b2) b2.IsEnabled = true; }
     }
+
+    private async void MapWatchStart(object sender, RoutedEventArgs e)
+    {
+        if (!_viewModel.IsConnected) { MapWatchStatusText.Text = "Connect to the game first."; return; }
+        try { await _bridge.WatchMapAsync(AppContext.BaseDirectory, true, _lifetime.Token); MapWatchStatusText.Text = "Watching. Open the big map (M), then 'Show Stats'."; }
+        catch (Exception ex) { MapWatchStatusText.Text = "Not possible: " + ex.Message; }
+    }
+
+    private async void MapWatchStop(object sender, RoutedEventArgs e)
+    {
+        MapCrossBox.IsChecked = false; MapPinsBox.IsChecked = false;
+        try { await _bridge.WatchMapAsync(AppContext.BaseDirectory, false, _lifetime.Token); MapWatchStatusText.Text = "Stopped; the game's table is back to normal."; }
+        catch (Exception ex) { MapWatchStatusText.Text = "Could not stop: " + ex.Message; }
+    }
+
+    private async void MapWatchStats(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            var text = await GameBridgeClient.MapStatsAsync(_lifetime.Token);
+            Directory.CreateDirectory(Path.GetDirectoryName(ProbeFile)!);
+            File.AppendAllText(ProbeFile, $"===== {DateTime.Now:yyyy-MM-dd HH:mm:ss} | MAPSTATS | {ProbeLabelBox.Text}{Environment.NewLine}{text}{Environment.NewLine}");
+            MapWatchStatusText.Text = text.Replace("END", "").Trim() + "\n(also appended to the probe file)";
+        }
+        catch (Exception ex) { MapWatchStatusText.Text = "No answer (start watching first): " + ex.Message; }
+    }
+
+    private async void MapDrawChanged(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (MapPinsBox.IsChecked == true) await SyncBigMapPinsAsync();
+            await GameBridgeClient.SetMapDrawAsync(MapPinsBox.IsChecked == true, MapCrossBox.IsChecked == true, _lifetime.Token);
+            MapWatchStatusText.Text = "Drawing: pins " + (MapPinsBox.IsChecked == true ? "on" : "off") + ", test cross " + (MapCrossBox.IsChecked == true ? "on" : "off") + ". Open the big map (M).";
+        }
+        catch (Exception ex) { MapPinsBox.IsChecked = false; MapCrossBox.IsChecked = false; MapWatchStatusText.Text = "Not possible (start watching first): " + ex.Message; }
+    }
+
+    /// <summary>Sends the current monster pins to the module (called when the pins change while drawing is on).</summary>
+    private async Task SyncBigMapPinsAsync()
+    {
+        await GameBridgeClient.SetMapPinsAsync(_monsterPins.Select(m => (m.WorldX, m.WorldZ, 0)), _lifetime.Token);
+    }
 }

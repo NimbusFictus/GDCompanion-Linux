@@ -567,6 +567,16 @@
               <TextBlock Text="Reads, without changing anything, how the game keeps its map windows in memory, to learn how radar pins could also be drawn on the big map (M). Do this three times with different things on screen: 1) only the minimap, 2) the big map (M) open, 3) the big map open and zoomed or moved. Write what you see in the box, press 'Probe Now', and upload the file shown below. Needs the connection to the game; the module is loaded the same way as for the pets." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,12" TextWrapping="Wrap"/>
               <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Classes="secondary" Content="Probe Now" Click="ProbeMapNow" Margin="12,0,0,0"/><TextBox x:Name="ProbeLabelBox" Watermark="What is on screen? e.g. big map open"/></DockPanel>
               <TextBlock x:Name="ProbeStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
+              <TextBlock Text="Pins on the big map (experimental, step 2)" FontWeight="SemiBold" Margin="0,16,0,4"/>
+              <TextBlock Text="From the probe: the big map is a second instance of the same map widget. This lets GDCompanion watch the widget's drawing calls and, if you switch it on, draw small squares on the big map (M) with the game's own drawing functions. Nothing is written to the game's data; switching it off or disconnecting removes it." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+              <WrapPanel>
+                <Button Classes="secondary" Content="Start Watching" Click="MapWatchStart" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Stop Watching" Click="MapWatchStop" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Show Stats" Click="MapWatchStats" Margin="0,0,8,6"/>
+              </WrapPanel>
+              <CheckBox x:Name="MapCrossBox" Content="Draw a test cross on the big map (red = where the map is centred, teal = middle of the map window)" Click="MapDrawChanged" Foreground="{StaticResource PrimaryText}"/>
+              <CheckBox x:Name="MapPinsBox" Content="Draw my pinned monsters (Where It Drops) on the big map" Click="MapDrawChanged" Foreground="{StaticResource PrimaryText}" Margin="0,4,0,6"/>
+              <TextBlock x:Name="MapWatchStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
             </StackPanel>
           </Border>
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">

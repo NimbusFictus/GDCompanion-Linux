@@ -6,6 +6,10 @@
 // switched off, the original entry is put back. Nothing in the game code is changed, only one table entry.
 //
 // Control: TCP 127.0.0.1:27632, one text line per command:   PING | STATUS | PETS 1 | PETS 0 | PROBE <vtable rva hex> | SHUTDOWN
+//   MAPWATCH <table rva> <render rva> | MAPWATCH 0 | MAPSTATS | MAPDRAW <pins 0/1> <cross 0/1> | MAPPINS <n> x,z,k;x,z,k;...
+//
+// Map render watch/draw: replaces the render entry of the map widget's function table by a wrapper that calls the original (so the official radar hook keeps working), counts calls per map
+// object, and - only when switched on - draws small markers on the big map (M) with the game's own canvas functions.
 //
 // Map probe (read-only): PROBE looks through the committed memory of the game for objects whose first 8 bytes are the given table address (the game's map widget, whose
 // table lies at exe base + rva) and prints some of their fields. Used to learn how the full map (M) differs from the minimap. It writes nothing and hooks nothing.
@@ -102,6 +106,118 @@ static bool SetPets(bool on)
 
 static void Reply(SOCKET client, const char* text);
 
+// ---- map render watch and pins on the big map ---------------------------------------------------------------------------------------------------
+using RenderFn = void(__fastcall*)(void*, void*, const float*);
+using ProjectFn = float*(__fastcall*)(const void*, float*, const float*, const void*);
+using RectFn = void(__fastcall*)(void*, const float*, const float*);
+static RenderFn g_renderOriginal = nullptr;
+static void** g_renderSlot = nullptr;
+static ProjectFn g_project = nullptr;
+static RectFn g_rect = nullptr;
+static std::atomic<bool> g_drawPins{false}, g_drawCross{false};
+struct Pin { float x, z; int kind; };
+static Pin g_pins[800];
+static int g_pinCount = 0;
+static SRWLOCK g_pinLock = SRWLOCK_INIT;
+struct MapStat { void* map; unsigned long long calls; float offset[2]; float trans[2]; int vw, vh, camera; float origin[2], extent[2]; };
+static MapStat g_stats[8];
+static int g_statCount = 0;
+static SRWLOCK g_statLock = SRWLOCK_INIT;
+static std::atomic<unsigned long long> g_drawn{0};
+
+static void Record(void* map, const float* offset)
+{
+    const unsigned char* m = static_cast<const unsigned char*>(map);
+    AcquireSRWLockExclusive(&g_statLock);
+    MapStat* stat = nullptr;
+    for (int i = 0; i < g_statCount; ++i) if (g_stats[i].map == map) { stat = &g_stats[i]; break; }
+    if (!stat && g_statCount < 8) { stat = &g_stats[g_statCount++]; std::memset(stat, 0, sizeof(*stat)); stat->map = map; }
+    if (stat)
+    {
+        stat->calls++;
+        stat->offset[0] = offset ? offset[0] : 0; stat->offset[1] = offset ? offset[1] : 0;
+        std::memcpy(&stat->trans[0], m + 0xAC4, 4); std::memcpy(&stat->trans[1], m + 0xAC8, 4);
+        std::memcpy(&stat->vw, m + 0x1D0, 4); std::memcpy(&stat->vh, m + 0x1D4, 4); std::memcpy(&stat->camera, m + 0x170, 4);
+        std::memcpy(&stat->origin[0], m + 0x198, 4); std::memcpy(&stat->origin[1], m + 0x1A0, 4);
+        std::memcpy(&stat->extent[0], m + 0x1A8, 4); std::memcpy(&stat->extent[1], m + 0x1AC, 4);
+    }
+    ReleaseSRWLockExclusive(&g_statLock);
+}
+
+static void DrawMarker(void* canvas, float x, float y, int kind)
+{
+    static const float colors[][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.15f,1.f} };
+    static const float outline[4] = { .03f, .067f, .114f, 1.f };
+    const float outer[4] = { x - 5, y - 5, 10, 10 }, inner[4] = { x - 3, y - 3, 6, 6 };
+    g_rect(canvas, outer, outline); g_rect(canvas, inner, colors[kind < 0 || kind > 7 ? 1 : kind]);
+}
+
+static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* offset)
+{
+    g_renderOriginal(map, canvas, offset);   // the game's own drawing (and the official radar's hook behind it) first
+    Record(map, offset);
+    if (!g_project || !g_rect || !canvas || !(g_drawPins.load(std::memory_order_relaxed) || g_drawCross.load(std::memory_order_relaxed))) return;
+    const unsigned char* m = static_cast<const unsigned char*>(map);
+    int camera = 0, vw = 0, vh = 0;
+    std::memcpy(&camera, m + 0x170, 4); std::memcpy(&vw, m + 0x1D0, 4); std::memcpy(&vh, m + 0x1D4, 4);
+    if (camera != 1 || vw < 300 || vh < 200 || vw > 8000 || vh > 8000) return;   // the big map only (the minimap viewport is about 150 px)
+    float tx = 0, ty = 0; std::memcpy(&tx, m + 0xAC4, 4); std::memcpy(&ty, m + 0xAC8, 4);
+    const float ox = offset ? offset[0] : 0.f, oy = offset ? offset[1] : 0.f;
+    const void* cameraObject = m + 0x170; const void* viewport = m + 0x1C8;
+    if (g_drawCross.load(std::memory_order_relaxed))
+    {
+        float cx = 0, cz = 0; std::memcpy(&cx, m + 0x198, 4); std::memcpy(&cz, m + 0x1A0, 4);   // camera origin = the world point the map is centred on
+        const float world[3] = { cx, 0.f, cz }; float p[2] = { 0, 0 };
+        g_project(cameraObject, p, world, viewport);
+        DrawMarker(canvas, p[0] + tx + ox, p[1] + ty + oy, 7);
+        DrawMarker(canvas, tx + ox + vw * 0.5f, ty + oy + vh * 0.5f, 2);   // geometric centre of the map window for comparison
+    }
+    if (g_drawPins.load(std::memory_order_relaxed))
+    {
+        AcquireSRWLockShared(&g_pinLock);
+        for (int i = 0; i < g_pinCount; ++i)
+        {
+            const float world[3] = { g_pins[i].x, 0.f, g_pins[i].z }; float p[2] = { 0, 0 };
+            g_project(cameraObject, p, world, viewport);
+            if (!(p[0] >= 0 && p[1] >= 0 && p[0] <= vw && p[1] <= vh)) continue;
+            DrawMarker(canvas, p[0] + tx + ox, p[1] + ty + oy, g_pins[i].kind);
+            g_drawn++;
+        }
+        ReleaseSRWLockShared(&g_pinLock);
+    }
+}
+
+/// Finds the render entry (the slot holding exe+renderRva) in the first slots of the map table and replaces it with the wrapper. Returns an error text or nullptr.
+static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
+{
+    HMODULE exe = GetModuleHandleA(nullptr);
+    if (!on)
+    {
+        if (g_renderSlot && g_renderOriginal) { DWORD old = 0; if (VirtualProtect(g_renderSlot, 8, PAGE_READWRITE, &old)) { *reinterpret_cast<void* volatile*>(g_renderSlot) = reinterpret_cast<void*>(g_renderOriginal); DWORD ig = 0; VirtualProtect(g_renderSlot, 8, old, &ig); } }
+        g_renderSlot = nullptr; g_drawPins = false; g_drawCross = false;
+        return nullptr;
+    }
+    if (g_renderSlot) return nullptr;
+    HMODULE engine = GetModuleHandleA("Engine.dll");
+    if (!engine) return "Engine.dll is not loaded";
+    g_project = reinterpret_cast<ProjectFn>(GetProcAddress(engine, "?Project@Camera@GAME@@QEBA?AVVec2@2@AEBVVec3@2@AEBVViewport@2@@Z"));
+    g_rect = reinterpret_cast<RectFn>(GetProcAddress(engine, "?RenderRect@GraphicsCanvas@GAME@@QEAAXAEBVRect@2@AEBVColor@2@@Z"));
+    if (!g_project || !g_rect) return "Camera::Project or GraphicsCanvas::RenderRect not found in Engine.dll";
+    void** table = reinterpret_cast<void**>(reinterpret_cast<unsigned char*>(exe) + tableRva);
+    void* render = reinterpret_cast<unsigned char*>(exe) + renderRva;
+    int found = -1, count = 0;
+    for (int i = 0; i < 24; ++i) if (table[i] == render) { found = i; ++count; }
+    if (count != 1) return "the render function is not in the map table exactly once (the game build differs from the one the numbers were taken from)";
+    g_renderOriginal = reinterpret_cast<RenderFn>(render);
+    DWORD old = 0;
+    if (!VirtualProtect(&table[found], 8, PAGE_READWRITE, &old)) return "VirtualProtect failed";
+    *reinterpret_cast<void* volatile*>(&table[found]) = reinterpret_cast<void*>(&MapRenderWrapper);
+    DWORD ig = 0; VirtualProtect(&table[found], 8, old, &ig);
+    g_renderSlot = &table[found];
+    Log("map watch on: table slot %d", found);
+    return nullptr;
+}
+
 // ---- map probe -------------------------------------------------------------------------------------------------------------------------------
 static bool ReadMem(const void* from, void* to, size_t size)
 {
@@ -190,6 +306,50 @@ static void Handle(SOCKET client, char* line)
         else if (!SetPets(line[5] == '1')) std::snprintf(answer, sizeof(answer), "ERROR PATCH_FAILED\n");
         else std::snprintf(answer, sizeof(answer), "OK PETS %c\n", line[5]);
     }
+    else if (!std::strncmp(line, "MAPWATCH ", 9))
+    {
+        unsigned long long t = 0, r = 0; const char* msg = nullptr;
+        if (std::sscanf(line + 9, "%llx %llx", &t, &r) >= 1 && t == 0) msg = WatchMap(0, 0, false);
+        else if (t == 0 || r == 0 || t > 0x10000000ULL || r > 0x10000000ULL) msg = "bad numbers";
+        else msg = WatchMap(static_cast<uintptr_t>(t), static_cast<uintptr_t>(r), true);
+        if (msg) std::snprintf(answer, sizeof(answer), "ERROR %s\n", msg); else std::snprintf(answer, sizeof(answer), "OK MAPWATCH\n");
+    }
+    else if (!std::strncmp(line, "MAPDRAW ", 8))
+    {
+        int pins = 0, cross = 0; std::sscanf(line + 8, "%d %d", &pins, &cross);
+        if (!g_renderSlot) std::snprintf(answer, sizeof(answer), "ERROR MAPWATCH_FIRST\n");
+        else { g_drawPins = pins != 0; g_drawCross = cross != 0; std::snprintf(answer, sizeof(answer), "OK MAPDRAW %d %d\n", pins, cross); }
+    }
+    else if (!std::strncmp(line, "MAPPINS ", 8))
+    {
+        int n = 0; const char* p = line + 8; n = static_cast<int>(std::strtol(p, const_cast<char**>(&p), 10));
+        AcquireSRWLockExclusive(&g_pinLock);
+        g_pinCount = 0;
+        while (*p && g_pinCount < 800 && g_pinCount < n)
+        {
+            while (*p == ' ' || *p == ';') ++p;
+            float x = 0, z = 0; int k = 1; int used = 0;
+            if (std::sscanf(p, "%f,%f,%d%n", &x, &z, &k, &used) < 3 || used <= 0) break;
+            g_pins[g_pinCount++] = { x, z, k }; p += used;
+        }
+        ReleaseSRWLockExclusive(&g_pinLock);
+        std::snprintf(answer, sizeof(answer), "OK MAPPINS %d\n", g_pinCount);
+    }
+    else if (!std::strcmp(line, "MAPSTATS"))
+    {
+        char text[2400]; text[0] = 0;
+        AcquireSRWLockShared(&g_statLock);
+        std::snprintf(text, sizeof(text), "MAPSTATS watch=%d drawPins=%d drawCross=%d drawn=%llu maps=%d\n", g_renderSlot ? 1 : 0, g_drawPins.load() ? 1 : 0, g_drawCross.load() ? 1 : 0, g_drawn.load(), g_statCount);
+        for (int i = 0; i < g_statCount; ++i)
+        {
+            char item[300];
+            std::snprintf(item, sizeof(item), "MAP %p calls=%llu camera=%d viewport=%dx%d offset=(%g,%g) trans=(%g,%g) origin=(%g,%g) extent=(%g,%g)\n", g_stats[i].map, g_stats[i].calls, g_stats[i].camera, g_stats[i].vw, g_stats[i].vh,
+                g_stats[i].offset[0], g_stats[i].offset[1], g_stats[i].trans[0], g_stats[i].trans[1], g_stats[i].origin[0], g_stats[i].origin[1], g_stats[i].extent[0], g_stats[i].extent[1]);
+            if (std::strlen(text) + std::strlen(item) + 8 < sizeof(text)) std::strcat(text, item);
+        }
+        ReleaseSRWLockShared(&g_statLock);
+        std::strcat(text, "END\n"); Reply(client, text); return;
+    }
     else if (!std::strncmp(line, "PROBE ", 6))
     {
         const unsigned long long rva = std::strtoull(line + 6, nullptr, 16);
@@ -199,6 +359,7 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
         if (g_ready) SetPets(false);
+        WatchMap(0, 0, false);
         g_stop = true;
         std::snprintf(answer, sizeof(answer), "OK SHUTDOWN\n");
     }
@@ -224,7 +385,14 @@ static DWORD WINAPI Server(LPVOID)
         SOCKET client = accept(listener, nullptr, nullptr);
         if (client == INVALID_SOCKET) continue;
         DWORD receiveTimeout = 2000; setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&receiveTimeout), sizeof(receiveTimeout));
-        char buffer[128]; int length = recv(client, buffer, sizeof(buffer) - 1, 0);
+        static char buffer[65536]; int length = 0;
+        while (length < static_cast<int>(sizeof(buffer)) - 1)
+        {
+            const int got = recv(client, buffer + length, static_cast<int>(sizeof(buffer)) - 1 - length, 0);
+            if (got <= 0) break;
+            length += got;
+            if (std::memchr(buffer, '\n', length)) break;
+        }
         if (length > 0)
         {
             buffer[length] = 0;

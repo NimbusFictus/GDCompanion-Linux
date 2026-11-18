@@ -21,6 +21,7 @@ public partial class MainWindow
     private void ClearMonsterPins(object sender, RoutedEventArgs e)
     {
         _monsterPins = [];
+        if (MapPinsBox?.IsChecked == true) _ = SyncBigMapPinsAsync();
         DropPinStatusText.Text = "Pins cleared. The radar loses them within a few seconds.";
         _nativeRadarSubmitted = false;   // forces the next radar update to send the frame without the pins
     }
@@ -53,6 +54,7 @@ public partial class MainWindow
             }
             _monsterPins = markers;
             _nativeRadarSubmitted = false;
+            if (MapPinsBox?.IsChecked == true) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
             DropPinStatusText.Text = $"Pinned {what}: {markers.Count} positions ({likely} where the monster is expected, {possible} possible spawn areas)." +
                 (without.Count > 0 ? $" No map position known for: {string.Join(", ", without.Take(6))}{(without.Count > 6 ? $" and {without.Count - 6} more" : "")}." : "") +
                 (_viewModel.NavigationActive ? " The radar shows the ones near you." : " Switch on the In-Game Radar in Navigation to see them.");
