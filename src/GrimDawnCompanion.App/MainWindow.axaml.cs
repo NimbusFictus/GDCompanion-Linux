@@ -116,6 +116,10 @@ public partial class MainWindow : Window
             try { ShowStoredBookmarks(await _bookmarkStore.LoadAsync(_lifetime.Token)); }
             catch (Exception ex) { await ShowDialogAsync("Bookmarks could not be loaded. The existing file has not been changed.\n" + ex.Message, "Bookmark storage"); }
             AutoUnbridgeBox.IsChecked = _settings.AutoUnbridgeOnExit;
+            AutoConnectBox.IsChecked = _settings.AutoConnect;
+            StartWithGameBox.IsChecked = _settings.StartWithGame;
+            RefreshAutomationStatus();
+            StartAutoConnectTimer();
             NavigationQuestBox.IsChecked = _settings.ShowActiveQuestMarkers;
             NavigationPoiBox.IsChecked = _settings.ShowPointOfInterestMarkers;
             foreach (var box in PoiTypesPanel.Children.OfType<CheckBox>())
@@ -228,11 +232,18 @@ public partial class MainWindow : Window
     {
         if (_viewModel.IsConnected)
         {
+            _manualDisconnectPid = _bridge.ProcessId ?? AutoStart.FindRunningGame()?.Pid;   // no automatic reconnect to this game run
             await DisconnectGameAsync();
             return;
         }
-        if (_game is null) { await ShowDialogAsync("Choose a valid Grim Dawn installation first."); return; }
-        if (_viewModel.Compatibility?.CanConnect != true) { await ShowDialogAsync("Compatibility verification has not passed. Open Compatibility for details."); return; }
+        await ConnectCoreAsync(silent: false);
+    }
+
+    /// <summary>Connects to the running game. silent = automatic attempt: no dialogs, failures only show in the status line.</summary>
+    private async Task<bool> ConnectCoreAsync(bool silent)
+    {
+        if (_game is null) { if (!silent) await ShowDialogAsync("Choose a valid Grim Dawn installation first."); return false; }
+        if (_viewModel.Compatibility?.CanConnect != true) { if (!silent) await ShowDialogAsync("Compatibility verification has not passed. Open Compatibility for details."); return false; }
         try
         {
             ConnectButton.IsEnabled = false;
@@ -255,8 +266,14 @@ public partial class MainWindow : Window
                 try { _viewModel.Resources = await _bridge.GetResourcesAsync(_lifetime.Token); await RefreshResourceLimitsAsync(); }
                 catch { }
             }
+            return true;
         }
-        catch (Exception ex) { SetStatus("Connection failed", ex.Message, 0); await ShowDialogAsync(ex.Message, "Could not connect"); }
+        catch (Exception ex)
+        {
+            SetStatus("Connection failed", ex.Message, 0);
+            if (!silent) await ShowDialogAsync(ex.Message, "Could not connect");
+            return false;
+        }
         finally { ConnectButton.IsEnabled = true; }
     }
 
@@ -866,6 +883,82 @@ public partial class MainWindow : Window
         return cleaned.Length == 0 ? null : cleaned;
     }
 
+    // --- Automation (Settings): connect automatically / start with the game ---
+    private DispatcherTimer? _autoConnectTimer;
+    private int? _manualDisconnectPid, _autoConnectPid;
+    private int _autoConnectFailures;
+    private bool _autoConnectBusy;
+    private const double AutoConnectMinGameAgeSeconds = 25;   // the bridge needs the engine up; connecting at the title screen is fine, not in the first seconds
+    private const int AutoConnectMaxFailures = 6;
+
+    private void StartAutoConnectTimer()
+    {
+        _autoConnectTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
+        _autoConnectTimer.Tick -= AutoConnectTick;
+        _autoConnectTimer.Tick += AutoConnectTick;
+        _autoConnectTimer.Start();
+    }
+
+    private async void AutoConnectTick(object? sender, EventArgs e)
+    {
+        if (!_settings.AutoConnect || _autoConnectBusy || _viewModel.IsBusy || _shutdownStarted) return;
+        try
+        {
+            var game = AutoStart.FindRunningGame();
+            if (game is null) { _autoConnectPid = null; _autoConnectFailures = 0; return; }
+            if (_viewModel.IsConnected) return;
+            if (_autoConnectPid != game.Value.Pid) { _autoConnectPid = game.Value.Pid; _autoConnectFailures = 0; _manualDisconnectPid = _manualDisconnectPid == game.Value.Pid ? _manualDisconnectPid : null; }
+            if (_manualDisconnectPid == game.Value.Pid || _autoConnectFailures >= AutoConnectMaxFailures) return;
+            if (game.Value.AgeSeconds < AutoConnectMinGameAgeSeconds) return;
+            if (_game is null || _viewModel.Compatibility?.CanConnect != true) return;   // data still loading: wait, do not count as a failure
+            _autoConnectBusy = true;
+            SetStatus("Auto-connect", "Grim Dawn is running, connecting the bridge…", 30);
+            if (!await ConnectCoreAsync(silent: true)) _autoConnectFailures++;
+            else _autoConnectFailures = 0;
+        }
+        catch (Exception) { _autoConnectFailures++; }
+        finally { _autoConnectBusy = false; }
+    }
+
+    private async void AutoConnectChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_settingsLoaded) return;
+        _settings.AutoConnect = AutoConnectBox.IsChecked == true;
+        _autoConnectFailures = 0; _manualDisconnectPid = null;
+        try { await _settings.SaveAsync(); }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not save setting"); }
+    }
+
+    private async void StartWithGameChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_settingsLoaded) return;
+        _settings.StartWithGame = StartWithGameBox.IsChecked == true;
+        try
+        {
+            await _settings.SaveAsync();
+            if (_settings.StartWithGame) AutoStart.WriteWrapper(AppContext.BaseDirectory);
+        }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not save setting"); }
+        RefreshAutomationStatus();
+    }
+
+    private void RefreshAutomationStatus()
+    {
+        if (SteamLaunchOptionText is null) return;
+        try { if (_settings.StartWithGame && !File.Exists(AutoStart.WrapperPath)) AutoStart.WriteWrapper(AppContext.BaseDirectory); } catch (IOException) { }
+        SteamLaunchOptionText.Text = AutoStart.SteamLaunchOption;
+        var stored = AutoStart.ReadSteamLaunchOption();
+        AutomationStatusText.Text = stored is null ? "Steam launch option for Grim Dawn: none found (or Steam's settings could not be read)."
+            : stored.Contains("steam-launch.sh", StringComparison.Ordinal) ? "Steam launch option for Grim Dawn: set. The companion starts with the game when the switch above is on."
+            : "Steam launch option for Grim Dawn is set to something else: " + stored + "\nCombine it, e.g. put the text below in front of your command and keep your own options after %command%.";
+    }
+
+    private async void CopyLaunchOption(object sender, RoutedEventArgs e)
+    {
+        try { if (Clipboard is not null) await Clipboard.SetTextAsync(AutoStart.SteamLaunchOption); AutomationStatusText.Text = "Copied. In Steam: right-click Grim Dawn > Properties > General > Launch options, paste it there."; }
+        catch (Exception ex) { AutomationStatusText.Text = "Could not copy: " + ex.Message; }
+    }
+
     private async void AutoUnbridgeChanged(object sender, RoutedEventArgs e)
     {
         if (!_settingsLoaded) return;
@@ -1078,6 +1171,8 @@ internal sealed class AppSettings
     private static readonly string PathName = Path.Combine(CompanionDataPaths.DirectoryPath, "settings.json");
     public string? GameDirectory { get; set; }
     public bool AutoUnbridgeOnExit { get; set; } = true;
+    public bool AutoConnect { get; set; }
+    public bool StartWithGame { get; set; }
     public bool ShowActiveQuestMarkers { get; set; } = true;
     public bool ShowPointOfInterestMarkers { get; set; } = true;
     public PoiFilter EnabledPoiTypes { get; set; } = PoiFilter.All;

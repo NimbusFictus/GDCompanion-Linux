@@ -457,6 +457,18 @@
           </Border>
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
             <StackPanel>
+              <TextBlock Text="Automation (optional)" FontSize="19" FontWeight="SemiBold"/>
+              <TextBlock Text="Both switches are off by default. Auto-connect needs nothing else. Starting with the game needs one Steam launch option (below), set once." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
+              <CheckBox x:Name="AutoConnectBox" Content="Connect automatically when Grim Dawn is running" Foreground="{StaticResource PrimaryText}" Click="AutoConnectChanged"/>
+              <TextBlock Text="Waits until the game has been running for 25 seconds, tries a few times, and does not reconnect after you press Disconnect (until the game restarts)." Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="28,2,0,12" TextWrapping="Wrap"/>
+              <CheckBox x:Name="StartWithGameBox" Content="Start GDCompanion together with Grim Dawn" Foreground="{StaticResource PrimaryText}" Click="StartWithGameChanged"/>
+              <TextBlock Text="Steam launch option (Grim Dawn > Properties > General > Launch options):" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="28,6,0,4" TextWrapping="Wrap"/>
+              <DockPanel Margin="28,0,0,8"><Button DockPanel.Dock="Right" Classes="secondary" Content="Copy" Click="CopyLaunchOption" Margin="12,0,0,0"/><TextBox x:Name="SteamLaunchOptionText" IsReadOnly="True"/></DockPanel>
+              <TextBlock x:Name="AutomationStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="28,0,0,0" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
+            <StackPanel>
               <TextBlock Text="Bridge Lifecycle" FontSize="19" FontWeight="SemiBold"/>
               <TextBlock Text="Companion can remove its update-thread hook and unload the bridge when closing, allowing the companion to reconnect without restarting Grim Dawn when unloading succeeds." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
               <CheckBox x:Name="AutoUnbridgeBox" Content="Automatically Unload Bridge When Closing" IsChecked="True" Foreground="{StaticResource PrimaryText}" Click="AutoUnbridgeChanged"/>
