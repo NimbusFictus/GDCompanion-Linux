@@ -39,7 +39,18 @@ public sealed record ItemRecord(
     /// <summary>Damage types the item deals or boosts and resistances it grants, as ';'-separated labels for filtering.</summary>
     public string DamageTags { get; init; } = "";
     public string ResistTags { get; init; } = "";
+    public BlueprintInfo? Blueprint { get; init; }
+    /// <summary>Readable blueprint texts (item names resolved after the catalog is loaded); not stored in the catalog file.</summary>
+    [JsonIgnore] public string BlueprintCreates { get; init; } = "";
+    [JsonIgnore] public string BlueprintIngredients { get; init; } = "";
+    [JsonIgnore] public string BlueprintCost { get; init; } = "";
 }
+
+/// <summary>One ingredient of a blueprint: record path(s) (several alternatives are separated by ';') and how many.</summary>
+public sealed record BlueprintReagent(string Path, int Quantity);
+
+/// <summary>What a blueprint (artifact formula) crafts, from its record: result, amount, cost in iron bits and ingredients.</summary>
+public sealed record BlueprintInfo(string ResultPath, int ResultQuantity, long Cost, IReadOnlyList<BlueprintReagent> Reagents);
 
 public sealed record QuestTokenRecord(string Name, string Source, int References);
 

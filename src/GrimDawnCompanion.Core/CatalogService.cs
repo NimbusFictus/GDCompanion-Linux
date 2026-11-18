@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 10;
+    public const int CurrentSchema = 11;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -272,6 +272,7 @@ public sealed partial class CatalogService
         string className = "", nameTag = "", descriptionTag = "", classification = "", template = "", itemSkill = "";
         var itemLevel = 0;
         int levelRequirement = 0;
+        var bp = new Dictionary<string, string>(StringComparer.Ordinal);
         var numbers = new Dictionary<string, double>(StringComparer.Ordinal);
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         using var reader = new StreamReader(file, Encoding.UTF8, true, 4096);
@@ -293,6 +294,9 @@ public sealed partial class CatalogService
                 case "levelRequirement": int.TryParse(value.Split('.')[0], out levelRequirement); break;
                 case "itemSkillName": itemSkill = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
                 default:
+                    if (key == "artifactName" || key == "artifactCreateQuantity" || key == "artifactCreationCost" ||
+                        (key.StartsWith("reagent", StringComparison.Ordinal) && (key.EndsWith("BaseName", StringComparison.Ordinal) || key.EndsWith("Quantity", StringComparison.Ordinal))))
+                    { bp[key] = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break; }
                     if (key == "armorClassification" || key == "skillName" || key.StartsWith("augmentSkillName", StringComparison.Ordinal) ||
                         key.StartsWith("augmentMasteryName", StringComparison.Ordinal)) { texts[key] = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break; }
                     if ((key.StartsWith("offensive", StringComparison.Ordinal) || key.StartsWith("defensive", StringComparison.Ordinal) ||
@@ -311,7 +315,7 @@ public sealed partial class CatalogService
         if (string.IsNullOrWhiteSpace(name)) name = relative;
         return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill),
             Slot=SlotFor(className), LevelRequirement=levelRequirement,
-            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers)});
+            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers), Blueprint=BlueprintFrom(bp)});
     }
 
 
@@ -468,6 +472,20 @@ public sealed partial class CatalogService
         "/merchants/", "/randomizers/", "/transmuters/", "/dynamictables/", "/ui/", "/lootsets/",
         "/skills/", "/itemskills/", "records/skills/", "records/fx/", "/proxies/", "/loottable", "/lorechest"
     }.Any(path.Contains);
+
+    private static BlueprintInfo? BlueprintFrom(IReadOnlyDictionary<string, string> bp)
+    {
+        if (!bp.TryGetValue("artifactName", out var result) || result.Length == 0) return null;
+        static int Int(string? v) => int.TryParse((v ?? "").Split('.')[0], out var n) ? n : 0;
+        var reagents = new List<BlueprintReagent>();
+        if (bp.TryGetValue("reagentBaseBaseName", out var baseName) && baseName.Length > 0)
+            reagents.Add(new BlueprintReagent(baseName, Math.Max(1, bp.TryGetValue("reagentBaseQuantity", out var bq) ? Int(bq) : 1)));
+        for (var i = 1; i <= 6; i++)
+            if (bp.TryGetValue($"reagent{i}BaseName", out var path) && path.Length > 0)
+                reagents.Add(new BlueprintReagent(path, Math.Max(1, bp.TryGetValue($"reagent{i}Quantity", out var q) ? Int(q) : 1)));
+        return new BlueprintInfo(result, Math.Max(1, bp.TryGetValue("artifactCreateQuantity", out var rq) ? Int(rq) : 1),
+            long.TryParse((bp.GetValueOrDefault("artifactCreationCost") ?? "").Split('.')[0], out var cost) ? cost : 0, reagents);
+    }
 
     private static string SlotFor(string className) => className switch
     {

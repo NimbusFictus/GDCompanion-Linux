@@ -108,10 +108,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void SetCatalog(CatalogDocument document)
     {
         AffixIndex=new(document.AffixRecords);
+        var resolved = BlueprintResolver.Apply(document.Items);
         Items.Clear();
-        foreach (var item in document.Items) Items.Add(item);
+        foreach (var item in resolved) Items.Add(item);
         Blueprints.Clear();
-        foreach (var item in document.Items)
+        foreach (var item in resolved)
         {
             if (item.Category == "Blueprints") Blueprints.Add(item);
         }
@@ -194,7 +195,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private static bool Matches(ItemRecord item, string search) => string.IsNullOrWhiteSpace(search) ||
         item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase) || item.RecordPath.Contains(search, StringComparison.OrdinalIgnoreCase) ||
-        item.Classification.Contains(search, StringComparison.OrdinalIgnoreCase) || item.Source.Contains(search, StringComparison.OrdinalIgnoreCase);
+        item.Classification.Contains(search, StringComparison.OrdinalIgnoreCase) || item.Source.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        item.BlueprintCreates.Contains(search, StringComparison.CurrentCultureIgnoreCase) || item.BlueprintIngredients.Contains(search, StringComparison.CurrentCultureIgnoreCase);
 
     private bool Set<T>(ref T field, T value, [CallerMemberName] string? property = null)
     {
