@@ -39,6 +39,13 @@ public sealed record ItemRecord(
     /// <summary>Damage types the item deals or boosts and resistances it grants, as ';'-separated labels for filtering.</summary>
     public string DamageTags { get; init; } = "";
     public string ResistTags { get; init; } = "";
+    /// <summary>Weapons: average damage per hit (all damage types, with the weapon's own % modifiers), attack-speed factor and the product as a relative DPS index.</summary>
+    public double DamagePerHit { get; init; }
+    public double AttackSpeedFactor { get; init; }
+    public double Dps { get; init; }
+    public string DpsBreakdown { get; init; } = "";
+    [JsonIgnore] public string DpsText => Dps > 0 ? Dps.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "";
+    [JsonIgnore] public string DamagePerHitText => DamagePerHit > 0 ? DamagePerHit.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "";
     public BlueprintInfo? Blueprint { get; init; }
     /// <summary>Record path of the item set this item belongs to (itemSetName), "" when none.</summary>
     public string SetPath { get; init; } = "";

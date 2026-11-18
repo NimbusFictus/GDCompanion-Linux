@@ -113,6 +113,8 @@
                   <DataGridTextColumn Header="TYPE" Binding="{Binding Slot}" Width="0.9*"/>
                   <DataGridTextColumn Header="REQ LV" Binding="{Binding LevelRequirement}" Width="70"/>
                   <DataGridTextColumn Header="SET" Binding="{Binding SetName}" Width="0.9*"/>
+                  <DataGridTextColumn Header="DPS" Binding="{Binding DpsText}" SortMemberPath="Dps" Width="65"/>
+                  <DataGridTextColumn Header="DMG/HIT" Binding="{Binding DamagePerHitText}" SortMemberPath="DamagePerHit" Width="80"/>
                   <DataGridTextColumn Header="PROPERTIES" Binding="{Binding Properties}" Width="2.4*"/>
                   <DataGridTextColumn Header="RARITY" Binding="{Binding Classification}" Width="0.7*"/>
                   <DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="1*"/>
@@ -133,6 +135,7 @@
                     </Border>
                     <TextBlock Text="Properties" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                     <TextBlock Text="{Binding SelectedItem.Properties}" TextWrapping="Wrap" Margin="0,4,0,14"/>
+                    <TextBlock Text="{Binding SelectedItem.DpsBreakdown}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,-6,0,14"/>
                     <StackPanel IsVisible="{Binding HasSet}" Margin="0,0,0,14">
                       <TextBlock Text="Item Set" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                       <TextBlock Text="{Binding SetText}" TextWrapping="Wrap" Margin="0,4,0,8"/>

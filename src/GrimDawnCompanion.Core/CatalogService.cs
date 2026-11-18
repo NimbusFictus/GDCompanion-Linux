@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 12;
+    public const int CurrentSchema = 13;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -319,9 +319,9 @@ public sealed partial class CatalogService
         var hasName = tags.TryGetValue(displayTag, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized));
         var name = hasName ? CleanMarkup(localized!) : Humanize(Path.GetFileNameWithoutExtension(relative));
         if (string.IsNullOrWhiteSpace(name)) name = relative;
-        return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill),
+        return InternalGearLabels.Apply(new ItemRecord(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill),
             Slot=SlotFor(className), LevelRequirement=levelRequirement,
-            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers), Blueprint=BlueprintFrom(bp), SetPath=setPath});
+            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers), Blueprint=BlueprintFrom(bp), SetPath=setPath}.WithWeaponDps(className, numbers));
     }
 
 
