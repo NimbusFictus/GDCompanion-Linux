@@ -17,7 +17,7 @@ public sealed record MasteryResetPlan(ulong Token, uint PlayerId, uint Unspent, 
             ? n : throw new FormatException("Invalid reset plan.");
         var plan = new MasteryResetPlan(token, Read(3), Read(4), Read(5), Read(6), Read(7), Read(8), Read(9));
         if (plan.PlayerId == 0 || plan.Unspent > 10000 || plan.Refund > 1100 || plan.Masteries > 2 ||
-            plan.SelectedClasses > 2 || plan.SelectedClasses < plan.Masteries || plan.ExpectedDevotionPoints > 100 ||
+            plan.SelectedClasses > 2 || plan.SelectedClasses < plan.Masteries || plan.ExpectedDevotionPoints > 1000 ||
             (plan.Refund == 0 && plan.DevotionRefund == 0 && plan.SelectedClasses == 0))
             throw new FormatException("Invalid reset plan limits.");
         return plan;

@@ -30,3 +30,4 @@ print(len(log),'patches; sha256',hashlib.sha256(d).hexdigest())
 
 # --- optional, test11: switch off ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED (CharacterResource.h Capture, `cmp [rax+0x10],0 ; je skip`) ---
 # file offset 0xB48F: 74 0C -> EB 0C (always skip the error return). Not applied above; see README of test11.
+# --- optional, test12: Respec check 'devotionLimit > 100' (MasteryRespec.h): file offset 0xB98B, `cmp eax,0x64` imm8 64 -> FF (unsigned compare against 0xFFFFFFFF never fires); needed for GrindlessMax (limit 136) ---
