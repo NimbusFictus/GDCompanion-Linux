@@ -429,6 +429,7 @@
               <ListBox x:Name="BackupList" MaxHeight="220"/>
               <TextBlock x:Name="BackupStatusText" Foreground="{StaticResource SecondaryText}" Margin="0,10,0,10" TextWrapping="Wrap"/>
               <WrapPanel>
+                <Button Classes="secondary" Content="Back Up Now" Click="BackupNow" Margin="0,0,12,0"/>
                 <Button Classes="secondary" Content="Restore Selected" Click="RestoreSelectedBackup" Margin="0,0,12,0"/>
                 <Button Classes="secondary" Content="Refresh" Click="RefreshBackupListClick"/>
               </WrapPanel>

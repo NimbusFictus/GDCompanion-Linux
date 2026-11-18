@@ -26,6 +26,26 @@ public static class CharacterBackup
         }
     }
 
+    /// <summary>Name of the character whose player.gdc was written last (= the one played most recently).</summary>
+    public static string? NewestCharacter(string? winePrefix)
+    {
+        string? best = null; var bestTime = DateTime.MinValue;
+        foreach (var root in SaveRoots(winePrefix))
+            foreach (var mode in new[] { "main", "user" })
+            {
+                var modeDir = Path.Combine(root, mode);
+                if (!Directory.Exists(modeDir)) continue;
+                foreach (var dir in Directory.EnumerateDirectories(modeDir, "_*"))
+                {
+                    var file = Path.Combine(dir, "player.gdc");
+                    if (!File.Exists(file)) continue;
+                    var written = File.GetLastWriteTimeUtc(file);
+                    if (written > bestTime) { best = Path.GetFileName(dir)[1..]; bestTime = written; }
+                }
+            }
+        return best;
+    }
+
     /// <summary>The character folder for a name, trying main and user (custom/mod) campaigns; newest player.gdc wins.</summary>
     public static string? FindCharacterFolder(string? winePrefix, string characterName)
     {

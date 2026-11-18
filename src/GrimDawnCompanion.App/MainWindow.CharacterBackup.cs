@@ -46,6 +46,13 @@ public partial class MainWindow
         catch (Exception ex) { await ShowDialogAsync(ex.Message, "Restore failed"); }
     }
 
+    private async void BackupNow(object sender, RoutedEventArgs e)
+    {
+        var name = CharacterBackup.NewestCharacter(_bridge.WinePrefix);
+        if (name is null) { await ShowDialogAsync("No character found. Connect to the running game first, so the app knows its Wine prefix.", "Backup"); return; }
+        if (await BackupBeforeChangeAsync(name, "manual")) BackupStatusText.Text = $"Backed up '{name}' (the most recently played character).";
+    }
+
     private void RefreshBackupListClick(object sender, RoutedEventArgs e) => RefreshBackupList();
 
     private sealed class BackupRow
