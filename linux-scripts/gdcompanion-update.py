@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GDCompanion update (the Linux fork). Needs only python3. Changes nothing without --apply.
 
-  1. Drop the update package(s) (the .zip files from the release page) into the folder  updates/  next to this script.
+  1. Drop the update package(s) as downloaded (the .zip files from the release page; a zip that contains several update zips, or the standalone .tar.gz, also works) into the folder  updates/  next to this script.
   2. python3 gdcompanion-update.py            shows, for every package: NEW, already installed, or older than what you have
      python3 gdcompanion-update.py --apply    installs what is new (old files are kept in backup-<id>-<date>/, installed packages move to updates/applied/)
 
@@ -10,7 +10,7 @@ A package counts as "already installed" when its files are identical to yours (c
 A bridge is only installed if it knows your game build (time stamps of Engine.dll, Game.dll, Grim Dawn.exe); --force overrides.
 The official GDCompanion release (github.com/BunniBranch/GDCompanion) is only reported; its bridge lacks this fork's Linux and mod-campaign changes and is never installed unless you pass --official.
 """
-import argparse, datetime, hashlib, io, json, os, re, shutil, struct, sys, urllib.request, zipfile
+import argparse, datetime, hashlib, io, json, os, re, shutil, struct, sys, tarfile, urllib.request, zipfile
 
 REPO = "BunniBranch/GDCompanion"
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,24 +47,49 @@ def load_json(p, default):
 
 class Package:
     def __init__(self, path):
-        self.path = path; self.name = os.path.basename(path); self.problem = None; self.files = {}; self.seq = 0; self.id = self.name
+        self.path = path; self.name = os.path.basename(path); self.problem = None; self.files = {}; self.seqs = {}; self.id = self.name; self.inner = []
         try:
             data = open(path, "rb").read()
-            z = zipfile.ZipFile(io.BytesIO(data))
-            if z.testzip() is not None: raise zipfile.BadZipFile("damaged zip")
-            for n in z.namelist():
-                base = os.path.basename(n)
-                if any(base in files for files in PARTS.values()): self.files[base] = (n, z.read(n))
-                if base == "UPDATE.json":
-                    meta = json.loads(z.read(n)); self.seq = int(meta.get("seq", 0)); self.id = meta.get("id", self.id)
-            m = re.search(r"test(\d+)", self.name)
-            if m and not self.seq: self.seq = int(m.group(1)); self.id = f"test{m.group(1)}"
+            if self.name.lower().endswith((".tar.gz", ".tgz")): self._read_tar(data)
+            else: self._read_zip(data)
             side = path + ".sha256"
             if os.path.exists(side):
                 want = open(side).read().split()[0].lower()
                 if want != sha(data): self.problem = "checksum file does not match (download it again)"
-        except (OSError, zipfile.BadZipFile, ValueError) as e:
+        except (OSError, zipfile.BadZipFile, tarfile.TarError, ValueError) as e:
             self.problem = f"not readable ({e})"
+
+    def _watch(self, base): return any(base in files for files in PARTS.values())
+
+    def _read_zip(self, data):
+        z = zipfile.ZipFile(io.BytesIO(data))
+        if z.testzip() is not None: raise zipfile.BadZipFile("damaged zip")
+        seq = 0
+        for n in z.namelist():
+            base = os.path.basename(n)
+            if self._watch(base): self.files[base] = (n, z.read(n))
+            elif base.lower().endswith((".zip", ".tar.gz", ".tgz", ".sha256")) and not n.endswith("/"): self.inner.append((base, z.read(n)))
+            if base == "UPDATE.json":
+                meta = json.loads(z.read(n)); seq = int(meta.get("seq", 0)); self.id = meta.get("id", self.id)
+        m = re.search(r"test(\d+)", self.name)
+        if m and not seq: seq = int(m.group(1)); self.id = f"test{m.group(1)}"
+        for part in PARTS: self.seqs[part] = seq
+
+    def _read_tar(self, data):
+        t = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
+        release = None
+        for member in t.getmembers():
+            if not member.isfile(): continue
+            base = os.path.basename(member.name)
+            if self._watch(base): self.files[base] = (member.name, t.extractfile(member).read())
+            if base == "RELEASE": release = json.loads(t.extractfile(member).read())
+        if release is None: raise ValueError("no RELEASE file inside: cannot tell which version this is")
+        self.id = release.get("id", self.id)
+        for part in PARTS: self.seqs[part] = int(release.get(part, 0))
+
+    @property
+    def is_bundle(self): return bool(self.inner) and not self.files
+    def seq_for(self, part): return self.seqs.get(part, 0)
     def has(self, part): return all(f in self.files for f in PARTS[part])
     def same_as_installed(self, appdir, part): return all(sha(self.files[f][1]) == sha_file(os.path.join(appdir, f)) for f in PARTS[part])
 
@@ -102,17 +127,31 @@ def main():
         k = bridge_knows(cur_bridge, build)
         print("your bridge knows your game build: " + ("YES" if all(k.values()) else "NO -> Assists, Resources, Respec, Level and affixed spawning are off until a bridge for this build is installed"))
 
-    pkgs = [Package(os.path.join(updates, n)) for n in sorted(os.listdir(updates)) if n.lower().endswith(".zip")]
+    def list_packages(): return [Package(os.path.join(updates, n)) for n in sorted(os.listdir(updates)) if n.lower().endswith((".zip", ".tar.gz", ".tgz"))]
+    pkgs = list_packages()
+    bundles = [p for p in pkgs if p.is_bundle and not p.problem]
+    if bundles:
+        print("\n== unpacking bundles (zips that contain several packages)")
+        os.makedirs(applied_dir, exist_ok=True)
+        for b in bundles:
+            n = 0
+            for base, blob in b.inner:
+                target = os.path.join(updates, base)
+                if not os.path.exists(target) and not os.path.exists(os.path.join(applied_dir, base)):
+                    open(target, "wb").write(blob); n += 1
+            print(f"  {b.name}: {n} package(s) taken out")
+            shutil.move(b.path, os.path.join(applied_dir, b.name))
+        pkgs = list_packages()
     print(f"\n== packages in {os.path.basename(updates)}/ ({len(pkgs)})")
     todo = []
     if not pkgs: print("nothing there. Put the update .zip files from the release page into this folder.")
     for part in PARTS:
         cands = [p for p in pkgs if not p.problem and p.has(part)]
-        newest = max(cands, key=lambda p: p.seq) if cands else None
-        for p in sorted([p for p in pkgs if p.problem or p.has(part)], key=lambda p: p.seq):
+        newest = max(cands, key=lambda p: p.seq_for(part)) if cands else None
+        for p in sorted([p for p in pkgs if p.problem or p.has(part)], key=lambda p: p.seq_for(part)):
             if p.problem: state = "PROBLEM: " + p.problem
             elif p.same_as_installed(appdir, part): state = "already installed (files are identical)"
-            elif p.seq and p.seq <= record[part]: state = f"older than what you have ({part} level {record[part]})"
+            elif p.seq_for(part) and p.seq_for(part) <= record[part]: state = f"older than what you have ({part} level {record[part]})"
             elif p is not newest: state = f"superseded by {newest.name}"
             else: state = "NEW"
             if p.problem and part != "app": continue   # list a damaged package once
@@ -156,14 +195,14 @@ def main():
             if os.path.exists(target): os.makedirs(backup, exist_ok=True); shutil.copy2(target, os.path.join(backup, fn))
             open(target, "wb").write(p.files[fn][1]); print(f"  {fn} updated from {p.name}")
         if os.path.isdir(backup): print(f"  old files kept in {os.path.basename(backup)}/")
-        record[part] = max(record[part], p.seq); record.setdefault("history", []).append({"id": p.id, "part": part, "file": p.name, "at": datetime.datetime.now().isoformat(timespec="seconds")})
+        record[part] = max(record[part], p.seq_for(part)); record.setdefault("history", []).append({"id": p.id, "part": part, "file": p.name, "at": datetime.datetime.now().isoformat(timespec="seconds")})
     json.dump(record, open(record_path, "w"), indent=1)
     # packages that are installed (or older/superseded) move to updates/applied
     os.makedirs(applied_dir, exist_ok=True)
     for p in pkgs:
-        if p.problem: continue
+        if p.problem or p.is_bundle: continue
         parts = [pt for pt in PARTS if p.has(pt)]
-        if parts and all(p.same_as_installed(appdir, pt) or (p.seq and p.seq <= record[pt]) for pt in parts):
+        if parts and all(p.same_as_installed(appdir, pt) or (p.seq_for(pt) and p.seq_for(pt) <= record[pt]) for pt in parts):
             shutil.move(p.path, os.path.join(applied_dir, p.name))
             if os.path.exists(p.path + ".sha256"): shutil.move(p.path + ".sha256", os.path.join(applied_dir, p.name + ".sha256"))
     print("done. Close the app and restart Grim Dawn before connecting."); return 0
