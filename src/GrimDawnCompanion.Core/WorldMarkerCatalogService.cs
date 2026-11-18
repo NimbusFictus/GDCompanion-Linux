@@ -76,6 +76,58 @@ public sealed class WorldMarkerCatalogService
         };
     }
 
+    /// <summary>
+    /// Writes every placement of monsters (records/creatures/enemies) and spawn groups (records/proxies) of the installed maps to a gzip-compressed TSV:
+    /// map level, kind, record path, world X, Y, Z. Used once to see which bosses and heroes have fixed positions; changes nothing.
+    /// </summary>
+    public static async Task<int> DumpCreaturePlacementsAsync(GameInstallation game, string outputPath, Action<string>? log = null, CancellationToken cancellationToken = default)
+    {
+        var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
+            .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
+        if (archives.Length == 0) throw new FileNotFoundException("No installed Grim Dawn Levels.arc files were found.");
+        ClassifyOverride = path =>
+        {
+            var record = path.ToLowerInvariant();
+            if (record.StartsWith("records/creatures/enemies/", StringComparison.Ordinal)) return "Monster";
+            if (record.StartsWith("records/proxies/", StringComparison.Ordinal)) return "SpawnGroup";
+            return null;
+        };
+        var count = 0;
+        try
+        {
+            await using var file = File.Create(outputPath);
+            await using var gzip = new System.IO.Compression.GZipStream(file, System.IO.Compression.CompressionLevel.Optimal);
+            await using var writer = new StreamWriter(gzip, new UTF8Encoding(false));
+            await writer.WriteLineAsync("archive\tlevel\tkind\trecord\tx\ty\tz");
+            foreach (var archive in archives)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
+                log?.Invoke($"reading {label} ...");
+                var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-dump-{Guid.NewGuid():N}.map");
+                try
+                {
+                    List<WorldMarkerRecord> markers;
+                    await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
+                    {
+                        ArcReader.CopyFirstEntryToStream(archive, name => name.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), temporary);
+                        temporary.Position = 0;
+                        markers = ParsePrimaryPlacements(temporary, cancellationToken, null);
+                    }
+                    foreach (var m in markers)
+                    {
+                        await writer.WriteLineAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{label}\t{m.LevelPath}\t{m.Category}\t{m.RecordPath}\t{m.WorldX:0.##}\t{m.WorldY:0.##}\t{m.WorldZ:0.##}"));
+                        count++;
+                    }
+                    log?.Invoke($"  {markers.Count:N0} placements");
+                }
+                finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+            }
+        }
+        finally { ClassifyOverride = null; }
+        return count;
+    }
+
     private static IEnumerable<WorldMarkerRecord> ExpandTargets(IEnumerable<WorldMarkerRecord> placements,
         IReadOnlyDictionary<string, QuestNavigationIndex.Target[]> targets)
     {
@@ -282,7 +334,7 @@ public sealed class WorldMarkerCatalogService
     {
         if (recordIndexRaw >= (uint)strings.Length) return;
         var recordPath = strings[(int)recordIndexRaw].Replace('\\', '/');
-        var category = Classify(recordPath);
+        var category = ClassifyOverride?.Invoke(recordPath) ?? Classify(recordPath);
         string[]? questPaths = null;
         if (questRecords?.TryGetValue(recordPath, out questPaths) == true && category is null)
             category = "Quest Objective";
@@ -342,6 +394,9 @@ public sealed class WorldMarkerCatalogService
             pair => pair.Value.OrderBy(path => path, StringComparer.OrdinalIgnoreCase).ToArray(),
             StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>Set only by the placement dump: lets creature placements through that the normal marker catalog ignores.</summary>
+    internal static Func<string, string?>? ClassifyOverride;
 
     private static string? Classify(string path)
     {

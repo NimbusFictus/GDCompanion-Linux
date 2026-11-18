@@ -22,7 +22,28 @@ class Program
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("unhandled", e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => Log("task", e.Exception);
         AppDomain.CurrentDomain.ProcessExit += (_, _) => Log("exit", "process exit");
+        var dump = Array.IndexOf(args, "--dump-placements");
+        if (dump >= 0)
+        {
+            Environment.ExitCode = DumpPlacements(dump + 1 < args.Length ? args[dump + 1] : "placements.tsv.gz");
+            return;
+        }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>Command line: GDCompanion --dump-placements [file]  writes the monster and spawn-group placements of the game maps (no window, changes nothing).</summary>
+    private static int DumpPlacements(string output)
+    {
+        try
+        {
+            var game = GameLocator.Locate(AppSettings.LoadAsync().GetAwaiter().GetResult().GameDirectory);
+            if (game is null) { Console.Error.WriteLine("Grim Dawn was not found (start GDCompanion once and choose the folder in Settings, or run it again after Steam is set up)."); return 2; }
+            Console.WriteLine($"Grim Dawn: {game.RootDirectory}");
+            var n = WorldMarkerCatalogService.DumpCreaturePlacementsAsync(game, output, Console.WriteLine).GetAwaiter().GetResult();
+            Console.WriteLine($"Done: {n:N0} placements written to {Path.GetFullPath(output)}");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("Failed: " + ex.Message); return 1; }
     }
 
     public static AppBuilder BuildAvaloniaApp() =>
