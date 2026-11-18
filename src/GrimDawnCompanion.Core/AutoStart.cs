@@ -55,7 +55,7 @@ public static class AutoStart
             SETTINGS="{settings}"
             LAUNCHER="{launcher}"
             if [ -f "$SETTINGS" ] && grep -Eq '"StartWithGame"[[:space:]]*:[[:space:]]*true' "$SETTINGS" && [ -x "$LAUNCHER" ]; then
-              pgrep -f 'dotnet GDCompanion.dll' >/dev/null 2>&1 || (setsid nohup "$LAUNCHER" >/dev/null 2>&1 &)
+              pgrep -x GDCompanion >/dev/null 2>&1 || pgrep -f 'dotnet GDCompanion.dll' >/dev/null 2>&1 || (setsid nohup "$LAUNCHER" >/dev/null 2>&1 &)
             fi
             exec "$@"
             """.Replace("\r", "") + "\n";

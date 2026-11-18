@@ -1,0 +1,25 @@
+#!/bin/bash
+# Builds the standalone Linux package (own .NET runtime inside, nothing to install except Steam/Proton/Grim Dawn).
+#   linux-scripts/package-linux.sh <version label> <path to GrimDawnBridge.dll to include> [out dir]
+# e.g.  linux-scripts/package-linux.sh 2.3.94-build20261113 /path/to/GrimDawnBridge.dll /tmp/out
+# Needs: dotnet SDK 8, and either x86_64-w64-mingw32-g++ or docker (the helper .exe is compiled in a throw-away ubuntu container).
+set -euo pipefail
+LABEL="${1:?version label}"; BRIDGE="${2:?bridge dll}"; OUT="${3:-$PWD}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+NAME="GDCompanion-Linux-standalone-$LABEL"
+STAGE="$(mktemp -d)/$NAME"; mkdir -p "$STAGE"
+dotnet publish "$ROOT/src/GrimDawnCompanion.App" -c Release -r linux-x64 --self-contained true -o "$STAGE" >/dev/null
+HELPER_SRC="$ROOT/src/GrimDawnWineHelper"
+if [ ! -f "$HELPER_SRC/GrimDawnWineHelper.exe" ]; then
+  if command -v x86_64-w64-mingw32-g++ >/dev/null; then (cd "$HELPER_SRC" && ./build.sh >/dev/null)
+  else docker run --rm -v "$HELPER_SRC":/w -w /w ubuntu:24.04 bash -c "apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq g++-mingw-w64-x86-64-posix >/dev/null 2>&1 && x86_64-w64-mingw32-g++-posix -std=c++17 -O2 -static -static-libgcc -static-libstdc++ -o GrimDawnWineHelper.exe GrimDawnWineHelper.cpp -lws2_32"; fi
+fi
+cp "$HELPER_SRC/GrimDawnWineHelper.exe" "$STAGE/"; cp "$BRIDGE" "$STAGE/GrimDawnBridge.dll"
+for f in gdcompanion.sh install-launcher.sh uninstall-launcher.sh gdcompanion-update.py dump-exe.py export-catalog.sh export-campaign.sh dump-dbr.sh; do cp "$ROOT/linux-scripts/$f" "$STAGE/"; done
+cp "$ROOT/linux-scripts/README-LINUX-standalone.txt" "$STAGE/README-LINUX.txt"
+chmod +x "$STAGE"/*.sh "$STAGE"/*.py "$STAGE/GDCompanion"
+mkdir -p "$STAGE/helper-source"; cp "$HELPER_SRC/GrimDawnWineHelper.cpp" "$HELPER_SRC/build.sh" "$STAGE/helper-source/"
+echo "$LABEL" > "$STAGE/VERSION"
+(cd "$STAGE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+(cd "$(dirname "$STAGE")" && tar -czf "$OUT/$NAME.tar.gz" "$NAME")
+ls -l "$OUT/$NAME.tar.gz"; (cd "$OUT" && sha256sum "$NAME.tar.gz")
