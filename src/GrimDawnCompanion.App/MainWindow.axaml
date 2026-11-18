@@ -291,7 +291,7 @@
                   <StackPanel>
                     <TextBlock Text="Level Character" FontSize="19" FontWeight="SemiBold"/>
                     <TextBlock Text="Raise the loaded character to the active game or mod's level cap using normal level-up rewards. Lowering levels is not supported. Remove bonus-XP equipment, and back up the character before continuing." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,12"/>
-                    <TextBlock x:Name="CharacterLevelCapText" Text="Connect and refresh to read the active level cap." Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="CharacterLevelCapText" TextWrapping="Wrap" Text="Connect and refresh to read the active level cap." Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/>
                     <DockPanel><Button x:Name="SetCharacterLevelButton" DockPanel.Dock="Right" Content="Level Character" Click="SetCharacterLevel" Classes="primary" Margin="12,0,0,0"/><TextBox x:Name="CharacterLevelBox" Text="" MaxLength="4"/></DockPanel>
                     <TextBlock x:Name="CharacterLevelStatusText" Text="Companion checks the loaded character before asking you to confirm. No changes are made until you confirm." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,12,0,0"/>
                   </StackPanel>

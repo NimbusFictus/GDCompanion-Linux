@@ -9,6 +9,18 @@ public sealed record CharacterResourceLimits(uint Level, uint LevelCap, uint Exp
     public bool DevotionAccountingValid => (ulong)Spent[3]+Unspent[3]==DevotionEarned;
     public uint EffectiveCap(int kind, bool bypass=false) => bypass && kind!=0 ? Math.Max(Caps[kind],BypassPointBudget) : Caps[kind];
     public uint Available(int kind, bool bypass=false) => Spent[kind] <= EffectiveCap(kind,bypass) ? EffectiveCap(kind,bypass) - Spent[kind] : 0;
+    /// <summary>What the loaded campaign allows compared with the base game of the same expansion level (read from the game's loaded rules).</summary>
+    public string CampaignSummary()
+    {
+        var skill = new uint[] { 223, 244, 248, 250 }; var attr = new uint[] { 90, 105, 107, 109 };
+        var e = (int)Math.Min(Expansion, 3u);
+        var baseLevel = e == 0 ? 85u : 100u; var baseDevotion = e == 0 ? 50u : 55u;
+        static string Cmp(string name, uint now, uint basis) =>
+            now == basis ? $"{name} {now:N0} (as base game)" : $"{name} {now:N0} (base game {basis:N0}, {(now > basis ? "+" : "-")}{(now > basis ? now - basis : basis - now):N0})";
+        return (UsesModRules ? "Campaign rules differ from the base game: " : "Base game rules: ")
+            + string.Join(" • ", Cmp("level cap", LevelCap, baseLevel), Cmp("skill points", Caps[1], skill[e]), Cmp("attribute points", Caps[2], attr[e]), Cmp("devotion points", Caps[3], baseDevotion));
+    }
+
     public static CharacterResourceLimits Parse(string response)
     {
         var p=response.Split(' ');
