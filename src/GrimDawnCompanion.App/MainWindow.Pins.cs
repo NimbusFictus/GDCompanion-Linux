@@ -21,6 +21,7 @@ public partial class MainWindow
     private void ClearMonsterPins(object sender, RoutedEventArgs e)
     {
         _monsterPins = [];
+        _pinKinds.Clear();
         if (MapPinsBox?.IsChecked == true) _ = SyncBigMapPinsAsync();
         DropPinStatusText.Text = "Pins cleared. The radar loses them within a few seconds.";
         _nativeRadarSubmitted = false;   // forces the next radar update to send the frame without the pins
@@ -41,6 +42,7 @@ public partial class MainWindow
                 _monsterLocator = new MonsterLocator(placements, _document.ProxyNodes);
             }
             var markers = new List<WorldMarkerRecord>(); var without = new List<string>(); var likely = 0; var possible = 0;
+            foreach (var monster in monsters) _pinKinds[monster.RecordPath] = PinKindFor(monster.Class);
             foreach (var monster in monsters)
             {
                 var spots = _monsterLocator.Find(monster.RecordPath);
@@ -54,10 +56,22 @@ public partial class MainWindow
             }
             _monsterPins = markers;
             _nativeRadarSubmitted = false;
+            string nearest = "";
+            if (_viewModel.IsConnected && markers.Count > 0)
+            {
+                try
+                {
+                    var me = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
+                    var top = markers.Select(m => (m.DisplayName, D: Math.Sqrt(Math.Pow(m.WorldX - me.X, 2) + Math.Pow(m.WorldZ - me.Z, 2)))).GroupBy(x => x.DisplayName).Select(g => g.OrderBy(x => x.D).First()).OrderBy(x => x.D).Take(4).ToList();
+                    nearest = " Nearest to you: " + string.Join("; ", top.Select(t => $"{t.DisplayName} {t.D:0} units")) + ".";
+                }
+                catch (Exception) { }
+            }
+
             if (MapPinsBox?.IsChecked == true) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
             DropPinStatusText.Text = $"Pinned {what}: {markers.Count} positions ({likely} where the monster is expected, {possible} possible spawn areas)." +
                 (without.Count > 0 ? $" No map position known for: {string.Join(", ", without.Take(6))}{(without.Count > 6 ? $" and {without.Count - 6} more" : "")}." : "") +
-                (_viewModel.NavigationActive ? " The radar shows the ones near you." : " Switch on the In-Game Radar in Navigation to see them.");
+                nearest + (_viewModel.NavigationActive ? " The radar shows the ones near you." : " Switch on the In-Game Radar in Navigation to see them.");
         }
         catch (Exception ex) { DropPinStatusText.Text = "Could not read the positions: " + ex.Message; }
         finally { _pinBusy = false; }

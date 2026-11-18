@@ -55,18 +55,29 @@ public partial class MainWindow
 
     private async void MapDrawChanged(object sender, RoutedEventArgs e)
     {
+        var pins = MapPinsBox.IsChecked == true; var cross = MapCrossBox.IsChecked == true;
         try
         {
-            if (MapPinsBox.IsChecked == true) await SyncBigMapPinsAsync();
-            await GameBridgeClient.SetMapDrawAsync(MapPinsBox.IsChecked == true, MapCrossBox.IsChecked == true, _lifetime.Token);
-            MapWatchStatusText.Text = "Drawing: pins " + (MapPinsBox.IsChecked == true ? "on" : "off") + ", test cross " + (MapCrossBox.IsChecked == true ? "on" : "off") + ". Open the big map (M).";
+            if (!_viewModel.IsConnected) throw new InvalidOperationException("Connect to the game first.");
+            await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || cross, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing is drawn
+            if (pins) await SyncBigMapPinsAsync();
+            if (pins || cross) await GameBridgeClient.SetMapDrawAsync(pins, cross, _lifetime.Token);
+            var text = "Big map: pins " + (pins ? "on" : "off") + ", test cross " + (cross ? "on" : "off") + (pins || cross ? ". Open the big map (M)." : ".");
+            MapWatchStatusText.Text = text; if (pins) DropPinStatusText.Text = text;
         }
-        catch (Exception ex) { MapPinsBox.IsChecked = false; MapCrossBox.IsChecked = false; MapWatchStatusText.Text = "Not possible (start watching first): " + ex.Message; }
+        catch (Exception ex)
+        {
+            MapPinsBox.IsChecked = false; MapCrossBox.IsChecked = false;
+            MapWatchStatusText.Text = "Not possible: " + ex.Message; DropPinStatusText.Text = "Big map not possible: " + ex.Message;
+        }
     }
+
+    private readonly Dictionary<string, int> _pinKinds = new(StringComparer.Ordinal);
+    private static int PinKindFor(string monsterClass) => monsterClass switch { "SuperBoss" or "Boss" or "Quest" => 7, "Hero" => 2, "Champion" => 4, "Common" => 1, _ => 0 };
 
     /// <summary>Sends the current monster pins to the module (called when the pins change while drawing is on).</summary>
     private async Task SyncBigMapPinsAsync()
     {
-        await GameBridgeClient.SetMapPinsAsync(_monsterPins.Select(m => (m.WorldX, m.WorldZ, 0)), _lifetime.Token);
+        await GameBridgeClient.SetMapPinsAsync(_monsterPins.Select(m => (m.WorldX, m.WorldZ, _pinKinds.GetValueOrDefault(m.RecordPath, 0))), _lifetime.Token);
     }
 }
