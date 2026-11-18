@@ -132,10 +132,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _showDropTechnical;
     public bool ShowDropTechnical { get => _showDropTechnical; set { if (Set(ref _showDropTechnical, value)) { OnPropertyChanged(nameof(DropChestsText)); OnPropertyChanged(nameof(DropPoolsText)); } } }
     private DropIndex.DropInfo _dropDetail = DropIndex.DropInfo.None;
-    public ObservableCollection<string> DropBosses { get; } = [];
-    public ObservableCollection<string> DropHeroes { get; } = [];
-    public ObservableCollection<string> DropChampions { get; } = [];
-    public ObservableCollection<string> DropRegular { get; } = [];
+    public ObservableCollection<DropIndex.DropMonster> DropBosses { get; } = [];
+    public ObservableCollection<DropIndex.DropMonster> DropHeroes { get; } = [];
+    public ObservableCollection<DropIndex.DropMonster> DropChampions { get; } = [];
+    public ObservableCollection<DropIndex.DropMonster> DropRegular { get; } = [];
     public string DropBossesHeader => $"Bosses and quest monsters ({DropBosses.Count})";
     public string DropHeroesHeader => $"Heroes ({DropHeroes.Count})";
     public string DropChampionsHeader => $"Champions ({DropChampions.Count})";
@@ -161,7 +161,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void RefreshDropDetail()
     {
         _dropDetail = _selectedDropItem is null ? DropIndex.DropInfo.None : _dropIndex.Analyse(_selectedDropItem.RecordPath);
-        void Put(ObservableCollection<string> list, IReadOnlyList<string> values) { list.Clear(); foreach (var v in values) list.Add(v); }
+        void Put(ObservableCollection<DropIndex.DropMonster> list, IReadOnlyList<DropIndex.DropMonster> values) { list.Clear(); foreach (var v in values) list.Add(v); }
         Put(DropBosses, _dropDetail.Bosses); Put(DropHeroes, _dropDetail.Heroes); Put(DropChampions, _dropDetail.Champions); Put(DropRegular, _dropDetail.Regular);
         foreach (var n in new[] { nameof(DropBossesHeader), nameof(DropHeroesHeader), nameof(DropChampionsHeader), nameof(DropRegularHeader), nameof(DropChestsText), nameof(DropPoolsText), nameof(DropSummary) }) OnPropertyChanged(n);
     }

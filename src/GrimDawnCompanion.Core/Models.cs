@@ -130,6 +130,8 @@ public sealed class CatalogDocument
     public List<AffixCatalogRecord> AffixRecords { get; init; } = [];
     public List<ItemSetRecord> SetRecords { get; init; } = [];
     public List<LootNode> LootNodes { get; init; } = [];
+    /// <summary>Spawn-group records (records/proxies): which pools, groups and monsters each one refers to.</summary>
+    public List<LootNode> ProxyNodes { get; init; } = [];
     public Dictionary<string, string[]> QuestRecordAssociations { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, QuestNavigationRecord> QuestNavigationRecords { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }

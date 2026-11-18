@@ -787,6 +787,11 @@ public partial class MainWindow : Window
                 var selected = NavigationOverlayProjection.Build(player, _navigationCatalog.Markers.Concat(liveMarkers), _activeQuestPaths,
                     NavigationQuestBox.IsChecked == true, NavigationPoiBox.IsChecked == true, NavigationCatalogRange,
                     _currentLevelPath, _minimapGeometry.Projection, _questNavigationState, _settings.EnabledPoiTypes);
+                if (_monsterPins.Count > 0)
+                {
+                    var pins = NavigationOverlayProjection.Build(player, _monsterPins, [], false, true, NavigationCatalogRange, _currentLevelPath, _minimapGeometry.Projection, null, PoiFilter.All);
+                    selected = selected.Concat(pins.Take(Math.Max(0, 112 - selected.Count))).ToList();
+                }
                 await _bridge.SetNativeRadarFrameAsync(_nativeRadarContext, selected, _lifetime.Token);
                 _nativeRadarSubmitted = true;
             }

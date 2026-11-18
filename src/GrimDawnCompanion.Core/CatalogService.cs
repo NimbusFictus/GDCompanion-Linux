@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 16;
+    public const int CurrentSchema = 17;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -92,6 +92,7 @@ public sealed partial class CatalogService
         var affixRecords = new Dictionary<string, AffixCatalogRecord>(StringComparer.OrdinalIgnoreCase);
         var setRecords = new Dictionary<string, ItemSetRecord>(StringComparer.OrdinalIgnoreCase);
         var lootNodes = new Dictionary<string, LootNode>(StringComparer.OrdinalIgnoreCase);
+        var proxyNodes = new Dictionary<string, LootNode>(StringComparer.OrdinalIgnoreCase);
         var skillNames = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var questAssociations = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var navigationRecords = new Dictionary<string, QuestNavigationRecord>(StringComparer.OrdinalIgnoreCase);
@@ -115,6 +116,7 @@ public sealed partial class CatalogService
                 var parsedAffixes = new ConcurrentBag<AffixCatalogRecord>();
                 var parsedSets = new ConcurrentBag<ItemSetRecord>();
                 var parsedLoot = new ConcurrentBag<LootNode>();
+                var parsedProxies = new ConcurrentBag<LootNode>();
                 var parsedSkillNames = new ConcurrentBag<KeyValuePair<string,string>>();
                 var parsedQuestAssociations = new ConcurrentBag<(string RecordPath, string QuestPath)>();
                 var parsedNavigation = new ConcurrentBag<QuestNavigationRecord>();
@@ -129,6 +131,7 @@ public sealed partial class CatalogService
                     if(AffixLabels.ReadSkillName(Path.GetRelativePath(extractDirectory,file),lines,tags) is { } skillName) parsedSkillNames.Add(skillName);
                     if (ReadSetRecord(Path.GetRelativePath(extractDirectory, file), lines, tags) is { } setRecord) parsedSets.Add(setRecord);
                     if (ReadLootNode(Path.GetRelativePath(extractDirectory, file), lines, tags) is { } lootNode) parsedLoot.Add(lootNode);
+                    if (ReadProxyNode(Path.GetRelativePath(extractDirectory, file), lines) is { } proxyNode) parsedProxies.Add(proxyNode);
                     var affix=ItemAffixIndex.ReadRecord(Path.GetRelativePath(extractDirectory,file),lines,tags);
                     if(affix is not null) parsedAffixes.Add(affix);
                     foreach (var association in ReadQuestAssociations(file, extractDirectory))
@@ -143,6 +146,7 @@ public sealed partial class CatalogService
                 foreach(var record in parsedAffixes) affixRecords[record.RecordPath]=record;
                 foreach (var record in parsedSets) setRecords[record.RecordPath] = record;
                 foreach (var node in parsedLoot) lootNodes[node.Path] = node;
+                foreach (var node in parsedProxies) proxyNodes[node.Path] = node;
                 foreach(var pair in parsedSkillNames) skillNames[pair.Key]=pair.Value;
                 foreach (var record in parsedNavigation) navigationRecords[record.RecordPath] = record;
                 foreach (var (recordPath, questPath) in parsedQuestAssociations)
@@ -173,6 +177,7 @@ public sealed partial class CatalogService
             GeneratedAt = DateTimeOffset.UtcNow,
             Sources = sources,
             Items = ordered,
+            ProxyNodes = proxyNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             LootNodes = lootNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             SetRecords = setRecords.Values.OrderBy(r => r.RecordPath, StringComparer.Ordinal).ToList(),
             AffixRecords = affixRecords.Values.Select(r=>AffixLabels.Resolve(r,skillNames)).OrderBy(r=>r.RecordPath,StringComparer.Ordinal).ToList(),
@@ -546,6 +551,28 @@ public sealed partial class CatalogService
             ? (tags.TryGetValue(description, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized)) ? CleanMarkup(localized) : Humanize(Path.GetFileNameWithoutExtension(path)))
             : "";
         return new LootNode(path, className, children, levels, label);
+    }
+
+    /// <summary>Spawn groups and their pools (records/proxies): every record path they list, except equations, is a child (a pool, another group or a monster).</summary>
+    private static LootNode? ReadProxyNode(string relativePath, string[] lines)
+    {
+        var path = relativePath.Replace('\\', '/').ToLowerInvariant();
+        if (!path.StartsWith("records/proxies/", StringComparison.Ordinal)) return null;
+        var children = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in lines)
+        {
+            var comma = line.IndexOf(',');
+            if (comma <= 0) continue;
+            var key = line[..comma];
+            if (key is "templateName" or "Class" or "FileDescription" || key.StartsWith("levelVariance", StringComparison.Ordinal) || key.StartsWith("proxyPoolEquation", StringComparison.Ordinal)) continue;
+            var end = line.LastIndexOf(','); var value = end > comma ? line[(comma + 1)..end] : line[(comma + 1)..];
+            foreach (var part in value.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                var norm = part.Replace('\\', '/').TrimStart('/').ToLowerInvariant();
+                if (norm.StartsWith("records/creatures/", StringComparison.Ordinal) || norm.StartsWith("records/proxies/", StringComparison.Ordinal)) children.Add(norm);
+            }
+        }
+        return children.Count == 0 ? null : new LootNode(path, "Proxy", children.ToList(), [], "");
     }
 
     private static BlueprintInfo? BlueprintFrom(IReadOnlyDictionary<string, string> bp)

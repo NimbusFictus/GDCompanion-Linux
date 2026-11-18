@@ -35,7 +35,7 @@ public static class NativeRadarFrame
             var encoded = Convert.ToHexString(Encoding.UTF8.GetBytes(bounded.ToString()));
             var kind = marker.Category switch
             {
-                "Quest Objective" => 0, "Devotion Shrine" => 2, "Riftgate" or "Travel Utility" => 3,
+                "Quest Objective" or "Pinned Monster" => 0, "Devotion Shrine" => 2, "Riftgate" or "Travel Utility" => 3,
                 "One-Shot Chest" => 4, "Vendor" or "Blacksmith" => 5, "Lore Note" => 6, _ => 1
             };
             var entry = string.Create(CultureInfo.InvariantCulture, $"\t{marker.WorldX:R},{marker.WorldZ:R},{kind},{encoded}");

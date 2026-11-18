@@ -194,10 +194,17 @@
               <StackPanel>
                 <TextBlock Text="{Binding SelectedDropItem.Name, TargetNullValue=Where does it drop?}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding DropSummary}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
-                <Expander Header="{Binding DropBossesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropBosses}" MaxHeight="320"/></Expander>
-                <Expander Header="{Binding DropHeroesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropHeroes}" MaxHeight="320"/></Expander>
-                <Expander Header="{Binding DropChampionsHeader}" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropChampions}" MaxHeight="320"/></Expander>
-                <Expander Header="{Binding DropRegularHeader}" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropRegular}" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropBossesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox x:Name="DropBossList" ItemsSource="{Binding DropBosses}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropHeroesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox x:Name="DropHeroList" ItemsSource="{Binding DropHeroes}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropChampionsHeader}" Margin="0,0,0,6"><ListBox x:Name="DropChampionList" ItemsSource="{Binding DropChampions}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropRegularHeader}" Margin="0,0,0,6"><ListBox x:Name="DropRegularList" ItemsSource="{Binding DropRegular}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <TextBlock Text="Pins on the radar: select monsters in the lists (click to select, click again to deselect), then pin them. Needs the In-Game Radar (Navigation) to be switched on." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,6"/>
+                <WrapPanel>
+                  <Button Classes="secondary" Content="Pin Selected on Radar" Click="PinSelectedMonsters" Margin="0,0,8,6"/>
+                  <Button Classes="secondary" Content="Pin All Bosses and Heroes" Click="PinAllBossesAndHeroes" Margin="0,0,8,6"/>
+                  <Button Classes="secondary" Content="Clear Pins" Click="ClearMonsterPins" Margin="0,0,8,6"/>
+                </WrapPanel>
+                <TextBlock x:Name="DropPinStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <CheckBox Content="Also show chests and loot pools (technical, hard to read)" IsChecked="{Binding ShowDropTechnical}" Foreground="{StaticResource PrimaryText}" Margin="0,12,0,6"/>
                 <TextBlock Text="{Binding DropChestsText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
                 <TextBlock Text="{Binding DropPoolsText}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12"/>

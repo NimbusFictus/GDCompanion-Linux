@@ -27,7 +27,12 @@ public sealed class DropIndex
     private readonly record struct Hit(string Kind, string Label, int MinLevel, int MaxLevel);
 
     /// <summary>The full result for one item: every monster by class, chests, and loot pools with their level range.</summary>
-    public sealed record DropInfo(IReadOnlyList<string> Bosses, IReadOnlyList<string> Heroes, IReadOnlyList<string> Champions, IReadOnlyList<string> Regular,
+    public sealed record DropMonster(string Name, string Class, string RecordPath)
+    {
+        public override string ToString() => Name;
+    }
+
+    public sealed record DropInfo(IReadOnlyList<DropMonster> Bosses, IReadOnlyList<DropMonster> Heroes, IReadOnlyList<DropMonster> Champions, IReadOnlyList<DropMonster> Regular,
         IReadOnlyList<string> Chests, IReadOnlyList<string> Pools)
     {
         public int MonsterCount => Bosses.Count + Heroes.Count + Champions.Count + Regular.Count;
@@ -40,8 +45,12 @@ public sealed class DropIndex
         var hits = new List<Hit>();
         var budget = 60000;
         Walk(itemPath, 0, int.MaxValue, [], hits, ref budget, 0);
-        var monsters = hits.Where(h => h.Kind == "monster").Select(h => { var i = h.Label.IndexOf('|'); return (Class: h.Label[..i], Name: h.Label[(i + 1)..]); }).Distinct().ToList();
-        List<string> Names(Func<string, bool> classes) => monsters.Where(m => classes(m.Class)).Select(m => m.Name).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        var monsters = hits.Where(h => h.Kind == "monster").Select(h =>
+        {
+            var parts = h.Label.Split('|', 3);
+            return new DropMonster(parts.Length > 1 ? parts[1] : h.Label, parts[0], parts.Length > 2 ? parts[2] : "");
+        }).DistinctBy(m => m.RecordPath).ToList();
+        List<DropMonster> Names(Func<string, bool> classes) => monsters.Where(m => classes(m.Class)).OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         var pools = hits.Where(h => h.Kind == "random").GroupBy(h => h.Label)
             .Select(g => (Label: g.Key, Min: g.Min(h => h.MinLevel), Max: g.Max(h => h.MaxLevel))).OrderBy(x => x.Min).ThenBy(x => x.Label)
             .Select(x => $"{x.Label} (level {Range(x.Min, x.Max)})").ToList();
@@ -59,16 +68,16 @@ public sealed class DropIndex
         var sb = new StringBuilder();
         if (total <= 40)
         {
-            if (d.Bosses.Count > 0) sb.AppendLine("Bosses and quest monsters: " + Cap(d.Bosses.ToList(), 8));
-            if (d.Heroes.Count > 0) sb.AppendLine("Heroes: " + Cap(d.Heroes.ToList(), 6));
-            var others = d.Champions.Concat(d.Regular).Distinct().Order().ToList();
+            if (d.Bosses.Count > 0) sb.AppendLine("Bosses and quest monsters: " + Cap(d.Bosses.Select(m => m.Name).ToList(), 8));
+            if (d.Heroes.Count > 0) sb.AppendLine("Heroes: " + Cap(d.Heroes.Select(m => m.Name).ToList(), 6));
+            var others = d.Champions.Concat(d.Regular).Select(m => m.Name).Distinct().Order().ToList();
             if (others.Count > 0) sb.AppendLine("Also dropped by: " + Cap(others, 8) + ".");
         }
         else
         {
             var parts = new[] { d.Bosses.Count > 0 ? $"{d.Bosses.Count} bosses/quest monsters" : "", d.Heroes.Count > 0 ? $"{d.Heroes.Count} heroes" : "", d.Champions.Count > 0 ? $"{d.Champions.Count} champions" : "", d.Regular.Count > 0 ? $"{d.Regular.Count} regular types" : "" }.Where(x => x.Length > 0);
             sb.AppendLine($"Common drop: {total} monster types can drop it ({string.Join(", ", parts)}).");
-            if (d.Bosses.Count > 0) sb.AppendLine("Examples: " + string.Join("; ", d.Bosses.Take(4)) + (d.Bosses.Count > 4 ? "; …" : "") + ".");
+            if (d.Bosses.Count > 0) sb.AppendLine("Examples: " + string.Join("; ", d.Bosses.Take(4).Select(m => m.Name)) + (d.Bosses.Count > 4 ? "; …" : "") + ".");
         }
         return sb.ToString().TrimEnd();
     }
@@ -94,7 +103,7 @@ public sealed class DropIndex
                 lo = Math.Max(lo, from); hi = Math.Min(hi, to);
             }
             if (parent.Class == "FixedItemContainer") { hits.Add(new Hit("chest", parent.Label, 0, 9999)); continue; }
-            if (parent.Class == "Monster") { hits.Add(new Hit("monster", parent.Label, lo, hi)); continue; }
+            if (parent.Class == "Monster") { hits.Add(new Hit("monster", parent.Label + "|" + parent.Path, lo, hi)); continue; }
             if (!_parents.ContainsKey(parent.Path))
             {
                 // nothing above this record in the item data: it is the entry point used by monsters or other containers
