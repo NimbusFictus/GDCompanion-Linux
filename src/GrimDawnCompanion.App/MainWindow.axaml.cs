@@ -340,11 +340,23 @@ public partial class MainWindow : Window
         try { await RefreshResourceLimitsAsync(); }
         catch (Exception ex) { SetStatus("Resource limits unavailable", ex.Message, 0); }
     }
+    private string CampaignLine(CharacterResourceLimits limits)
+    {
+        string who = "";
+        try
+        {
+            var found = CampaignDetection.ForNewestCharacter(_bridge.WinePrefix);
+            if (found is { } f) who = f.ModName.Length > 0 ? $"Campaign: {f.ModName} (character {f.Character})\n" : $"Campaign: base game (character {f.Character})\n";
+        }
+        catch (Exception) { }
+        return who + limits.CampaignSummary();
+    }
+
     private async Task<CharacterResourceLimits> RefreshResourceLimitsAsync()
     {
         var limits=await _bridge.GetResourceLimitsAsync(_lifetime.Token);
         var bypass=ResourceCapBypassBox.IsChecked==true;
-          CharacterLevelCapText.Text=$"Current level: {limits.Level} • Maximum: {limits.LevelCap} • {(limits.UsesModRules ? "Active mod progression" : "Standard game/DLC progression")}\n"+limits.CampaignSummary();
+          CharacterLevelCapText.Text=$"Current level: {limits.Level} • Maximum: {limits.LevelCap} • {(limits.UsesModRules ? "Active mod progression" : "Standard game/DLC progression")}\n"+CampaignLine(limits);
         MoneyLimitText.Text=$"Maximum: {limits.Caps[0]:N0}";
         string pointLimit(int kind) => $"Maximum unspent: {limits.Available(kind,bypass):N0} • Allocated: {limits.Spent[kind]:N0} • Natural cap: {limits.Caps[kind]:N0}"+(bypass ? $" • Bypass total: {limits.EffectiveCap(kind,true):N0}" : "");
         SkillLimitText.Text=pointLimit(1);
