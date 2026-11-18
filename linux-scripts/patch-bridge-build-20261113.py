@@ -27,3 +27,6 @@ p32(0x140da,0x175D00,0x175F70); p64(0x140e0,0x3320F5C2728F21E0,0x34500D8D8917A63
 p32(0x14103,0x3159E0,0x316A90)
 open('GrimDawnBridge.patched.dll','wb').write(d)
 print(len(log),'patches; sha256',hashlib.sha256(d).hexdigest())
+
+# --- optional, test11: switch off ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED (CharacterResource.h Capture, `cmp [rax+0x10],0 ; je skip`) ---
+# file offset 0xB48F: 74 0C -> EB 0C (always skip the error return). Not applied above; see README of test11.
