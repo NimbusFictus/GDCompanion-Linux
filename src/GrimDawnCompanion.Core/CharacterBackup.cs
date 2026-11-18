@@ -13,24 +13,51 @@ public static class CharacterBackup
     public const int KeepPerCharacter = 20;
     public static string BackupRoot { get; } = Path.Combine(CompanionDataPaths.DirectoryPath, "character-backups");
 
-    /// <summary>Save roots (…/Grim Dawn/save) that exist for the given Wine prefix.</summary>
-    public static IEnumerable<string> SaveRoots(string? winePrefix)
+    /// <summary>
+    /// Save roots (…/save) that exist: Steam Cloud's local copy (userdata/&lt;id&gt;/219990/remote/save, what Steam's Grim Dawn uses on Linux)
+    /// and the Documents folder inside the Wine prefix.
+    /// </summary>
+    public static IEnumerable<string> SaveRoots(string? winePrefix, string? homeDirectory = null)
     {
+        var home = homeDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var steamRoots = new List<string>
+        {
+            Path.Combine(home, ".local", "share", "Steam"), Path.Combine(home, ".steam", "steam"), Path.Combine(home, ".steam", "root"),
+            Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
+        };
+        if (!string.IsNullOrWhiteSpace(winePrefix))
+        {   // <library>/steamapps/compatdata/219990/pfx -> the Steam root is not necessarily the library, keep both
+            var library = winePrefix;
+            for (var i = 0; i < 4 && library is not null && !Path.GetFileName(library).Equals("steamapps", StringComparison.OrdinalIgnoreCase); i++) library = Path.GetDirectoryName(library);
+            if (library is not null) steamRoots.Add(Path.GetDirectoryName(library)!);
+        }
+        var seen = new HashSet<string>();
+        foreach (var steam in steamRoots.Distinct())
+        {
+            var userdata = Path.Combine(steam, "userdata");
+            if (!Directory.Exists(userdata)) continue;
+            foreach (var user in Directory.EnumerateDirectories(userdata))
+            {
+                var root = Path.Combine(user, "219990", "remote", "save");
+                if (Directory.Exists(root) && seen.Add(Path.GetFullPath(root))) yield return root;
+            }
+        }
         if (string.IsNullOrWhiteSpace(winePrefix)) yield break;
         var users = Path.Combine(winePrefix, "drive_c", "users");
         if (!Directory.Exists(users)) yield break;
         foreach (var user in Directory.EnumerateDirectories(users))
-        {
-            var root = Path.Combine(user, "Documents", "My Games", "Grim Dawn", "save");
-            if (Directory.Exists(root)) yield return root;
-        }
+            foreach (var docs in new[] { "Documents", "My Documents" })
+            {
+                var root = Path.Combine(user, docs, "My Games", "Grim Dawn", "save");
+                if (Directory.Exists(root) && seen.Add(Path.GetFullPath(root))) yield return root;
+            }
     }
 
     /// <summary>Name of the character whose player.gdc was written last (= the one played most recently).</summary>
-    public static string? NewestCharacter(string? winePrefix)
+    public static string? NewestCharacter(string? winePrefix, string? homeDirectory = null)
     {
         string? best = null; var bestTime = DateTime.MinValue;
-        foreach (var root in SaveRoots(winePrefix))
+        foreach (var root in SaveRoots(winePrefix, homeDirectory))
             foreach (var mode in new[] { "main", "user" })
             {
                 var modeDir = Path.Combine(root, mode);
@@ -47,12 +74,12 @@ public static class CharacterBackup
     }
 
     /// <summary>The character folder for a name, trying main and user (custom/mod) campaigns; newest player.gdc wins.</summary>
-    public static string? FindCharacterFolder(string? winePrefix, string characterName)
+    public static string? FindCharacterFolder(string? winePrefix, string characterName, string? homeDirectory = null)
     {
         if (string.IsNullOrWhiteSpace(characterName)) return null;
         var folderName = "_" + characterName.Trim();
         string? best = null; var bestTime = DateTime.MinValue;
-        foreach (var root in SaveRoots(winePrefix))
+        foreach (var root in SaveRoots(winePrefix, homeDirectory))
             foreach (var mode in new[] { "main", "user" })
             {
                 var dir = Path.Combine(root, mode, folderName);
@@ -65,10 +92,10 @@ public static class CharacterBackup
     }
 
     /// <summary>Copies the folder; returns the backup path. Throws when the character folder cannot be found.</summary>
-    public static CharacterBackupEntry Create(string? winePrefix, string characterName, string reason)
+    public static CharacterBackupEntry Create(string? winePrefix, string characterName, string reason, string? homeDirectory = null)
     {
-        var source = FindCharacterFolder(winePrefix, characterName)
-            ?? throw new DirectoryNotFoundException($"No save folder found for '{characterName}' in the game's Wine prefix.");
+        var source = FindCharacterFolder(winePrefix, characterName, homeDirectory)
+            ?? throw new DirectoryNotFoundException($"No save folder found for '{characterName}'. Looked in: {string.Join("; ", SaveRoots(winePrefix, homeDirectory).DefaultIfEmpty("(no save folder found at all)"))}");
         var safeName = Sanitize(characterName);
         var stamp = DateTime.UtcNow;
         var target = Path.Combine(BackupRoot, safeName, $"{stamp:yyyyMMdd-HHmmss}-{Sanitize(reason)}");

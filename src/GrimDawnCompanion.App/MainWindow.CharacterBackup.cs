@@ -49,7 +49,7 @@ public partial class MainWindow
     private async void BackupNow(object sender, RoutedEventArgs e)
     {
         var name = CharacterBackup.NewestCharacter(_bridge.WinePrefix);
-        if (name is null) { await ShowDialogAsync("No character found. Connect to the running game first, so the app knows its Wine prefix.", "Backup"); return; }
+        if (name is null) { await ShowDialogAsync("No character save folder found (looked in Steam Cloud userdata and the Wine prefix Documents).", "Backup"); return; }
         if (await BackupBeforeChangeAsync(name, "manual")) BackupStatusText.Text = $"Backed up '{name}' (the most recently played character).";
     }
 
