@@ -345,6 +345,7 @@
                       <TextBlock Text="Open the Skills page once for the loaded character." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>
                     </DockPanel>
                     <TextBlock Text="Refunds devotion points, removes devotion bindings, refunds skill and mastery-bar points, then clears both selected masteries. Celestial-power experience is retained. Requires a living single-player character outside combat, no item-granted skills, and point totals that match the inspection." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,8,0,12"/>
+                    <CheckBox x:Name="MasteryResetAttributeBox" Content="Also give me the game's own Attribute Reset potion (refunds spent physique, cunning and spirit points when you drink it)" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,8"/>
                     <CheckBox x:Name="MasteryResetAcknowledgementBox" Content="I understand this changes the loaded character and has no guaranteed rollback." Click="MasteryResetAcknowledgementChanged" Margin="0,0,0,12"/>
                     <WrapPanel>
                       <Button x:Name="MasteryReplaceButton" Classes="primary" Content="Respec Character" IsEnabled="False" Click="PrepareMasteryReset" Margin="0,0,12,0"/>

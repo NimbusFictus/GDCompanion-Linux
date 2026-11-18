@@ -6,6 +6,7 @@ namespace GrimDawnCompanion.App;
 
 public partial class MainWindow
 {
+    private const string AttributeResetPotionPath = "records/items/misc/potions/potion_attributereset.dbr";
     private bool _masteryAuditBusy;
     private int? _masteryAuditProcess;
     private bool _masteryResetAttempted;
@@ -74,8 +75,21 @@ public partial class MainWindow
             if (plan.IsVerifiedResponse(result))
             {
                 _masteryResetAttempted = false;
-                MasteryResetResult.Text = $"Full respec verified: {plan.ExpectedPoints} unspent skill points, {plan.ExpectedDevotionPoints} unspent devotion points, zero investment and no selected masteries. Celestial-power experience retained.\n" +
-                    "Open the game's skill window to choose new masteries. You can respec again in this session; every use performs a fresh inspection and requires confirmation.\n" + result;
+                var potionNote = "";
+                if (MasteryResetAttributeBox.IsChecked == true)
+                {
+                    try
+                    {
+                        var potion = new ItemRecord("Attribute Reset Potion", AttributeResetPotionPath, "Ashes of Malmouth", "Consumable", "Epic", 1, "", "ItemAttributeReset");
+                        var spawned = await _bridge.SpawnItemAsync(potion, 1, false, _lifetime.Token);
+                        potionNote = spawned.StartsWith("OK", StringComparison.Ordinal) || spawned.StartsWith("QUEUED", StringComparison.Ordinal)
+                            ? "\nAn Attribute Reset potion was added to your inventory (or dropped nearby if it is full). Drink it to refund your spent attribute points."
+                            : "\nThe Attribute Reset potion could not be created: " + spawned;
+                    }
+                    catch (Exception ex) { potionNote = "\nThe Attribute Reset potion could not be created: " + ex.Message; }
+                }
+                MasteryResetResult.Text = $"Mastery respec verified (skills, masteries and devotion; attribute points are not part of it): {plan.ExpectedPoints} unspent skill points, {plan.ExpectedDevotionPoints} unspent devotion points, zero investment and no selected masteries. Celestial-power experience retained.\n" +
+                    "Open the game's skill window to choose new masteries. You can respec again in this session; every use performs a fresh inspection and requires confirmation.\n" + result + potionNote;
             }
             else MasteryResetResult.Text = "STOP — reset was rejected, partial, or unverified. Do not retry or allocate points.\n" + result;
         }
