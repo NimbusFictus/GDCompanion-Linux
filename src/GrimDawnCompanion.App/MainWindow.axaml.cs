@@ -377,6 +377,7 @@ public partial class MainWindow : Window
                 (bypass ? "Natural Cap Bypass is enabled. Attempted safety caps are in place, but save and mod compatibility above normal limits is not guaranteed.\n\n" : "")+
                 "Back up the character first; Cloud saving is not a backup.",
                 "Confirm Resource Balance")) return;
+            if (!await BackupBeforeChangeAsync(prepared.Name, "resource-" + resource)) return;
             _viewModel.Resources=await _bridge.CommitResourceAsync(prepared,_lifetime.Token);
             await RefreshResourceLimitsAsync();
             SetStatus("Character updated",$"Set {label} to {amount:N0}.",100);
@@ -894,7 +895,7 @@ public partial class MainWindow : Window
     private void ShowNavigation(object sender, RoutedEventArgs e) => ShowPage(NavigationPage, "Navigation", "Track quest objectives and points of interest, or return to saved locations.", NavigationNav);
     private void ShowUtilities(object sender, RoutedEventArgs e) => ShowPage(UtilitiesPage, "Character Utilities", "Character and progression tools.", UtilitiesNav);
     private void ShowCompatibility(object sender, RoutedEventArgs e) => ShowPage(CompatibilityPage, "Compatibility", "Patch-aware symbol verification and local module fingerprints.", CompatibilityNav);
-    private void ShowSettings(object sender, RoutedEventArgs e) => ShowPage(SettingsPage, "Settings", "Choose the installed game directory and review the safety model.", SettingsNav);
+    private void ShowSettings(object sender, RoutedEventArgs e) { RefreshBackupList(); ShowPage(SettingsPage, "Settings", "Choose the installed game directory and review the safety model.", SettingsNav); }
 
     private void ShowPage(Control page, string title, string subtitle, Button active)
     {

@@ -25,6 +25,7 @@ public partial class MainWindow
                 "This uses the game's level-up process, including XP and point rewards, and may unlock level-related achievements. Companion cannot undo this change.\n\n" +
                 "Back up the character first. Keep a separate, restorable copy; Cloud saving is not a backup.",
                 "Confirm Character Level")) return;
+            if (!await BackupBeforeChangeAsync(prepared.Name, "level")) return;
             var level = await _bridge.CommitCharacterLevelAsync(prepared, _lifetime.Token);
             CharacterLevelStatusText.Text = $"{prepared.Name} is now level {level}.";
             _viewModel.Resources = await _bridge.GetResourcesAsync(_lifetime.Token);

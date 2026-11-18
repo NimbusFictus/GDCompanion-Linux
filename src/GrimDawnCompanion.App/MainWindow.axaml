@@ -424,6 +424,18 @@
           </Border>
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
             <StackPanel>
+              <TextBlock Text="Character Backups" FontSize="19" FontWeight="SemiBold"/>
+              <TextBlock Text="Before respec, level-up and resource changes the character's save folder is copied automatically (last 20 per character). Restore needs the game closed; the current folder is kept, never deleted." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
+              <ListBox x:Name="BackupList" MaxHeight="220"/>
+              <TextBlock x:Name="BackupStatusText" Foreground="{StaticResource SecondaryText}" Margin="0,10,0,10" TextWrapping="Wrap"/>
+              <WrapPanel>
+                <Button Classes="secondary" Content="Restore Selected" Click="RestoreSelectedBackup" Margin="0,0,12,0"/>
+                <Button Classes="secondary" Content="Refresh" Click="RefreshBackupListClick"/>
+              </WrapPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
+            <StackPanel>
               <TextBlock Text="Safety Model" FontSize="19" FontWeight="SemiBold"/>
               <TextBlock Text="Companion does not modify game archives. Catalogue updates only read installed data. The bridge loads on demand, communicates through a local TCP socket and runs actions on the game's update thread. It has no stealth, persistence, networking or multiplayer support. Character-changing tools can still affect saves." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,0" TextWrapping="Wrap"/>
             </StackPanel>

@@ -59,6 +59,7 @@ public partial class MainWindow
                 "Confirm Mastery Respec")) { MasteryResetResult.Text = "Cancelled. No reset submitted."; return; }
             if (!_bridge.IsConnected || _bridge.ProcessId != process)
                 throw new InvalidOperationException("Connection changed before confirmation completed. No respec was submitted.");
+            if (!await BackupBeforeChangeAsync(audit.CharacterName, "respec")) { MasteryResetResult.Text = "Cancelled. No reset submitted."; return; }
             _masteryResetPlan = plan;
             _masteryResetAttempted = true;
             MasteryResetResult.Text = $"Submitting transaction {plan.Token}. Do not change character, skills, or equipment.";

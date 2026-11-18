@@ -1,0 +1,57 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using GrimDawnCompanion.Core;
+
+namespace GrimDawnCompanion.App;
+
+public partial class MainWindow
+{
+    /// <summary>Copies the character's save folder before a change. False = backup failed and the user chose not to go on.</summary>
+    private async Task<bool> BackupBeforeChangeAsync(string characterName, string reason)
+    {
+        try
+        {
+            var entry = CharacterBackup.Create(_bridge.WinePrefix, characterName, reason);
+            SetStatus("Character backed up", $"{characterName} → {entry.Path}", 100);
+            RefreshBackupList();
+            return true;
+        }
+        catch (Exception ex)
+        {
+            return await ShowConfirmDialogAsync($"The automatic backup of '{characterName}' failed:\n{ex.Message}\n\nContinue WITHOUT a backup?", "Backup failed");
+        }
+    }
+
+    private void RefreshBackupList()
+    {
+        if (BackupList is null) return;
+        var entries = CharacterBackup.List();
+        BackupList.ItemsSource = entries.Select(x => new BackupRow(x)).ToList();
+        BackupStatusText.Text = entries.Count == 0 ? "No backups yet. One is made automatically before respec, level-up and resource changes."
+            : $"{entries.Count} backups in {CharacterBackup.BackupRoot}";
+    }
+
+    private async void RestoreSelectedBackup(object sender, RoutedEventArgs e)
+    {
+        if (BackupList?.SelectedItem is not BackupRow row) { await ShowDialogAsync("Select a backup first."); return; }
+        if (_bridge.IsConnected && _bridge.IsGameProcessRunning)
+        { await ShowDialogAsync("Close Grim Dawn first (or at least return to the main menu). A running game overwrites restored files when it saves.", "Game is running"); return; }
+        if (!await ShowConfirmDialogAsync($"Restore '{row.Entry.Character}' from {row.Entry.CreatedUtc.ToLocalTime():g} ({row.Entry.Reason})?\n\n" +
+            "The current character folder is not deleted: it is renamed to '…before-restore-…' next to the save.", "Restore backup")) return;
+        try
+        {
+            var moved = CharacterBackup.Restore(row.Entry);
+            BackupStatusText.Text = "Restored. Previous state kept as: " + moved;
+        }
+        catch (Exception ex) { await ShowDialogAsync(ex.Message, "Restore failed"); }
+    }
+
+    private void RefreshBackupListClick(object sender, RoutedEventArgs e) => RefreshBackupList();
+
+    private sealed class BackupRow
+    {
+        public CharacterBackupEntry Entry { get; }
+        public BackupRow(CharacterBackupEntry entry) => Entry = entry;
+        public override string ToString() => $"{Entry.CreatedUtc.ToLocalTime():yyyy-MM-dd HH:mm}   {Entry.Character}   {Entry.Reason}   {Entry.Bytes / 1024.0:N0} KB";
+    }
+}

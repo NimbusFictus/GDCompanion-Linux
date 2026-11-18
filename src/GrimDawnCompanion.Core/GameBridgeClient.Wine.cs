@@ -12,6 +12,9 @@ public sealed partial class GameBridgeClient
     public const int RelayPort = 27631;
     private const string HelperFileName = "GrimDawnWineHelper.exe";
 
+    /// <summary>WINEPREFIX of the running game (set by ConnectAsync); the character save folders live inside it.</summary>
+    public string? WinePrefix { get; private set; }
+
     private sealed record WineTarget(int Pid, string WineBinary, string Prefix, Dictionary<string, string> Environment);
 
     public async Task<string> ConnectAsync(GameInstallation game, string bridgeDllPath, CancellationToken cancellationToken = default)
@@ -20,6 +23,7 @@ public sealed partial class GameBridgeClient
             throw new FileNotFoundException("The official GrimDawnBridge.dll is missing next to the app.", bridgeDllPath);
         var target = LocateGame();
         ProcessId = target.Pid;
+        WinePrefix = target.Prefix;
 
         if (!await TryConnectAndVerifyBridgeAsync(RelayPort, 300, cancellationToken))
         {
