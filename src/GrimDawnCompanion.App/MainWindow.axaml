@@ -563,6 +563,14 @@
           </Border>
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
             <StackPanel>
+              <TextBlock Text="Map Probe (for development)" FontSize="19" FontWeight="SemiBold"/>
+              <TextBlock Text="Reads, without changing anything, how the game keeps its map windows in memory, to learn how radar pins could also be drawn on the big map (M). Do this three times with different things on screen: 1) only the minimap, 2) the big map (M) open, 3) the big map open and zoomed or moved. Write what you see in the box, press 'Probe Now', and upload the file shown below. Needs the connection to the game; the module is loaded the same way as for the pets." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,12" TextWrapping="Wrap"/>
+              <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Classes="secondary" Content="Probe Now" Click="ProbeMapNow" Margin="12,0,0,0"/><TextBox x:Name="ProbeLabelBox" Watermark="What is on screen? e.g. big map open"/></DockPanel>
+              <TextBlock x:Name="ProbeStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
+            <StackPanel>
               <TextBlock Text="Bridge Lifecycle" FontSize="19" FontWeight="SemiBold"/>
               <TextBlock Text="Companion can remove its update-thread hook and unload the bridge when closing, allowing the companion to reconnect without restarting Grim Dawn when unloading succeeds." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
               <CheckBox x:Name="AutoUnbridgeBox" Content="Automatically Unload Bridge When Closing" IsChecked="True" Foreground="{StaticResource PrimaryText}" Click="AutoUnbridgeChanged"/>

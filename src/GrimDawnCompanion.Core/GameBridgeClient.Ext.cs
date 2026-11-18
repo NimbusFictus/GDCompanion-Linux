@@ -22,6 +22,33 @@ public sealed partial class GameBridgeClient
         return Encoding.ASCII.GetString(buffer, 0, length).Trim();
     }
 
+    /// <summary>Sends a command whose answer has many lines and ends with a line "END".</summary>
+    public static async Task<string> ExtLinesAsync(string command, TimeSpan limit, CancellationToken cancellationToken)
+    {
+        using var client = new TcpClient();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(limit);
+        await client.ConnectAsync("127.0.0.1", ExtPort, timeout.Token);
+        var stream = client.GetStream();
+        await stream.WriteAsync(Encoding.ASCII.GetBytes(command + "\n"), timeout.Token);
+        var text = new StringBuilder(); var buffer = new byte[8192];
+        while (!text.ToString().TrimEnd().EndsWith("END", StringComparison.Ordinal))
+        {
+            var length = await stream.ReadAsync(buffer, timeout.Token);
+            if (length == 0) break;
+            text.Append(Encoding.ASCII.GetString(buffer, 0, length));
+        }
+        return text.ToString();
+    }
+
+    /// <summary>Reads the game's map widget objects (read-only) for the map probe. The table rva belongs to one game build.</summary>
+    public async Task<string> ProbeMapAsync(string appDirectory, uint tableRva, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        return await ExtLinesAsync($"PROBE {tableRva:X}", TimeSpan.FromSeconds(60), cancellationToken);
+    }
+
     private static async Task<bool> ExtAnswersAsync(CancellationToken cancellationToken)
     {
         try { return (await ExtCommandAsync("PING", cancellationToken)).StartsWith("PONG EXT", StringComparison.Ordinal); }
