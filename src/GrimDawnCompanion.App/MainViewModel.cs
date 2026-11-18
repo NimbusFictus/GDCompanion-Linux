@@ -242,6 +242,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(ItemCountText));
         SelectedItem ??= FilteredItems.FirstOrDefault();
         RefreshAffixes();
+        RefreshFilteredBlueprints();   // show all formulas right away, not only after typing in the search box
         SelectedBlueprint ??= FilteredBlueprints.FirstOrDefault();
         OnPropertyChanged(nameof(BlueprintCountText));
         RefreshDropItems();
