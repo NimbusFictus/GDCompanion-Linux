@@ -376,6 +376,13 @@
                     </DockPanel>
                   </StackPanel>
                 </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <CheckBox x:Name="PetsInvincibleBox" Content="Pets invincible (experimental)" Click="TogglePetsInvincible" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
+                    <TextBlock Text="Your pets take no damage, also from damage over time. Uses a small extension module that GDCompanion loads into the game the first time you switch this on; only one entry of the pet's function table is replaced, and it is put back when you uncheck it, disconnect or close the app. Works with the current game build only if its names and table layout match; otherwise it says why it cannot." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,6"/>
+                    <TextBlock x:Name="PetsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
+                  </StackPanel>
+                </Border>
                 <Border Classes="card">
                   <StackPanel>
                     <TextBlock Text="Uncheck an assist to turn it off. Stopping restores normal behavior." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>

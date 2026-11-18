@@ -15,6 +15,7 @@ import argparse, datetime, hashlib, io, json, os, re, shutil, struct, sys, tarfi
 REPO = "BunniBranch/GDCompanion"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = {"app": ("GDCompanion.dll", "GrimDawnCompanion.Core.dll"), "bridge": ("GrimDawnBridge.dll",)}
+OPTIONAL = {"app": ("GDCompanionExt.dll",)}   # installed together with the app files when the package carries it
 # installs from before updates/applied.json existed: what the package labelled VERSION contained
 BASELINES = {"2.3.94-build20261113": {"app": 24, "bridge": 19}}
 
@@ -59,7 +60,7 @@ class Package:
         except (OSError, zipfile.BadZipFile, tarfile.TarError, ValueError) as e:
             self.problem = f"not readable ({e})"
 
-    def _watch(self, base): return any(base in files for files in PARTS.values())
+    def _watch(self, base): return any(base in files for files in PARTS.values()) or any(base in files for files in OPTIONAL.values())
 
     def _read_zip(self, data):
         z = zipfile.ZipFile(io.BytesIO(data))
@@ -91,7 +92,8 @@ class Package:
     def is_bundle(self): return bool(self.inner) and not self.files
     def seq_for(self, part): return self.seqs.get(part, 0)
     def has(self, part): return all(f in self.files for f in PARTS[part])
-    def same_as_installed(self, appdir, part): return all(sha(self.files[f][1]) == sha_file(os.path.join(appdir, f)) for f in PARTS[part])
+    def part_files(self, part): return PARTS[part] + tuple(f for f in OPTIONAL.get(part, ()) if f in self.files)
+    def same_as_installed(self, appdir, part): return all(sha(self.files[f][1]) == sha_file(os.path.join(appdir, f)) for f in self.part_files(part))
 
 def http(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "gdcompanion-update"}), timeout=60).read()
@@ -190,7 +192,7 @@ def main():
     print("\n== installing")
     for part, p in todo:
         backup = os.path.join(appdir, f"backup-{p.id}-{datetime.datetime.now():%Y%m%d-%H%M%S}")
-        for fn in PARTS[part]:
+        for fn in p.part_files(part):
             target = os.path.join(appdir, fn)
             if os.path.exists(target): os.makedirs(backup, exist_ok=True); shutil.copy2(target, os.path.join(backup, fn))
             open(target, "wb").write(p.files[fn][1]); print(f"  {fn} updated from {p.name}")

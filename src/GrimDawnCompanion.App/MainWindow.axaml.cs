@@ -282,6 +282,7 @@ public partial class MainWindow : Window
     private async Task DisconnectGameAsync()
     {
         SuspendGameplayAssistUi();
+        await StopPetsExtensionAsync();
         try
         {
             ConnectButton.IsEnabled = false;
@@ -988,6 +989,7 @@ public partial class MainWindow : Window
             _navigationTimer?.Stop();
             _viewModel.NavigationActive = false;
             _lifetime.Cancel();
+            await StopPetsExtensionAsync();
             if (_settings.AutoUnbridgeOnExit && _bridge.ProcessId is not null)
             {
                 if (_bridge.IsGameProcessRunning)
