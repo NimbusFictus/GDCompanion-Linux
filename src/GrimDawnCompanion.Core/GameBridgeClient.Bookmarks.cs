@@ -70,7 +70,7 @@ public sealed partial class GameBridgeClient
         "ERROR BOOKMARK_WORLD_MISMATCH" => "This bookmark belongs to different campaign map data. No return was made.",
         "ERROR BOOKMARK_DIFFICULTY_OR_WORLD_MISMATCH" => "The game has an older bridge loaded. Reconnect with this Companion build to use bookmarks across difficulties and hardcore modes.",
         "ERROR BOOKMARK_CHARACTER_CHANGED_NO_MOVE" => "The loaded character changed after inspection. No move was made. Inspect and confirm again.",
-        "ERROR BOOKMARK_LOADED_OUTDOOR_AREA_REQUIRED" or "ERROR BOOKMARK_CAMPAIGN_ONLY" => "Start bookmark travel from a ready outdoor campaign area, not a dungeon, custom game or challenge mode.",
+        "ERROR BOOKMARK_LOADED_OUTDOOR_AREA_REQUIRED" or "ERROR BOOKMARK_CAMPAIGN_ONLY" => "Start bookmark travel from a ready outdoor campaign area, not a dungeon, custom game or challenge mode. [bridge answer: " + response + "]",
         "ERROR BOOKMARK_PLAYER_NOT_READY_OR_IN_COMBAT" or "ERROR BOOKMARK_NO_READY_PLAYER" => "Load a living single-player character, finish traveling, and leave combat before using bookmarks.",
         "ERROR BOOKMARK_MOVE_UNVERIFIED_CHECK_GAME_DO_NOT_RETRY" or "ERROR BOOKMARK_MOVE_UNKNOWN_CHECK_GAME_DO_NOT_RETRY" or "ERROR GAME_THREAD_TIMEOUT" => BookmarkTravelWorkflow.UnknownOutcome,
         _ => "Bookmark operation stopped: " + response
