@@ -40,6 +40,9 @@ public sealed record ItemRecord(
     public string DamageTags { get; init; } = "";
     public string ResistTags { get; init; } = "";
     public BlueprintInfo? Blueprint { get; init; }
+    /// <summary>Record path of the item set this item belongs to (itemSetName), "" when none.</summary>
+    public string SetPath { get; init; } = "";
+    [JsonIgnore] public string SetName { get; init; } = "";
     /// <summary>Readable blueprint texts (item names resolved after the catalog is loaded); not stored in the catalog file.</summary>
     [JsonIgnore] public string BlueprintCreates { get; init; } = "";
     [JsonIgnore] public string BlueprintIngredients { get; init; } = "";
@@ -51,6 +54,9 @@ public sealed record BlueprintReagent(string Path, int Quantity);
 
 /// <summary>What a blueprint (artifact formula) crafts, from its record: result, amount, cost in iron bits and ingredients.</summary>
 public sealed record BlueprintInfo(string ResultPath, int ResultQuantity, long Cost, IReadOnlyList<BlueprintReagent> Reagents);
+
+/// <summary>An item set (records/items/lootsets): its display name and the record paths listed as members.</summary>
+public sealed record ItemSetRecord(string RecordPath, string Name, IReadOnlyList<string> Members);
 
 public sealed record QuestTokenRecord(string Name, string Source, int References);
 
@@ -107,6 +113,7 @@ public sealed class CatalogDocument
     public List<CatalogSource> Sources { get; init; } = [];
     public List<ItemRecord> Items { get; init; } = [];
     public List<AffixCatalogRecord> AffixRecords { get; init; } = [];
+    public List<ItemSetRecord> SetRecords { get; init; } = [];
     public Dictionary<string, string[]> QuestRecordAssociations { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, QuestNavigationRecord> QuestNavigationRecords { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }

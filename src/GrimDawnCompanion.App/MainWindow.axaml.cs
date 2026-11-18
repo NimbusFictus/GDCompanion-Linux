@@ -320,6 +320,31 @@ public partial class MainWindow : Window
         catch (Exception ex) { await ShowDialogAsync(ex.Message, "Item spawning not completed"); }
         finally { _itemSpawnBusy=false;if(sender is Button button) button.IsEnabled=true; }
     }
+    private async void SpawnSet(object sender, RoutedEventArgs e)
+    {
+        if (_itemSpawnBusy) return;
+        var pieces = _viewModel.SelectedSetPieces;
+        if (pieces.Count < 2) { await ShowDialogAsync("The selected item is not part of a set."); return; }
+        if (!await ShowConfirmDialogAsync($"Spawn all {pieces.Count} pieces of '{_viewModel.SelectedItem?.SetName}'?\n\n" + string.Join("\n", pieces.Select(p => "• " + p.Name)) +
+            "\n\nThe pieces are fixed items with their normal stats. They are delivered to the loaded character (inventory or nearby ground).", "Spawn entire set")) return;
+        _itemSpawnBusy = true;
+        if (sender is Button spawnButton) spawnButton.IsEnabled = false;
+        var done = new List<string>(); string? failure = null;
+        try
+        {
+            foreach (var piece in pieces)
+            {
+                var result = await _bridge.SpawnItemAsync(piece, 1, false, _lifetime.Token);
+                if (!result.StartsWith("OK LUA", StringComparison.Ordinal)) { failure = $"{piece.Name}: {result}"; break; }
+                done.Add(piece.Name);
+            }
+            if (failure is null) SetStatus("Set created", $"{_viewModel.SelectedItem?.SetName}: {done.Count} pieces. Check inventory or nearby ground if full.", 100);
+            else await ShowDialogAsync($"Created {done.Count} of {pieces.Count} pieces ({string.Join(", ", done)}).\nStopped at {failure}", "Set spawning not completed");
+        }
+        catch (Exception ex) { await ShowDialogAsync($"Created {done.Count} of {pieces.Count} pieces.\n{ex.Message}", "Set spawning not completed"); }
+        finally { _itemSpawnBusy = false; if (sender is Button button) button.IsEnabled = true; }
+    }
+
     private bool _itemSpawnBusy;
 
     private async void RefreshCharacterResources(object sender, RoutedEventArgs e)

@@ -69,7 +69,12 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool HasPrefixChoices => PrefixChoices.Count>1;
     public bool HasSuffixChoices => SuffixChoices.Count>1;
     public string AffixHint => HasPrefixChoices || HasSuffixChoices ? "Choose compatible prefixes and suffixes from the installed game data. Higher-tier affixes may increase item requirements. Select None to leave that affix unchanged from the base item." : "No compatible prefix or suffix options were found for this item.";
-    public ItemRecord? SelectedItem { get => _selectedItem; set { if(Set(ref _selectedItem, value)) RefreshAffixes(); } }
+    private SetIndex _setIndex = SetIndex.Empty;
+    public IReadOnlyList<ItemRecord> SelectedSetPieces => _setIndex.PiecesOf(_selectedItem);
+    public bool HasSet => SelectedSetPieces.Count > 1;
+    public string SetText => !HasSet ? "" : $"{_selectedItem!.SetName} ({SelectedSetPieces.Count} pieces)\n" + string.Join("\n", SelectedSetPieces.Select(p => "• " + p.Name + (p.Slot.Length > 0 ? " — " + p.Slot : "")));
+    public string SpawnSetButtonText => HasSet ? $"Spawn Entire Set ({SelectedSetPieces.Count} pieces)" : "Spawn Entire Set";
+    public ItemRecord? SelectedItem { get => _selectedItem; set { if(Set(ref _selectedItem, value)) { RefreshAffixes(); OnPropertyChanged(nameof(SelectedSetPieces)); OnPropertyChanged(nameof(HasSet)); OnPropertyChanged(nameof(SetText)); OnPropertyChanged(nameof(SpawnSetButtonText)); } } }
     private void RefreshAffixes()
     {
         SelectedPrefix=SelectedSuffix=AffixChoice.None;
@@ -108,7 +113,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public void SetCatalog(CatalogDocument document)
     {
         AffixIndex=new(document.AffixRecords);
-        var resolved = BlueprintResolver.Apply(document.Items);
+        var (resolved, setIndex) = SetIndex.Build(BlueprintResolver.Apply(document.Items), document.SetRecords);
+        _setIndex = setIndex;
         Items.Clear();
         foreach (var item in resolved) Items.Add(item);
         Blueprints.Clear();
@@ -190,7 +196,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         return item.Name.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase) ||
                item.RecordPath.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                item.Classification.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
-               item.Properties.Contains(SearchText, StringComparison.OrdinalIgnoreCase);
+               item.Properties.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
+               item.SetName.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase);
     }
 
     private static bool Matches(ItemRecord item, string search) => string.IsNullOrWhiteSpace(search) ||

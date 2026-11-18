@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 11;
+    public const int CurrentSchema = 12;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -90,6 +90,7 @@ public sealed partial class CatalogService
         Directory.CreateDirectory(workRoot);
         var records = new Dictionary<string, ItemRecord>(StringComparer.OrdinalIgnoreCase);
         var affixRecords = new Dictionary<string, AffixCatalogRecord>(StringComparer.OrdinalIgnoreCase);
+        var setRecords = new Dictionary<string, ItemSetRecord>(StringComparer.OrdinalIgnoreCase);
         var skillNames = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var questAssociations = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var navigationRecords = new Dictionary<string, QuestNavigationRecord>(StringComparer.OrdinalIgnoreCase);
@@ -111,6 +112,7 @@ public sealed partial class CatalogService
 
                 var parsed = new ConcurrentBag<ItemRecord>();
                 var parsedAffixes = new ConcurrentBag<AffixCatalogRecord>();
+                var parsedSets = new ConcurrentBag<ItemSetRecord>();
                 var parsedSkillNames = new ConcurrentBag<KeyValuePair<string,string>>();
                 var parsedQuestAssociations = new ConcurrentBag<(string RecordPath, string QuestPath)>();
                 var parsedNavigation = new ConcurrentBag<QuestNavigationRecord>();
@@ -123,6 +125,7 @@ public sealed partial class CatalogService
                     // reject a record early can otherwise keep extraction files locked.
                     var lines=File.ReadAllLines(file);
                     if(AffixLabels.ReadSkillName(Path.GetRelativePath(extractDirectory,file),lines,tags) is { } skillName) parsedSkillNames.Add(skillName);
+                    if (ReadSetRecord(Path.GetRelativePath(extractDirectory, file), lines, tags) is { } setRecord) parsedSets.Add(setRecord);
                     var affix=ItemAffixIndex.ReadRecord(Path.GetRelativePath(extractDirectory,file),lines,tags);
                     if(affix is not null) parsedAffixes.Add(affix);
                     foreach (var association in ReadQuestAssociations(file, extractDirectory))
@@ -135,6 +138,7 @@ public sealed partial class CatalogService
                 }), cancellationToken);
                 foreach (var item in parsed) records[item.RecordPath] = item;
                 foreach(var record in parsedAffixes) affixRecords[record.RecordPath]=record;
+                foreach (var record in parsedSets) setRecords[record.RecordPath] = record;
                 foreach(var pair in parsedSkillNames) skillNames[pair.Key]=pair.Value;
                 foreach (var record in parsedNavigation) navigationRecords[record.RecordPath] = record;
                 foreach (var (recordPath, questPath) in parsedQuestAssociations)
@@ -165,6 +169,7 @@ public sealed partial class CatalogService
             GeneratedAt = DateTimeOffset.UtcNow,
             Sources = sources,
             Items = ordered,
+            SetRecords = setRecords.Values.OrderBy(r => r.RecordPath, StringComparer.Ordinal).ToList(),
             AffixRecords = affixRecords.Values.Select(r=>AffixLabels.Resolve(r,skillNames)).OrderBy(r=>r.RecordPath,StringComparer.Ordinal).ToList(),
             QuestNavigationRecords = navigationRecords,
             QuestRecordAssociations = questAssociations.ToDictionary(
@@ -271,7 +276,7 @@ public sealed partial class CatalogService
         if (!IsItemRecordLocation(relative) || IsExcluded(relative)) return null;
         string className = "", nameTag = "", descriptionTag = "", classification = "", template = "", itemSkill = "";
         var itemLevel = 0;
-        int levelRequirement = 0;
+        int levelRequirement = 0; string setPath = "";
         var bp = new Dictionary<string, string>(StringComparer.Ordinal);
         var numbers = new Dictionary<string, double>(StringComparer.Ordinal);
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -291,6 +296,7 @@ public sealed partial class CatalogService
                 case "itemClassification": classification = value; break;
                 case "itemLevel": int.TryParse(value.Split('.')[0], out itemLevel); break;
                 case "templateName": template = value; break;
+                case "itemSetName": setPath = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
                 case "levelRequirement": int.TryParse(value.Split('.')[0], out levelRequirement); break;
                 case "itemSkillName": itemSkill = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
                 default:
@@ -315,7 +321,7 @@ public sealed partial class CatalogService
         if (string.IsNullOrWhiteSpace(name)) name = relative;
         return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill),
             Slot=SlotFor(className), LevelRequirement=levelRequirement,
-            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers), Blueprint=BlueprintFrom(bp)});
+            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers), Blueprint=BlueprintFrom(bp), SetPath=setPath});
     }
 
 
@@ -472,6 +478,26 @@ public sealed partial class CatalogService
         "/merchants/", "/randomizers/", "/transmuters/", "/dynamictables/", "/ui/", "/lootsets/",
         "/skills/", "/itemskills/", "records/skills/", "records/fx/", "/proxies/", "/loottable", "/lorechest"
     }.Any(path.Contains);
+
+    /// <summary>Item set records (records/items/lootsets): setName is a localization tag, setMembers the ';'-separated member records.</summary>
+    private static ItemSetRecord? ReadSetRecord(string relativePath, string[] lines, IReadOnlyDictionary<string, string> tags)
+    {
+        var path = relativePath.Replace('\\', '/').ToLowerInvariant();
+        if (!path.StartsWith("records/items/lootsets/", StringComparison.Ordinal)) return null;
+        string nameTag = "", members = "";
+        foreach (var line in lines)
+        {
+            var comma = line.IndexOf(',');
+            if (comma <= 0) continue;
+            var key = line[..comma]; var end = line.LastIndexOf(','); var value = end > comma ? line[(comma + 1)..end] : line[(comma + 1)..];
+            if (key == "setName") nameTag = value; else if (key == "setMembers") members = value;
+        }
+        if (nameTag.Length == 0) return null;
+        var name = tags.TryGetValue(nameTag, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized)) ? CleanMarkup(localized) : Humanize(Path.GetFileNameWithoutExtension(path));
+        var list = members.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(m => m.Replace('\\', '/').TrimStart('/').ToLowerInvariant()).Distinct().ToList();
+        return new ItemSetRecord(path, name, list);
+    }
 
     private static BlueprintInfo? BlueprintFrom(IReadOnlyDictionary<string, string> bp)
     {
