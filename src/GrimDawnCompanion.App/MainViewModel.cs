@@ -53,9 +53,49 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<string> DamageOptions { get; } = ["Any Damage"];
     public ObservableCollection<string> ResistOptions { get; } = ["Any Resistance"];
     private string _selectedSlot = "All Types", _selectedDamage = "Any Damage", _selectedResist = "Any Resistance";
-    public string SelectedSlot { get => _selectedSlot; set { if (Set(ref _selectedSlot, string.IsNullOrWhiteSpace(value) ? "All Types" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
-    public string SelectedDamage { get => _selectedDamage; set { if (Set(ref _selectedDamage, string.IsNullOrWhiteSpace(value) ? "Any Damage" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
-    public string SelectedResist { get => _selectedResist; set { if (Set(ref _selectedResist, string.IsNullOrWhiteSpace(value) ? "Any Resistance" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
+    public string SelectedSlot { get => _selectedSlot; set { if (_rebuilding && string.IsNullOrWhiteSpace(value)) return; if (Set(ref _selectedSlot, string.IsNullOrWhiteSpace(value) ? "All Types" : value)) FilterChanged(); } }
+    public string SelectedDamage { get => _selectedDamage; set { if (_rebuilding && string.IsNullOrWhiteSpace(value)) return; if (Set(ref _selectedDamage, string.IsNullOrWhiteSpace(value) ? "Any Damage" : value)) FilterChanged(); } }
+    public string SelectedResist { get => _selectedResist; set { if (_rebuilding && string.IsNullOrWhiteSpace(value)) return; if (Set(ref _selectedResist, string.IsNullOrWhiteSpace(value) ? "Any Resistance" : value)) FilterChanged(); } }
+    private string _levelFrom = "", _levelTo = "";
+    public string LevelFrom { get => _levelFrom; set { if (Set(ref _levelFrom, value ?? "")) FilterChanged(); } }
+    public string LevelTo { get => _levelTo; set { if (Set(ref _levelTo, value ?? "")) FilterChanged(); } }
+    private bool _rebuilding;
+    private void FilterChanged() { RebuildFilterOptions(); RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); }
+
+    /// <summary>Each dropdown only offers values that still give results with the other filters (category, type, damage, resistance, source, level).</summary>
+    private void RebuildFilterOptions()
+    {
+        if (_rebuilding) return;
+        _rebuilding = true;
+        try
+        {
+            Fill(Categories, "All Categories", Items.Where(x => FilterItem(x, "category", false)).Select(x => x.Category), ref _selectedCategory, nameof(SelectedCategory));
+            Fill(Slots, "All Types", Items.Where(x => FilterItem(x, "slot", false)).Select(x => x.Slot), ref _selectedSlot, nameof(SelectedSlot));
+            Fill(DamageOptions, "Any Damage", Items.Where(x => FilterItem(x, "damage", false)).SelectMany(x => x.DamageTags.Split(';', StringSplitOptions.RemoveEmptyEntries)), ref _selectedDamage, nameof(SelectedDamage));
+            Fill(ResistOptions, "Any Resistance", Items.Where(x => FilterItem(x, "resist", false)).SelectMany(x => x.ResistTags.Split(';', StringSplitOptions.RemoveEmptyEntries)), ref _selectedResist, nameof(SelectedResist));
+            Fill(Sources, "All Content", Items.Where(x => FilterItem(x, "source", false)).Select(x => x.Source), ref _selectedSource, nameof(SelectedSource));
+        }
+        finally { _rebuilding = false; }
+    }
+
+    private void Fill(ObservableCollection<string> list, string all, IEnumerable<string> values, ref string selected, string property)
+    {
+        var options = new[] { all }.Concat(values.Where(v => v.Length > 0).Distinct().Order()).ToList();
+        if (list.SequenceEqual(options)) return;
+        if (!options.Contains(selected)) selected = all;
+        list.Clear();
+        foreach (var option in options) list.Add(option);
+        OnPropertyChanged(property);
+    }
+
+    // blueprint filters
+    public ObservableCollection<string> BlueprintTypes { get; } = ["All Types"];
+    public ObservableCollection<string> BlueprintKinds { get; } = ["All Groups"];
+    public ObservableCollection<string> BlueprintSources { get; } = ["All Content"];
+    private string _bpType = "All Types", _bpKind = "All Groups", _bpSource = "All Content";
+    public string SelectedBlueprintType { get => _bpType; set { if (Set(ref _bpType, string.IsNullOrWhiteSpace(value) ? "All Types" : value)) { RefreshFilteredBlueprints(); OnPropertyChanged(nameof(BlueprintCountText)); } } }
+    public string SelectedBlueprintKind { get => _bpKind; set { if (Set(ref _bpKind, string.IsNullOrWhiteSpace(value) ? "All Groups" : value)) { RefreshFilteredBlueprints(); OnPropertyChanged(nameof(BlueprintCountText)); } } }
+    public string SelectedBlueprintSource { get => _bpSource; set { if (Set(ref _bpSource, string.IsNullOrWhiteSpace(value) ? "All Content" : value)) { RefreshFilteredBlueprints(); OnPropertyChanged(nameof(BlueprintCountText)); } } }
     public ObservableCollection<ItemRecord> FilteredItems { get; } = [];
     public ObservableCollection<SymbolVerification> Symbols { get; } = [];
     public ObservableCollection<ItemRecord> Blueprints { get; } = [];
@@ -72,8 +112,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
     }
 
     public string SearchText { get => _searchText; set { if (Set(ref _searchText, value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
-    public string SelectedCategory { get => _selectedCategory; set { if (Set(ref _selectedCategory, string.IsNullOrWhiteSpace(value) ? "All Categories" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
-    public string SelectedSource { get => _selectedSource; set { if (Set(ref _selectedSource, string.IsNullOrWhiteSpace(value) ? "All Content" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
+    public string SelectedCategory { get => _selectedCategory; set { if (_rebuilding && string.IsNullOrWhiteSpace(value)) return; if (Set(ref _selectedCategory, string.IsNullOrWhiteSpace(value) ? "All Categories" : value)) FilterChanged(); } }
+    public string SelectedSource { get => _selectedSource; set { if (_rebuilding && string.IsNullOrWhiteSpace(value)) return; if (Set(ref _selectedSource, string.IsNullOrWhiteSpace(value) ? "All Content" : value)) FilterChanged(); } }
     public ItemAffixIndex AffixIndex { get; private set; } = new([]);
     public ObservableCollection<AffixChoice> PrefixChoices { get; } = [AffixChoice.None];
     public ObservableCollection<AffixChoice> SuffixChoices { get; } = [AffixChoice.None];
@@ -83,10 +123,62 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool HasPrefixChoices => PrefixChoices.Count>1;
     public bool HasSuffixChoices => SuffixChoices.Count>1;
     public string AffixHint => HasPrefixChoices || HasSuffixChoices ? "Choose compatible prefixes and suffixes from the installed game data. Higher-tier affixes may increase item requirements. Select None to leave that affix unchanged from the base item." : "No compatible prefix or suffix options were found for this item.";
+    // --- "Where It Drops" page
+    public ObservableCollection<ItemRecord> DropItems { get; } = [];
+    private string _dropSearch = "";
+    public string DropSearch { get => _dropSearch; set { if (Set(ref _dropSearch, value ?? "")) RefreshDropItems(); } }
+    private ItemRecord? _selectedDropItem;
+    public ItemRecord? SelectedDropItem { get => _selectedDropItem; set { if (Set(ref _selectedDropItem, value)) RefreshDropDetail(); } }
+    private bool _showDropTechnical;
+    public bool ShowDropTechnical { get => _showDropTechnical; set { if (Set(ref _showDropTechnical, value)) { OnPropertyChanged(nameof(DropChestsText)); OnPropertyChanged(nameof(DropPoolsText)); } } }
+    private DropIndex.DropInfo _dropDetail = DropIndex.DropInfo.None;
+    public ObservableCollection<string> DropBosses { get; } = [];
+    public ObservableCollection<string> DropHeroes { get; } = [];
+    public ObservableCollection<string> DropChampions { get; } = [];
+    public ObservableCollection<string> DropRegular { get; } = [];
+    public string DropBossesHeader => $"Bosses and quest monsters ({DropBosses.Count})";
+    public string DropHeroesHeader => $"Heroes ({DropHeroes.Count})";
+    public string DropChampionsHeader => $"Champions ({DropChampions.Count})";
+    public string DropRegularHeader => $"Regular monsters ({DropRegular.Count})";
+    public string DropChestsText => !_showDropTechnical ? "" : _dropDetail.Chests.Count == 0 ? "Chests: none in the game data." : "Chests that can hold it (names from the game files, the game itself shows no chest names): " + string.Join("; ", _dropDetail.Chests);
+    public string DropPoolsText => !_showDropTechnical ? "" : _dropDetail.Pools.Count == 0 ? "Loot pools: none." : "Loot pools it is part of (technical table names with the monster level they apply to):\n" + string.Join("\n", _dropDetail.Pools);
+    public string DropSummary => _selectedDropItem is null ? "Choose an item on the left." : _dropDetail.MonsterCount == 0
+        ? "No monster in the game data drops this item directly. It may be a quest reward, sold by a vendor, crafted, found only in chests, or from a loot pool without a known monster."
+        : $"{_dropDetail.MonsterCount} monster types can drop it.";
+    public int DropCountShown => DropItems.Count;
+    public string DropItemCountText => $"{DropItems.Count:N0} items" + (DropItems.Count >= 400 ? " (first 400, narrow the search)" : "");
+
+    public void RefreshDropItems()
+    {
+        DropItems.Clear();
+        var term = _dropSearch.Trim();
+        var query = Items.Where(x => x.Slot.Length > 0 && x.Category != "Blueprints" && (term.Length == 0 || x.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase) || x.SetName.Contains(term, StringComparison.CurrentCultureIgnoreCase) || x.Slot.Contains(term, StringComparison.CurrentCultureIgnoreCase)))
+            .Where(x => _dropIndex.IsKnown(x.RecordPath)).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).Take(400);
+        foreach (var item in query) DropItems.Add(item);
+        OnPropertyChanged(nameof(DropItemCountText));
+    }
+
+    private void RefreshDropDetail()
+    {
+        _dropDetail = _selectedDropItem is null ? DropIndex.DropInfo.None : _dropIndex.Analyse(_selectedDropItem.RecordPath);
+        void Put(ObservableCollection<string> list, IReadOnlyList<string> values) { list.Clear(); foreach (var v in values) list.Add(v); }
+        Put(DropBosses, _dropDetail.Bosses); Put(DropHeroes, _dropDetail.Heroes); Put(DropChampions, _dropDetail.Champions); Put(DropRegular, _dropDetail.Regular);
+        foreach (var n in new[] { nameof(DropBossesHeader), nameof(DropHeroesHeader), nameof(DropChampionsHeader), nameof(DropRegularHeader), nameof(DropChestsText), nameof(DropPoolsText), nameof(DropSummary) }) OnPropertyChanged(n);
+    }
+
+    public void ShowDropsFor(ItemRecord item)
+    {
+        _dropSearch = item.Name; OnPropertyChanged(nameof(DropSearch));
+        RefreshDropItems();
+        SelectedDropItem = DropItems.FirstOrDefault(x => x.RecordPath == item.RecordPath) ?? DropItems.FirstOrDefault();
+    }
+
+    private bool _showDropSummary = true;
+    public bool ShowDropSummary { get => _showDropSummary; set { if (Set(ref _showDropSummary, value)) OnPropertyChanged(nameof(HasDropText)); } }
     private SetIndex _setIndex = SetIndex.Empty;
     private DropIndex _dropIndex = DropIndex.Empty;
     public string DropText => _selectedItem is null ? "" : _dropIndex.Describe(_selectedItem.RecordPath);
-    public bool HasDropText => DropText.Length > 0;
+    public bool HasDropText => _showDropSummary && DropText.Length > 0;
     public IReadOnlyList<ItemRecord> SelectedSetPieces => _setIndex.PiecesOf(_selectedItem);
     public bool HasSet => SelectedSetPieces.Count > 1;
     public string SetText => !HasSet ? "" : $"{_selectedItem!.SetName} ({SelectedSetPieces.Count} pieces)\n" + string.Join("\n", SelectedSetPieces.Select(p => "• " + p.Name + (p.Slot.Length > 0 ? " — " + p.Slot : "")));
@@ -133,6 +225,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var (resolved, setIndex) = SetIndex.Build(BlueprintResolver.Apply(document.Items), document.SetRecords);
         _setIndex = setIndex;
         _dropIndex = new DropIndex(document.LootNodes);
+        _selectedDropItem = null;
         Items.Clear();
         foreach (var item in resolved) Items.Add(item);
         Blueprints.Clear();
@@ -140,28 +233,18 @@ public sealed class MainViewModel : INotifyPropertyChanged
         {
             if (item.Category == "Blueprints") Blueprints.Add(item);
         }
-        Categories.Clear(); Categories.Add("All Categories");
-        foreach (var value in document.Items.Select(x => x.Category).Distinct().Order()) Categories.Add(value);
-        Sources.Clear(); Sources.Add("All Content");
-        foreach (var value in document.Items.Select(x => x.Source).Distinct().Order()) Sources.Add(value);
-        Slots.Clear(); Slots.Add("All Types");
-        foreach (var value in document.Items.Select(x => x.Slot).Where(x => x.Length > 0).Distinct().Order()) Slots.Add(value);
-        DamageOptions.Clear(); DamageOptions.Add("Any Damage");
-        foreach (var value in document.Items.SelectMany(x => x.DamageTags.Split(';', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order()) DamageOptions.Add(value);
-        ResistOptions.Clear(); ResistOptions.Add("Any Resistance");
-        foreach (var value in document.Items.SelectMany(x => x.ResistTags.Split(';', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order()) ResistOptions.Add(value);
-        _selectedSlot = "All Types"; _selectedDamage = "Any Damage"; _selectedResist = "Any Resistance";
-        OnPropertyChanged(nameof(SelectedSlot)); OnPropertyChanged(nameof(SelectedDamage)); OnPropertyChanged(nameof(SelectedResist));
-        _selectedCategory = "All Categories";
-        _selectedSource = "All Content";
-        OnPropertyChanged(nameof(SelectedCategory));
-        OnPropertyChanged(nameof(SelectedSource));
+        _selectedCategory = "All Categories"; _selectedSource = "All Content"; _selectedSlot = "All Types"; _selectedDamage = "Any Damage"; _selectedResist = "Any Resistance";
+        Categories.Clear(); Slots.Clear(); DamageOptions.Clear(); ResistOptions.Clear(); Sources.Clear();   // refilled by RebuildFilterOptions
+        RebuildFilterOptions();
+        FillBlueprintOptions();
+        OnPropertyChanged(nameof(SelectedCategory)); OnPropertyChanged(nameof(SelectedSource)); OnPropertyChanged(nameof(SelectedSlot)); OnPropertyChanged(nameof(SelectedDamage)); OnPropertyChanged(nameof(SelectedResist));
         RefreshFilteredItems();
         OnPropertyChanged(nameof(ItemCountText));
         SelectedItem ??= FilteredItems.FirstOrDefault();
         RefreshAffixes();
         SelectedBlueprint ??= FilteredBlueprints.FirstOrDefault();
         OnPropertyChanged(nameof(BlueprintCountText));
+        RefreshDropItems();
     }
 
     public void SetQuestTokens(IEnumerable<QuestTokenRecord> tokens)
@@ -192,7 +275,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void RefreshFilteredBlueprints()
     {
         FilteredBlueprints.Clear();
-        foreach (var item in Blueprints.Where(x => Matches(x, BlueprintSearch)).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
+        foreach (var item in Blueprints.Where(x => Matches(x, BlueprintSearch) && (_bpType == "All Types" || x.BlueprintType == _bpType) && (_bpKind == "All Groups" || x.BlueprintKind == _bpKind) && (_bpSource == "All Content" || x.Source == _bpSource)).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase))
             FilteredBlueprints.Add(item);
     }
 
@@ -203,19 +286,34 @@ public sealed class MainViewModel : INotifyPropertyChanged
             FilteredQuestTokens.Add(token);
     }
 
-    private bool FilterItem(ItemRecord item)
+    private bool FilterItem(ItemRecord item) => FilterItem(item, "", true);
+
+    private bool FilterItem(ItemRecord item, string skip, bool useSearch)
     {
-        if (SelectedCategory != "All Categories" && item.Category != SelectedCategory) return false;
-        if (SelectedSource != "All Content" && item.Source != SelectedSource) return false;
-        if (SelectedSlot != "All Types" && item.Slot != SelectedSlot) return false;
-        if (SelectedDamage != "Any Damage" && !item.DamageTags.Split(';').Contains(SelectedDamage)) return false;
-        if (SelectedResist != "Any Resistance" && !item.ResistTags.Split(';').Contains(SelectedResist)) return false;
-        if (string.IsNullOrWhiteSpace(SearchText)) return true;
+        if (skip != "category" && SelectedCategory != "All Categories" && item.Category != SelectedCategory) return false;
+        if (skip != "source" && SelectedSource != "All Content" && item.Source != SelectedSource) return false;
+        if (skip != "slot" && SelectedSlot != "All Types" && item.Slot != SelectedSlot) return false;
+        if (skip != "damage" && SelectedDamage != "Any Damage" && !item.DamageTags.Split(';').Contains(SelectedDamage)) return false;
+        if (skip != "resist" && SelectedResist != "Any Resistance" && !item.ResistTags.Split(';').Contains(SelectedResist)) return false;
+        if (int.TryParse(_levelFrom, out var from) && from > 0 && item.LevelRequirement < from) return false;
+        if (int.TryParse(_levelTo, out var to) && to > 0 && item.LevelRequirement > to) return false;
+        if (!useSearch || string.IsNullOrWhiteSpace(SearchText)) return true;
         return item.Name.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase) ||
                item.RecordPath.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                item.Classification.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                item.Properties.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
                item.SetName.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase);
+    }
+
+    private void FillBlueprintOptions()
+    {
+        static void Put(ObservableCollection<string> list, string all, IEnumerable<string> values)
+        { list.Clear(); list.Add(all); foreach (var v in values.Where(v => v.Length > 0).Distinct().Order()) list.Add(v); }
+        Put(BlueprintTypes, "All Types", Blueprints.Select(x => x.BlueprintType));
+        Put(BlueprintKinds, "All Groups", Blueprints.Select(x => x.BlueprintKind));
+        Put(BlueprintSources, "All Content", Blueprints.Select(x => x.Source));
+        _bpType = "All Types"; _bpKind = "All Groups"; _bpSource = "All Content";
+        OnPropertyChanged(nameof(SelectedBlueprintType)); OnPropertyChanged(nameof(SelectedBlueprintKind)); OnPropertyChanged(nameof(SelectedBlueprintSource));
     }
 
     private static bool Matches(ItemRecord item, string search) => string.IsNullOrWhiteSpace(search) ||

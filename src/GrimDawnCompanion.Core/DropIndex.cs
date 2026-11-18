@@ -11,6 +11,7 @@ public sealed class DropIndex
     private readonly Dictionary<string, List<(LootNode Parent, int Index)>> _parents = new(StringComparer.Ordinal);
     public static DropIndex Empty { get; } = new([]);
     public bool IsEmpty => _parents.Count == 0;
+    public bool IsKnown(string itemPath) => _parents.ContainsKey(itemPath);
 
     public DropIndex(IEnumerable<LootNode> nodes)
     {
@@ -25,40 +26,50 @@ public sealed class DropIndex
 
     private readonly record struct Hit(string Kind, string Label, int MinLevel, int MaxLevel);
 
-    public string Describe(string itemPath)
+    /// <summary>The full result for one item: every monster by class, chests, and loot pools with their level range.</summary>
+    public sealed record DropInfo(IReadOnlyList<string> Bosses, IReadOnlyList<string> Heroes, IReadOnlyList<string> Champions, IReadOnlyList<string> Regular,
+        IReadOnlyList<string> Chests, IReadOnlyList<string> Pools)
     {
-        if (!_parents.ContainsKey(itemPath)) return "";
+        public int MonsterCount => Bosses.Count + Heroes.Count + Champions.Count + Regular.Count;
+        public static DropInfo None { get; } = new([], [], [], [], [], []);
+    }
+
+    public DropInfo Analyse(string itemPath)
+    {
+        if (!_parents.ContainsKey(itemPath)) return DropInfo.None;
         var hits = new List<Hit>();
         var budget = 60000;
         Walk(itemPath, 0, int.MaxValue, [], hits, ref budget, 0);
-        if (hits.Count == 0) return "";
-        var sb = new StringBuilder();
-        var chests = hits.Where(h => h.Kind == "chest").GroupBy(h => h.Label).Select(g => g.Key).Order().ToList();
-        if (chests.Count > 0) sb.AppendLine("Chests: " + Cap(chests, 8));
-        var random = hits.Where(h => h.Kind == "random").GroupBy(h => h.Label)
-            .Select(g => (Label: g.Key, Min: g.Min(h => h.MinLevel), Max: g.Max(h => h.MaxLevel)))
-            .OrderBy(x => IsGeneric(x.Label) ? 1 : 0).ThenBy(x => x.Min).ThenBy(x => x.Label).ToList();
         var monsters = hits.Where(h => h.Kind == "monster").Select(h => { var i = h.Label.IndexOf('|'); return (Class: h.Label[..i], Name: h.Label[(i + 1)..]); }).Distinct().ToList();
-        static string Plural(int n, string word) => $"{n} {word}";
-        var bosses = monsters.Where(m => m.Class is "SuperBoss" or "Boss" or "Quest").Select(m => m.Name).Distinct().Order().ToList();
-        var heroes = monsters.Where(m => m.Class == "Hero").Select(m => m.Name).Distinct().Order().ToList();
-        var champions = monsters.Where(m => m.Class == "Champion").Select(m => m.Name).Distinct().ToList();
-        var commons = monsters.Where(m => m.Class == "Common").Select(m => m.Name).Distinct().ToList();
-        var total = monsters.Select(m => m.Name).Distinct().Count();
-        if (total > 0 && total <= 40)
+        List<string> Names(Func<string, bool> classes) => monsters.Where(m => classes(m.Class)).Select(m => m.Name).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+        var pools = hits.Where(h => h.Kind == "random").GroupBy(h => h.Label)
+            .Select(g => (Label: g.Key, Min: g.Min(h => h.MinLevel), Max: g.Max(h => h.MaxLevel))).OrderBy(x => x.Min).ThenBy(x => x.Label)
+            .Select(x => $"{x.Label} (level {Range(x.Min, x.Max)})").ToList();
+        return new DropInfo(Names(c => c is "SuperBoss" or "Boss" or "Quest"), Names(c => c == "Hero"), Names(c => c == "Champion"), Names(c => c == "Common"),
+            hits.Where(h => h.Kind == "chest").Select(h => h.Label).Distinct().Order().ToList(), pools);
+    }
+
+    /// <summary>Short text for the catalog details: monsters only (chests and loot pools are in the detail page).</summary>
+    public string Describe(string itemPath)
+    {
+        if (!_parents.ContainsKey(itemPath)) return "";
+        var d = Analyse(itemPath);
+        var total = d.MonsterCount;
+        if (total == 0) return d.Chests.Count + d.Pools.Count > 0 ? "No monster in the game data drops it directly (chests and loot pools only: see 'Where It Drops')." : "";
+        var sb = new StringBuilder();
+        if (total <= 40)
         {
-            if (bosses.Count > 0) sb.AppendLine("Bosses and quest monsters: " + Cap(bosses, 10));
-            if (heroes.Count > 0) sb.AppendLine("Heroes: " + Cap(heroes, 8));
-            if (champions.Count + commons.Count > 0)
-                sb.AppendLine("Also dropped by: " + Cap(champions.Concat(commons).Distinct().Order().ToList(), 10) + ".");
+            if (d.Bosses.Count > 0) sb.AppendLine("Bosses and quest monsters: " + Cap(d.Bosses.ToList(), 8));
+            if (d.Heroes.Count > 0) sb.AppendLine("Heroes: " + Cap(d.Heroes.ToList(), 6));
+            var others = d.Champions.Concat(d.Regular).Distinct().Order().ToList();
+            if (others.Count > 0) sb.AppendLine("Also dropped by: " + Cap(others, 8) + ".");
         }
-        else if (total > 40)
+        else
         {
-            var parts = new[] { bosses.Count > 0 ? Plural(bosses.Count, "bosses/quest monsters") : "", heroes.Count > 0 ? Plural(heroes.Count, "heroes") : "", champions.Count > 0 ? Plural(champions.Count, "champions") : "", commons.Count > 0 ? Plural(commons.Count, "regular types") : "" }.Where(x => x.Length > 0);
+            var parts = new[] { d.Bosses.Count > 0 ? $"{d.Bosses.Count} bosses/quest monsters" : "", d.Heroes.Count > 0 ? $"{d.Heroes.Count} heroes" : "", d.Champions.Count > 0 ? $"{d.Champions.Count} champions" : "", d.Regular.Count > 0 ? $"{d.Regular.Count} regular types" : "" }.Where(x => x.Length > 0);
             sb.AppendLine($"Common drop: {total} monster types can drop it ({string.Join(", ", parts)}).");
-            if (bosses.Count > 0) sb.AppendLine("Examples: " + Cap(bosses, 4) + ".");
+            if (d.Bosses.Count > 0) sb.AppendLine("Examples: " + string.Join("; ", d.Bosses.Take(4)) + (d.Bosses.Count > 4 ? "; …" : "") + ".");
         }
-        if (random.Count > 0) sb.AppendLine("Random loot pools: " + Cap(random.Select(x => $"{x.Label} (level {Range(x.Min, x.Max)})").ToList(), 8));
         return sb.ToString().TrimEnd();
     }
 

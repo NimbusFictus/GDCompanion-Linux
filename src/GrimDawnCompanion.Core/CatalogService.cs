@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 15;
+    public const int CurrentSchema = 16;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -281,7 +281,7 @@ public sealed partial class CatalogService
         if (!IsItemRecordLocation(relative) || IsExcluded(relative)) return null;
         string className = "", nameTag = "", descriptionTag = "", classification = "", template = "", itemSkill = "";
         var itemLevel = 0;
-        int levelRequirement = 0; string setPath = "";
+        int levelRequirement = 0; string setPath = "", petBonus = "";
         var bp = new Dictionary<string, string>(StringComparer.Ordinal);
         var numbers = new Dictionary<string, double>(StringComparer.Ordinal);
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -301,6 +301,7 @@ public sealed partial class CatalogService
                 case "itemClassification": classification = value; break;
                 case "itemLevel": int.TryParse(value.Split('.')[0], out itemLevel); break;
                 case "templateName": template = value; break;
+                case "petBonusName": petBonus = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
                 case "itemSetName": setPath = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
                 case "levelRequirement": int.TryParse(value.Split('.')[0], out levelRequirement); break;
                 case "itemSkillName": itemSkill = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
@@ -324,9 +325,9 @@ public sealed partial class CatalogService
         var hasName = tags.TryGetValue(displayTag, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized));
         var name = hasName ? CleanMarkup(localized!) : Humanize(Path.GetFileNameWithoutExtension(relative));
         if (string.IsNullOrWhiteSpace(name)) name = relative;
-        return InternalGearLabels.Apply(new ItemRecord(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill),
+        return InternalGearLabels.Apply(new ItemRecord(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill, petBonus), PetBonus=petBonus,
             Slot=SlotFor(className), LevelRequirement=levelRequirement,
-            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers), Blueprint=BlueprintFrom(bp), SetPath=setPath}.WithWeaponDps(className, numbers));
+            DamageTags=DamageTagsFor(numbers) + (petBonus.Length > 0 ? ";Pets" : ""), ResistTags=ResistTagsFor(numbers), Blueprint=BlueprintFrom(bp), SetPath=setPath}.WithWeaponDps(className, numbers));
     }
 
 
@@ -353,7 +354,7 @@ public sealed partial class CatalogService
         ("defensiveProtectionModifier","Armor"),("skillCooldownReduction","Cooldown Reduction"),
     };
 
-    private static string SummarizeProperties(IReadOnlyDictionary<string, double> n, IReadOnlyDictionary<string, string> t, string skillPath)
+    private static string SummarizeProperties(IReadOnlyDictionary<string, double> n, IReadOnlyDictionary<string, string> t, string skillPath, string petBonus = "")
     {
         static string Num(double v) => Math.Round(v).ToString(System.Globalization.CultureInfo.InvariantCulture);
         static string Sign(double v) => v > 0 ? "+" : "";
@@ -417,6 +418,7 @@ public sealed partial class CatalogService
         }
         if (granted.Count > 0) parts.Add("Skills: " + string.Join(", ", granted));
         if (!string.IsNullOrEmpty(skillPath)) parts.Add("Item skill: \u0001" + skillPath + "\u0002");
+        if (!string.IsNullOrEmpty(petBonus)) parts.Add("Pet bonus: \u0001" + petBonus + "\u0002");
         if (t.TryGetValue("skillName", out var useSkill) && useSkill.Length > 0) parts.Add("Use: \u0001" + useSkill + "\u0002");
         return string.Join(" | ", parts);
     }

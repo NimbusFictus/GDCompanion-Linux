@@ -121,6 +121,7 @@ public partial class MainWindow : Window
             RefreshAutomationStatus();
             StartAutoConnectTimer();
             LoadSpawnProfiles();
+            RestoreTableLayouts();
             NavigationQuestBox.IsChecked = _settings.ShowActiveQuestMarkers;
             NavigationPoiBox.IsChecked = _settings.ShowPointOfInterestMarkers;
             foreach (var box in PoiTypesPanel.Children.OfType<CheckBox>())
@@ -974,6 +975,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (_shutdownStarted) return;
         _shutdownStarted = true;
+        await SaveTableLayoutsAsync();
         StopBookmarkHotkeys();
         SuspendGameplayAssistUi();
         try
@@ -1026,14 +1028,23 @@ public partial class MainWindow : Window
     private void ShowNavigation(object sender, RoutedEventArgs e) => ShowPage(NavigationPage, "Navigation", "Track quest objectives and points of interest, or return to saved locations.", NavigationNav);
     private void ShowUtilities(object sender, RoutedEventArgs e) => ShowPage(UtilitiesPage, "Character Utilities", "Character and progression tools.", UtilitiesNav);
     private void ShowCompatibility(object sender, RoutedEventArgs e) => ShowPage(CompatibilityPage, "Compatibility", "Patch-aware symbol verification and local module fingerprints.", CompatibilityNav);
+    private void ShowDrops(object sender, RoutedEventArgs e) =>
+        ShowPage(DropsPage, "Where It Drops", "Which bosses and monsters drop an item (from the game's monster and loot data).", DropsNav);
+
+    private void OpenDropsPage(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedItem is { } item) _viewModel.ShowDropsFor(item);
+        ShowDrops(sender, e);
+    }
+
     private void ShowSettings(object sender, RoutedEventArgs e) { RefreshBackupList(); ShowPage(SettingsPage, "Settings", "Choose the installed game directory and review the safety model.", SettingsNav); }
 
     private void ShowPage(Control page, string title, string subtitle, Button active)
     {
-        var pages = new Control[] { CatalogPage, ProfilesPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage };
+        var pages = new Control[] { CatalogPage, DropsPage, ProfilesPage, NavigationPage, UtilitiesPage, CompatibilityPage, SettingsPage };
         foreach (var element in pages)
             if (element is not null) element.IsVisible = element == page;
-        var navs = new[] { CatalogNav, ProfilesNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav };
+        var navs = new[] { CatalogNav, DropsNav, ProfilesNav, NavigationNav, UtilitiesNav, CompatibilityNav, SettingsNav };
         var accent = new SolidColorBrush(Color.Parse("#163F43"));
         foreach (var button in navs)
             if (button is not null) button.Background = button == active ? accent : Brushes.Transparent;
@@ -1167,11 +1178,14 @@ public partial class MainWindow : Window
     }
 }
 
+internal sealed record ColumnLayout(string Header, int Index, double Width);
+
 internal sealed class AppSettings
 {
     private static readonly string PathName = Path.Combine(CompanionDataPaths.DirectoryPath, "settings.json");
     public string? GameDirectory { get; set; }
     public bool AutoUnbridgeOnExit { get; set; } = true;
+    public Dictionary<string, List<ColumnLayout>> TableLayouts { get; set; } = new();
     public bool AutoConnect { get; set; }
     public bool StartWithGame { get; set; }
     public bool ShowActiveQuestMarkers { get; set; } = true;

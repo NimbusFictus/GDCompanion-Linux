@@ -4,7 +4,7 @@
         x:Class="GrimDawnCompanion.App.MainWindow"
         Title="GDCompanion" Width="1380" Height="860" MinWidth="1080" MinHeight="680"
         WindowStartupLocation="CenterScreen" Background="{StaticResource AppBackground}"
-        SystemDecorations="None" CanResize="True"
+        SystemDecorations="BorderOnly" CanResize="True"
         x:Name="MainWindowRoot">
   <Grid>
     <Grid.RowDefinitions><RowDefinition Height="44"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -62,13 +62,14 @@
         </StackPanel>
         <StackPanel Grid.Row="2">
           <Button x:Name="CatalogNav" Classes="nav" Content="⌕   Item Catalog" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
+          <Button x:Name="DropsNav" Classes="nav" Content="◎   Where It Drops" Click="ShowDrops"/>
           <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
-          <Button x:Name="NavigationNav" Classes="nav" Content="Navigation" Click="ShowNavigation"/>
+          <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
           <Button x:Name="CompatibilityNav" Classes="nav" Content="✓   Compatibility" Click="ShowCompatibility"/>
           <Button x:Name="SettingsNav" Classes="nav" Content="⚙   Settings" Click="ShowSettings"/>
         </StackPanel>
-        <Border Grid.Row="3" Classes="card" Padding="14">
+        <Border Grid.Row="3" Classes="card" Padding="14" ToolTip.Tip="{Binding StatusDetail}">
           <StackPanel>
             <DockPanel><Ellipse Width="8" Height="8" Fill="{StaticResource Accent}" Margin="0,0,8,0"/><TextBlock Text="{Binding StatusTitle}" FontWeight="SemiBold"/></DockPanel>
             <TextBlock Text="{Binding StatusDetail}" Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0" MaxHeight="46"/>
@@ -96,30 +97,32 @@
         <Grid x:Name="CatalogPage">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="140"/><ColumnDefinition Width="140"/><ColumnDefinition Width="140"/><ColumnDefinition Width="150"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBox Grid.Column="0" Text="{Binding SearchText}" ToolTip.Tip="Search item name, DBR path, classification or properties" Margin="0,0,10,0"/>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="0.55*"/><ColumnDefinition Width="0.55*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox Grid.Column="0" Text="{Binding SearchText}" Watermark="Search" ToolTip.Tip="Search item name, DBR path, classification, properties or set name" Margin="0,0,8,0"/>
             <ComboBox x:Name="CategoryFilter" Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Margin="0,0,8,0" HorizontalAlignment="Stretch"/>
             <ComboBox x:Name="SlotFilter" Grid.Column="2" ItemsSource="{Binding Slots}" SelectedItem="{Binding SelectedSlot}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Equipment slot or item type"/>
-            <ComboBox x:Name="DamageFilter" Grid.Column="3" ItemsSource="{Binding DamageOptions}" SelectedItem="{Binding SelectedDamage}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Items that deal or boost this damage type"/>
+            <ComboBox x:Name="DamageFilter" Grid.Column="3" ItemsSource="{Binding DamageOptions}" SelectedItem="{Binding SelectedDamage}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Items that deal or boost this damage type, or 'Pets' for items with a pet bonus"/>
             <ComboBox x:Name="ResistFilter" Grid.Column="4" ItemsSource="{Binding ResistOptions}" SelectedItem="{Binding SelectedResist}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Items that grant this resistance"/>
-            <ComboBox x:Name="SourceFilter" Grid.Column="5" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" Margin="0,0,14,0" HorizontalAlignment="Stretch"/>
-            <TextBlock Grid.Column="6" Text="{Binding ItemCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+            <ComboBox x:Name="SourceFilter" Grid.Column="5" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" Margin="0,0,8,0" HorizontalAlignment="Stretch"/>
+            <TextBox Grid.Column="6" Text="{Binding LevelFrom}" Watermark="Lvl from" ToolTip.Tip="Lowest level required to equip" Margin="0,0,6,0"/>
+            <TextBox Grid.Column="7" Text="{Binding LevelTo}" Watermark="Lvl to" ToolTip.Tip="Highest level required to equip" Margin="0,0,12,0"/>
+            <TextBlock Grid.Column="8" Text="{Binding ItemCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
           </Grid>
           <Grid Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
             <Border Classes="card" Padding="0" ClipToBounds="True">
-              <DataGrid ItemsSource="{Binding FilteredItems}" SelectedItem="{Binding SelectedItem}" SelectionMode="Single" AutoGenerateColumns="False">
+              <DataGrid x:Name="ItemGrid" ItemsSource="{Binding FilteredItems}" SelectedItem="{Binding SelectedItem}" SelectionMode="Single" AutoGenerateColumns="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True">
                 <DataGrid.Columns>
                   <DataGridTextColumn Header="ITEM" Binding="{Binding Name}" Width="1.8*"/>
                   <DataGridTextColumn Header="TYPE" Binding="{Binding Slot}" Width="0.9*"/>
-                  <DataGridTextColumn Header="REQ LV" Binding="{Binding LevelRequirement}" Width="70"/>
+                  <DataGridTextColumn Header="REQ. LEVEL" Binding="{Binding LevelRequirement}" Width="90"/>
                   <DataGridTextColumn Header="SET" Binding="{Binding SetName}" Width="0.9*"/>
                   <DataGridTextColumn Header="DPS" Binding="{Binding DpsText}" SortMemberPath="Dps" Width="65"/>
                   <DataGridTextColumn Header="DMG/HIT" Binding="{Binding DamagePerHitText}" SortMemberPath="DamagePerHit" Width="80"/>
-                  <DataGridTextColumn Header="PROPERTIES" Binding="{Binding Properties}" Width="2.4*"/>
+                  <DataGridTemplateColumn Header="PROPERTIES" Width="2.4*" SortMemberPath="Properties"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding Properties}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding Properties}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
                   <DataGridTextColumn Header="RARITY" Binding="{Binding Classification}" Width="0.7*"/>
                   <DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="1*"/>
-                  <DataGridTextColumn Header="LEVEL" Binding="{Binding ItemLevel}" Width="60"/>
+                  <DataGridTextColumn Header="ITEM LEVEL" Binding="{Binding ItemLevel}" Width="90"/>
                 </DataGrid.Columns>
               </DataGrid>
             </Border>
@@ -137,10 +140,11 @@
                     <TextBlock Text="Properties" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                     <TextBlock Text="{Binding SelectedItem.Properties}" TextWrapping="Wrap" Margin="0,4,0,14"/>
                     <TextBlock Text="{Binding SelectedItem.DpsBreakdown}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,-6,0,14"/>
+                    <CheckBox Content="Show where it drops" IsChecked="{Binding ShowDropSummary}" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,6"/>
                     <StackPanel IsVisible="{Binding HasDropText}" Margin="0,0,0,14">
                       <TextBlock Text="Where it drops" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
-                      <TextBlock Text="{Binding DropText}" TextWrapping="Wrap" Margin="0,4,0,4"/>
-                      <TextBlock Text="Level = the monster or area level the entry applies to. The data names the loot tables and chests, not the individual monsters (boss tables carry the boss name)." Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap"/>
+                      <TextBlock Text="{Binding DropText}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                      <Button Classes="secondary" Content="Full list: Where It Drops" Click="OpenDropsPage" HorizontalAlignment="Left"/>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding HasSet}" Margin="0,0,0,14">
                       <TextBlock Text="Item Set" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
@@ -170,6 +174,36 @@
               </Grid>
             </Border>
           </Grid>
+        </Grid>
+
+        <!-- Where It Drops -->
+        <Grid x:Name="DropsPage" IsVisible="False">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBox Text="{Binding DropSearch}" Watermark="Item name, set or type" Margin="0,0,0,10"/>
+              <ListBox Grid.Row="1" ItemsSource="{Binding DropItems}" SelectedItem="{Binding SelectedDropItem}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Foreground="{StaticResource SecondaryText}" FontSize="11"><Run Text="{Binding Slot}"/><Run Text="  •  level "/><Run Text="{Binding LevelRequirement}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="2" Text="{Binding DropItemCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel>
+                <TextBlock Text="{Binding SelectedDropItem.Name, TargetNullValue=Where does it drop?}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding DropSummary}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+                <Expander Header="{Binding DropBossesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropBosses}" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropHeroesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropHeroes}" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropChampionsHeader}" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropChampions}" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropRegularHeader}" Margin="0,0,0,6"><ListBox ItemsSource="{Binding DropRegular}" MaxHeight="320"/></Expander>
+                <CheckBox Content="Also show chests and loot pools (technical, hard to read)" IsChecked="{Binding ShowDropTechnical}" Foreground="{StaticResource PrimaryText}" Margin="0,12,0,6"/>
+                <TextBlock Text="{Binding DropChestsText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                <TextBlock Text="{Binding DropPoolsText}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
         </Grid>
 
         <!-- Spawn Profiles -->
@@ -421,9 +455,9 @@
             <Grid Margin="0,18,0,0">
               <Border Classes="card" Padding="0" ClipToBounds="True">
                 <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                  <StackPanel Margin="18"><TextBlock Text="Crafting Blueprints" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Search installed recipes and spawn a blueprint. Use it from the character's inventory to learn it." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,5,0,12"/><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding BlueprintCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="10,0,0,0"/><TextBox Text="{Binding BlueprintSearch}" ToolTip.Tip="Search blueprints"/></DockPanel></StackPanel>
+                  <StackPanel Margin="18"><TextBlock Text="Crafting Blueprints" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Search installed recipes and spawn a blueprint. Use it from the character's inventory to learn it." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,5,0,12"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Text="{Binding BlueprintSearch}" Watermark="Search name, created item or ingredient" ToolTip.Tip="Search blueprints" Margin="0,0,8,0"/><ComboBox Grid.Column="1" ItemsSource="{Binding BlueprintTypes}" SelectedItem="{Binding SelectedBlueprintType}" HorizontalAlignment="Stretch" Margin="0,0,8,0" ToolTip.Tip="Type of the item the blueprint creates"/><ComboBox Grid.Column="2" ItemsSource="{Binding BlueprintKinds}" SelectedItem="{Binding SelectedBlueprintKind}" HorizontalAlignment="Stretch" Margin="0,0,8,0" ToolTip.Tip="Group of the recipe in the game files"/><ComboBox Grid.Column="3" ItemsSource="{Binding BlueprintSources}" SelectedItem="{Binding SelectedBlueprintSource}" HorizontalAlignment="Stretch" Margin="0,0,12,0"/><TextBlock Grid.Column="4" Text="{Binding BlueprintCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/></Grid></StackPanel>
 
-                  <DataGrid Grid.Row="1" ItemsSource="{Binding FilteredBlueprints}" SelectedItem="{Binding SelectedBlueprint}" AutoGenerateColumns="False"><DataGrid.Columns><DataGridTextColumn Header="BLUEPRINT" Binding="{Binding Name}" Width="1.6*"/><DataGridTextColumn Header="CREATES" Binding="{Binding BlueprintCreates}" Width="1.6*"/><DataGridTextColumn Header="INGREDIENTS" Binding="{Binding BlueprintIngredients}" Width="2.2*"/><DataGridTextColumn Header="COST" Binding="{Binding BlueprintCost}" Width="1.1*"/><DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="*"/></DataGrid.Columns></DataGrid>
+                  <DataGrid x:Name="BlueprintGrid" Grid.Row="1" ItemsSource="{Binding FilteredBlueprints}" SelectedItem="{Binding SelectedBlueprint}" AutoGenerateColumns="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"><DataGrid.Columns><DataGridTextColumn Header="BLUEPRINT" Binding="{Binding Name}" Width="1.6*"/><DataGridTemplateColumn Header="CREATES" Width="1.6*" SortMemberPath="BlueprintCreates"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BlueprintCreates}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding BlueprintCreates}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="TYPE" Binding="{Binding BlueprintType}" Width="0.9*"/><DataGridTextColumn Header="GROUP" Binding="{Binding BlueprintKind}" Width="0.8*"/><DataGridTemplateColumn Header="INGREDIENTS" Width="2.2*" SortMemberPath="BlueprintIngredients"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BlueprintIngredients}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding BlueprintIngredients}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="COST" Binding="{Binding BlueprintCost}" Width="1.1*"/><DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="*"/></DataGrid.Columns></DataGrid>
                   <StackPanel Grid.Row="2" Margin="18"><TextBlock Text="{Binding SelectedBlueprint.RecordPath}" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap"/><Button Classes="primary" Content="Spawn Selected Blueprint" Click="SpawnBlueprint" Margin="0,12,0,0"/></StackPanel>
                 </Grid>
               </Border>
@@ -479,7 +513,7 @@
             <StackPanel>
               <TextBlock Text="Companion Data" FontSize="19" FontWeight="SemiBold"/>
               <TextBlock Text="Rebuild the item catalogue and refresh compatibility, quest and navigation data from the installed game files. This may take some time." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
-              <Button x:Name="ForceRefreshDataButton" Classes="secondary" Content="Force Refresh Data" Click="RefreshData" HorizontalAlignment="Left"/>
+              <WrapPanel><Button x:Name="ForceRefreshDataButton" Classes="secondary" Content="Force Refresh Data" Click="RefreshData" Margin="0,0,12,0"/><Button Classes="secondary" Content="Reset Table Layouts" Click="ResetTableLayouts" ToolTip.Tip="Columns of the item catalog and the blueprints go back to the default order and width (after a restart)"/></WrapPanel>
             </StackPanel>
           </Border>
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">

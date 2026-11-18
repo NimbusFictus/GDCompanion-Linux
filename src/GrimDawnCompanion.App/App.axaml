@@ -94,7 +94,7 @@
         <Setter.Value>
           <ControlTemplate>
             <Border x:Name="TitleButtonSurface" Background="{TemplateBinding Background}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}"/>
             </Border>
           </ControlTemplate>
         </Setter.Value>
@@ -120,7 +120,7 @@
         <Setter.Value>
           <ControlTemplate>
             <Border x:Name="CloseButtonSurface" Background="{TemplateBinding Background}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{TemplateBinding Foreground}" FontSize="{TemplateBinding FontSize}"/>
             </Border>
           </ControlTemplate>
         </Setter.Value>

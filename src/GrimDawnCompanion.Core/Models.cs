@@ -47,6 +47,11 @@ public sealed record ItemRecord(
     [JsonIgnore] public string DpsText => Dps > 0 ? Dps.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "";
     [JsonIgnore] public string DamagePerHitText => DamagePerHit > 0 ? DamagePerHit.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) : "";
     public BlueprintInfo? Blueprint { get; init; }
+    /// <summary>Record path of the pet bonus skill the item grants ("Bonus to all pets"), "" when none.</summary>
+    public string PetBonus { get; init; } = "";
+    /// <summary>For blueprints: the group of the recipe (folder under crafting/blueprints) and the type of the item it creates.</summary>
+    [JsonIgnore] public string BlueprintKind { get { var i = RecordPath.IndexOf("/blueprints/", StringComparison.Ordinal); if (i < 0) return ""; var rest = RecordPath[(i + 12)..]; var j = rest.IndexOf('/'); return j > 0 ? char.ToUpperInvariant(rest[0]) + rest[1..j] : ""; } }
+    [JsonIgnore] public string BlueprintType { get; init; } = "";
     /// <summary>Record path of the item set this item belongs to (itemSetName), "" when none.</summary>
     public string SetPath { get; init; } = "";
     [JsonIgnore] public string SetName { get; init; } = "";

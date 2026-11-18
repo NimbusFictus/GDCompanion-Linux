@@ -9,6 +9,8 @@ public static class BlueprintResolver
     public static List<ItemRecord> Apply(IReadOnlyList<ItemRecord> items)
     {
         var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var slots = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var item in items) if (item.Slot.Length > 0) slots.TryAdd(item.RecordPath, item.Slot);
         foreach (var item in items)
             if (!item.NameUnavailable || !names.ContainsKey(item.RecordPath)) names[item.RecordPath] = item.Name;
         var result = new List<ItemRecord>(items.Count);
@@ -23,7 +25,8 @@ public static class BlueprintResolver
             parts.Add("Creates: " + creates);
             if (ingredients.Length > 0) parts.Add("Ingredients: " + ingredients);
             if (cost.Length > 0) parts.Add("Cost: " + cost);
-            result.Add(item with { Properties = string.Join(" | ", parts), BlueprintCreates = creates, BlueprintIngredients = ingredients, BlueprintCost = cost });
+            var resultType = bp.ResultPath.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(r => slots.GetValueOrDefault(r.Trim(), "")).FirstOrDefault(x => x.Length > 0) ?? "";
+            result.Add(item with { Properties = string.Join(" | ", parts), BlueprintType = resultType, BlueprintCreates = creates, BlueprintIngredients = ingredients, BlueprintCost = cost });
         }
         return result;
     }
