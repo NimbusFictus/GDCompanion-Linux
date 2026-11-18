@@ -65,6 +65,7 @@ public sealed class MonsterLocator
     {
         foreach (var p in placements)
         {
+            _all.Add(p);
             if (!_byRecord.TryGetValue(p.Record, out var list)) _byRecord[p.Record] = list = [];
             list.Add(p);
         }
@@ -80,6 +81,8 @@ public sealed class MonsterLocator
     }
 
     public bool IsEmpty => _byRecord.Count == 0;
+    private readonly List<Placement> _all = [];
+    public IReadOnlyList<Placement> All => _all;
 
     /// <summary>How many different monster records a group can end up spawning (cached, capped).</summary>
     private int PossibleMonsters(string proxy)

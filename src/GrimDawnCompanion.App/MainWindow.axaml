@@ -202,6 +202,7 @@
                 <WrapPanel>
                   <Button Classes="secondary" Content="Pin Selected on Radar" Click="PinSelectedMonsters" Margin="0,0,8,6"/>
                   <Button Classes="secondary" Content="Pin All Bosses and Heroes" Click="PinAllBossesAndHeroes" Margin="0,0,8,6"/>
+                  <Button Classes="secondary" Content="Pin Monsters Near Me (test)" Click="PinNearMe" ToolTip.Tip="Pins every monster and spawn group within 120 units of your character, to check the pins on the radar and the big map" Margin="0,0,8,6"/>
                   <Button Classes="secondary" Content="Clear Pins" Click="ClearMonsterPins" Margin="0,0,8,6"/>
                 </WrapPanel>
                 <TextBlock x:Name="DropPinStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>

@@ -62,4 +62,33 @@ public partial class MainWindow
         catch (Exception ex) { DropPinStatusText.Text = "Could not read the positions: " + ex.Message; }
         finally { _pinBusy = false; }
     }
+
+    /// <summary>Test helper: pins every monster and spawn group placement within 120 world units of the player, so the pins can be checked on the radar and the big map without choosing an item.</summary>
+    private async void PinNearMe(object sender, RoutedEventArgs e)
+    {
+        if (_pinBusy) return;
+        if (_game is null || _document is null) { DropPinStatusText.Text = "The game or the catalog is not loaded."; return; }
+        if (!_viewModel.IsConnected) { DropPinStatusText.Text = "Connect to the game first."; return; }
+        _pinBusy = true;
+        try
+        {
+            if (_monsterLocator is null)
+            {
+                DropPinStatusText.Text = "Reading the game maps once (about a minute)…";
+                var placements = await MonsterPlacementStore.LoadOrBuildAsync(_game, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => DropPinStatusText.Text = text), _lifetime.Token);
+                _monsterLocator = new MonsterLocator(placements, _document.ProxyNodes);
+            }
+            var player = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
+            const double radius = 120;
+            var near = _monsterLocator.All.Where(p => Math.Abs(p.X - player.X) < radius && Math.Abs(p.Z - player.Z) < radius && Math.Sqrt(Math.Pow(p.X - player.X, 2) + Math.Pow(p.Z - player.Z, 2)) < radius)
+                .DistinctBy(p => (MathF.Round(p.X), MathF.Round(p.Z))).Take(150).ToList();
+            _monsterPins = near.Select(p => new WorldMarkerRecord($"near|{p.Record}|{p.X:0.#}|{p.Z:0.#}", "Pinned Monster", p.Record, p.Level, p.X, p.Y, p.Z, null,
+                (p.Kind == "Monster" ? "Monster: " : "Spawn group: ") + Path.GetFileNameWithoutExtension(p.Record), null, null, null, p.Kind != "Monster")).ToList();
+            _nativeRadarSubmitted = false;
+            if (MapPinsBox?.IsChecked == true) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
+            DropPinStatusText.Text = $"Pinned {_monsterPins.Count} monster and spawn-group positions within {radius:0} units of you (test). Look at the radar; for the big map tick the box in Settings > Map Probe.";
+        }
+        catch (Exception ex) { DropPinStatusText.Text = "Could not do that: " + ex.Message; }
+        finally { _pinBusy = false; }
+    }
 }
