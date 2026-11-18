@@ -3,7 +3,7 @@
 
   1. Drop the update package(s) as downloaded (the .zip files from the release page; a zip that contains several update zips, or the standalone .tar.gz, also works) into the folder  updates/  next to this script.
   2. python3 gdcompanion-update.py            shows, for every package: NEW, already installed, or older than what you have
-     python3 gdcompanion-update.py --apply    installs what is new (old files are kept in backup-<id>-<date>/, installed packages move to updates/applied/)
+     python3 gdcompanion-update.py --apply    installs what is new (old files are kept in updates/backup/<id>-<date>/, installed packages move to updates/applied/)
 
 Packages are cumulative per part: the newest app package replaces the app files (GDCompanion.dll, GrimDawnCompanion.Core.dll), the newest bridge package replaces GrimDawnBridge.dll.
 A package counts as "already installed" when its files are identical to yours (checksum) or its number is not above the one recorded in updates/applied.json.
@@ -15,7 +15,7 @@ import argparse, datetime, hashlib, io, json, os, re, shutil, struct, sys, tarfi
 REPO = "BunniBranch/GDCompanion"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = {"app": ("GDCompanion.dll", "GrimDawnCompanion.Core.dll"), "bridge": ("GrimDawnBridge.dll",)}
-OPTIONAL = {"app": ("GDCompanionExt.dll",)}   # installed together with the app files when the package carries it
+OPTIONAL = {"app": ("GDCompanionExt.dll", "gdcompanion-update.py")}   # installed together with the app files when the package carries them (the updater updates itself)
 # installs from before updates/applied.json existed: what the package labelled VERSION contained
 BASELINES = {"2.3.94-build20261113": {"app": 24, "bridge": 19}}
 
@@ -107,6 +107,12 @@ def main():
     a = ap.parse_args()
     appdir = a.dir; updates = a.updates or os.path.join(appdir, "updates"); applied_dir = os.path.join(updates, "applied")
     os.makedirs(updates, exist_ok=True)
+    # backups used to be written into the app folder: tidy them into updates/backup/
+    old = [d for d in sorted(os.listdir(appdir)) if d.startswith("backup-") and os.path.isdir(os.path.join(appdir, d))]
+    if old:
+        os.makedirs(os.path.join(updates, "backup"), exist_ok=True)
+        for d in old: shutil.move(os.path.join(appdir, d), os.path.join(updates, "backup", d[len("backup-"):]))
+        print(f"(moved {len(old)} older backup folder(s) from the app folder into updates/backup/)")
     record_path = os.path.join(updates, "applied.json")
     record = load_json(record_path, None)
     if record is None:
@@ -181,9 +187,9 @@ def main():
                 print(f"  checksum {'matches the release text' if expected and ok else 'MISMATCH' if not ok else 'not published'}; its bridge " + ("knows your game build" if knows else "does NOT know your game build" if knows is False else "was not compared"))
                 print("  not installed automatically: it lacks this fork's Linux and mod-campaign changes.")
                 if a.apply and a.official and ok and (knows or a.force or not build):
-                    os.makedirs(os.path.join(appdir, "backup-official"), exist_ok=True)
-                    if cur_bridge: shutil.copy2(bridge_path, os.path.join(appdir, "backup-official", "GrimDawnBridge.dll" + datetime.datetime.now().strftime(".%Y%m%d-%H%M%S")))
-                    open(bridge_path, "wb").write(new); print("  official bridge installed (old one in backup-official/).")
+                    os.makedirs(os.path.join(updates, "backup", "official"), exist_ok=True)
+                    if cur_bridge: shutil.copy2(bridge_path, os.path.join(updates, "backup", "official", "GrimDawnBridge.dll" + datetime.datetime.now().strftime(".%Y%m%d-%H%M%S")))
+                    open(bridge_path, "wb").write(new); print("  official bridge installed (old one in updates/backup/official/).")
         except Exception as e:
             print(f"  could not be read ({e}).")
 
@@ -191,12 +197,12 @@ def main():
     if not a.apply: print("\nresult: new: " + ", ".join(f"{p.name} ({part})" for part, p in todo) + "\nrun with --apply to install."); return 0
     print("\n== installing")
     for part, p in todo:
-        backup = os.path.join(appdir, f"backup-{p.id}-{datetime.datetime.now():%Y%m%d-%H%M%S}")
+        backup = os.path.join(updates, "backup", f"{p.id}-{datetime.datetime.now():%Y%m%d-%H%M%S}")
         for fn in p.part_files(part):
             target = os.path.join(appdir, fn)
             if os.path.exists(target): os.makedirs(backup, exist_ok=True); shutil.copy2(target, os.path.join(backup, fn))
             open(target, "wb").write(p.files[fn][1]); print(f"  {fn} updated from {p.name}")
-        if os.path.isdir(backup): print(f"  old files kept in {os.path.basename(backup)}/")
+        if os.path.isdir(backup): print(f"  old files kept in updates/backup/{os.path.basename(backup)}/")
         record[part] = max(record[part], p.seq_for(part)); record.setdefault("history", []).append({"id": p.id, "part": part, "file": p.name, "at": datetime.datetime.now().isoformat(timespec="seconds")})
     json.dump(record, open(record_path, "w"), indent=1)
     # packages that are installed (or older/superseded) move to updates/applied
