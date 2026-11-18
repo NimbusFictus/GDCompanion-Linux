@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 14;
+    public const int CurrentSchema = 15;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -508,8 +508,10 @@ public sealed partial class CatalogService
     private static LootNode? ReadLootNode(string relativePath, string[] lines, IReadOnlyDictionary<string, string> tags)
     {
         var path = relativePath.Replace('\\', '/').ToLowerInvariant();
-        if (!path.StartsWith("records/items/", StringComparison.Ordinal)) return null;
-        string className = "", levelsText = "", recordsText = "", lootTable = "", description = "";
+        var isItem = path.StartsWith("records/items/", StringComparison.Ordinal);
+        var isCreature = path.StartsWith("records/creatures/", StringComparison.Ordinal) && !path.StartsWith("records/creatures/pc/", StringComparison.Ordinal);
+        if (!isItem && !isCreature) return null;
+        string className = "", levelsText = "", recordsText = "", lootTable = "", description = "", classification = "";
         var names = new List<string>();
         foreach (var line in lines)
         {
@@ -521,15 +523,23 @@ public sealed partial class CatalogService
             else if (key == "records") recordsText = value;
             else if (key == "lootTable") lootTable = value;
             else if (key == "description") description = value;
+            else if (key == "monsterClassification") classification = value;
             else if (key.StartsWith("lootName", StringComparison.Ordinal)) names.Add(value);
+            else if (isCreature && (key.StartsWith("loot", StringComparison.Ordinal) || key == "perPartyMemberDropItemName") && value.StartsWith("records/", StringComparison.OrdinalIgnoreCase)) names.Add(value);
+        }
+        static string Norm(string v) => v.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant();
+        var levels = levelsText.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(v => int.TryParse(v.Split('.')[0], out var n) ? n : 0).ToArray();
+        if (isCreature)
+        {
+            if (classification.Length == 0 || names.Count == 0) return null;
+            var monsterName = tags.TryGetValue(description, out var loc) && !string.IsNullOrWhiteSpace(CleanMarkup(loc)) ? CleanMarkup(loc) : Humanize(Path.GetFileNameWithoutExtension(path));
+            return new LootNode(path, "Monster", names.Select(Norm).Where(n => n.Length > 0).Distinct().ToList(), levels, classification + "|" + monsterName);
         }
         if (className is not ("LootItemTable_DynWeight" or "LootItemTable_FixedWeight" or "LootItemTable" or "LevelTable" or "LootMasterTable" or "FixedItemContainer")) return null;
-        static string Norm(string v) => v.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant();
         var children = new List<string>();
         if (className == "LevelTable") children.AddRange(recordsText.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Norm));
         else if (className == "FixedItemContainer") { if (lootTable.Length > 0) children.Add(Norm(lootTable)); }
         else children.AddRange(names.Select(Norm).Where(n => n.Length > 0));
-        var levels = levelsText.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(v => int.TryParse(v.Split('.')[0], out var n) ? n : 0).ToArray();
         var label = className == "FixedItemContainer"
             ? (tags.TryGetValue(description, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized)) ? CleanMarkup(localized) : Humanize(Path.GetFileNameWithoutExtension(path)))
             : "";

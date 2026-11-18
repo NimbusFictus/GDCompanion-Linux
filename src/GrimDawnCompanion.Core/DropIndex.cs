@@ -29,7 +29,7 @@ public sealed class DropIndex
     {
         if (!_parents.ContainsKey(itemPath)) return "";
         var hits = new List<Hit>();
-        var budget = 6000;
+        var budget = 60000;
         Walk(itemPath, 0, int.MaxValue, [], hits, ref budget, 0);
         if (hits.Count == 0) return "";
         var sb = new StringBuilder();
@@ -38,7 +38,27 @@ public sealed class DropIndex
         var random = hits.Where(h => h.Kind == "random").GroupBy(h => h.Label)
             .Select(g => (Label: g.Key, Min: g.Min(h => h.MinLevel), Max: g.Max(h => h.MaxLevel)))
             .OrderBy(x => IsGeneric(x.Label) ? 1 : 0).ThenBy(x => x.Min).ThenBy(x => x.Label).ToList();
-        if (random.Count > 0) sb.AppendLine("Random drops: " + Cap(random.Select(x => $"{x.Label} (level {Range(x.Min, x.Max)})").ToList(), 8));
+        var monsters = hits.Where(h => h.Kind == "monster").Select(h => { var i = h.Label.IndexOf('|'); return (Class: h.Label[..i], Name: h.Label[(i + 1)..]); }).Distinct().ToList();
+        static string Plural(int n, string word) => $"{n} {word}";
+        var bosses = monsters.Where(m => m.Class is "SuperBoss" or "Boss" or "Quest").Select(m => m.Name).Distinct().Order().ToList();
+        var heroes = monsters.Where(m => m.Class == "Hero").Select(m => m.Name).Distinct().Order().ToList();
+        var champions = monsters.Where(m => m.Class == "Champion").Select(m => m.Name).Distinct().ToList();
+        var commons = monsters.Where(m => m.Class == "Common").Select(m => m.Name).Distinct().ToList();
+        var total = monsters.Select(m => m.Name).Distinct().Count();
+        if (total > 0 && total <= 40)
+        {
+            if (bosses.Count > 0) sb.AppendLine("Bosses and quest monsters: " + Cap(bosses, 10));
+            if (heroes.Count > 0) sb.AppendLine("Heroes: " + Cap(heroes, 8));
+            if (champions.Count + commons.Count > 0)
+                sb.AppendLine("Also dropped by: " + Cap(champions.Concat(commons).Distinct().Order().ToList(), 10) + ".");
+        }
+        else if (total > 40)
+        {
+            var parts = new[] { bosses.Count > 0 ? Plural(bosses.Count, "bosses/quest monsters") : "", heroes.Count > 0 ? Plural(heroes.Count, "heroes") : "", champions.Count > 0 ? Plural(champions.Count, "champions") : "", commons.Count > 0 ? Plural(commons.Count, "regular types") : "" }.Where(x => x.Length > 0);
+            sb.AppendLine($"Common drop: {total} monster types can drop it ({string.Join(", ", parts)}).");
+            if (bosses.Count > 0) sb.AppendLine("Examples: " + Cap(bosses, 4) + ".");
+        }
+        if (random.Count > 0) sb.AppendLine("Random loot pools: " + Cap(random.Select(x => $"{x.Label} (level {Range(x.Min, x.Max)})").ToList(), 8));
         return sb.ToString().TrimEnd();
     }
 
@@ -63,6 +83,7 @@ public sealed class DropIndex
                 lo = Math.Max(lo, from); hi = Math.Min(hi, to);
             }
             if (parent.Class == "FixedItemContainer") { hits.Add(new Hit("chest", parent.Label, 0, 9999)); continue; }
+            if (parent.Class == "Monster") { hits.Add(new Hit("monster", parent.Label, lo, hi)); continue; }
             if (!_parents.ContainsKey(parent.Path))
             {
                 // nothing above this record in the item data: it is the entry point used by monsters or other containers

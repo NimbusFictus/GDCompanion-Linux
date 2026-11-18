@@ -50,7 +50,7 @@ echo "== reducing"
 python3 - "$OUT" <<'PY'
 import os, re, sys, tarfile
 out = sys.argv[1]
-KEEP = re.compile(r'^(Class|templateName|FileDescription|description|monsterClassification|charLevel|lootName\d*|lootWeight\d*|lootTable\w*|dropTable\w*|chanceToEquip\w*|lootFinger\w*|lootRandomizer\w*|equipment\w*|petBonus\w*|race\w*|monsterClass\w*|boss\w*|championChance\w*|heroChance\w*|difficulty\w*|[a-zA-Z]*[Ll]oot[a-zA-Z]*|[a-zA-Z]*Drop[a-zA-Z]*),')
+KEEP = re.compile(r'^(Class|templateName|FileDescription|description|monsterClassification|charLevel|race\w*|[^,]*[Ll]oot[^,]*|[^,]*[Dd]rop[^,]*|[^,]*[Rr]eward[^,]*|[^,]*[Tt]reasure[^,]*),')
 dest = os.path.join(out, 'pack'); os.makedirs(dest, exist_ok=True)
 n = 0; kept = 0
 def layers():
@@ -67,7 +67,7 @@ for tag, root in layers():
             if not f.endswith('.dbr'): continue
             p = os.path.join(dp, f); n += 1
             lines = [l for l in open(p, errors='replace').read().splitlines(True) if KEEP.match(l)]
-            if not any(l.startswith(('lootName', 'lootTable', 'dropTable')) or re.match(r'^[a-zA-Z]*[Ll]oot', l) for l in lines): continue
+            if not any(re.match(r'^[^,]*([Ll]oot|[Dd]rop|[Tt]reasure)[^,]*,', l) for l in lines): continue
             rel = os.path.relpath(p, root); o = os.path.join(dest, tag, rel)
             os.makedirs(os.path.dirname(o), exist_ok=True); open(o, 'w').write(''.join(lines)); kept += 1
 open(os.path.join(dest, 'summary.txt'), 'w').write('monster records seen: %d, with loot references kept: %d\n' % (n, kept))
