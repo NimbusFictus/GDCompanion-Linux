@@ -3,7 +3,7 @@
 #   bash export-campaign.sh              all installed mods (game folder "mods" and Steam workshop)
 #   bash export-campaign.sh Grindless    only mods whose name contains "Grindless"
 # Creates campaign-export.tar.gz in the current folder (a few MB): summary.txt plus the progression, game-rule and point-reward records.
-# Upload it to the Grim Dawn folder of the release page. Takes 3-6 minutes (the databases are unpacked through Wine). Read-only for the game.
+# Attach it to a bug report on the project's issue tracker. Takes 3-6 minutes (the databases are unpacked through Wine). Read-only for the game.
 set -u
 cd "$(dirname "$(readlink -f "$0")")"
 HERE="$(pwd)"; FILTER="${1:-}"

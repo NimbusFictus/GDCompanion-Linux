@@ -2,7 +2,7 @@
 # One command: collects everything needed to check the item catalog completely.
 #   bash export-catalog.sh
 # Creates in the current folder:   catalog.json (the app's catalog)   items-dbr.tar.gz (all item records, zero values removed, a few MB)
-# Upload both files to the Grim Dawn folder of the release page. Takes 2-5 minutes (the game databases are unpacked through Wine).
+# Attach both files to a bug report on the project's issue tracker. Takes 2-5 minutes (the game databases are unpacked through Wine).
 set -u
 cd "$(dirname "$(readlink -f "$0")")"
 HERE="$(pwd)"
