@@ -14,13 +14,17 @@ EVERY TIME
 BACKUPS
   Before respec, level-up and resource changes the app copies the character's save folder to ~/.local/share/GrimDawnCompanion/character-backups (last 20 per character). Settings > Character Backups restores one (close the game first).
 
+UPDATES
+  Put the update .zip files into the folder updates/ and run  python3 gdcompanion-update.py  (check) or  python3 gdcompanion-update.py --apply  (install). It tells you for each package whether it is new,
+  already installed or older. Details in updates/README.txt.
+
 GAME PATCHES (important)
   The official bridge only works with the exact game build it knows. After a Steam update of Grim Dawn, Assists, Resources, Respec, Level and affixed spawning stop working
   ("Unavailable: reconnect with the new bridge and a supported game build"). Run
       python3 gdcompanion-update.py
-  It shows your game build, whether your bridge knows it, and whether the newest official release does (checksum verified). With --apply it installs the official
-  bridge if it is newer and knows your build; your old one is kept as GrimDawnBridge.dll.bak-<date>. If no official release knows your build yet, wait for one or ask for a patched bridge
-  (dump-exe.py makes the memory image of the running game that is needed for that).
+  It shows your game build and whether your bridge knows it. If not, a bridge for the new build has to come as an update package (or from the official project:
+  the script reports the newest official release, but this fork's bridge has Linux and mod-campaign changes that an official one lacks, so it is only installed with --official).
+  dump-exe.py makes the memory image of the running game that is needed to adapt a bridge.
 
 FILES
   GDCompanion (+ .dll, libs)   the app, own .NET runtime        GrimDawnBridge.dll        loaded into the game by the helper

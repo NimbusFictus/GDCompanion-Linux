@@ -1,10 +1,10 @@
 #!/bin/bash
 # Builds the standalone Linux package (own .NET runtime inside, nothing to install except Steam/Proton/Grim Dawn).
-#   linux-scripts/package-linux.sh <version label> <path to GrimDawnBridge.dll to include> [out dir]
-# e.g.  linux-scripts/package-linux.sh 2.3.94-build20261113 /path/to/GrimDawnBridge.dll /tmp/out
+#   linux-scripts/package-linux.sh <version label> <path to GrimDawnBridge.dll to include> <app seq> <bridge seq> [out dir]
+# e.g.  linux-scripts/package-linux.sh 2.3.94-build20261113-r26 /path/to/GrimDawnBridge.dll 26 19 /tmp/out   (seq = the testNN numbers of the update packages the app/bridge correspond to)
 # Needs: dotnet SDK 8, and either x86_64-w64-mingw32-g++ or docker (the helper .exe is compiled in a throw-away ubuntu container).
 set -euo pipefail
-LABEL="${1:?version label}"; BRIDGE="${2:?bridge dll}"; OUT="${3:-$PWD}"
+LABEL="${1:?version label}"; BRIDGE="${2:?bridge dll}"; APPSEQ="${3:?app seq}"; BRIDGESEQ="${4:?bridge seq}"; OUT="${5:-$PWD}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 NAME="GDCompanion-Linux-standalone-$LABEL"
 STAGE="$(mktemp -d)/$NAME"; mkdir -p "$STAGE"
@@ -20,6 +20,8 @@ cp "$ROOT/linux-scripts/README-LINUX-standalone.txt" "$STAGE/README-LINUX.txt"
 chmod +x "$STAGE"/*.sh "$STAGE"/*.py "$STAGE/GDCompanion"
 mkdir -p "$STAGE/helper-source"; cp "$HELPER_SRC/GrimDawnWineHelper.cpp" "$HELPER_SRC/build.sh" "$STAGE/helper-source/"
 echo "$LABEL" > "$STAGE/VERSION"
+echo "{\"id\": \"test$APPSEQ\", \"app\": $APPSEQ, \"bridge\": $BRIDGESEQ}" > "$STAGE/RELEASE"
+mkdir -p "$STAGE/updates"; cp "$ROOT/linux-scripts/README-updates.txt" "$STAGE/updates/README.txt"
 (cd "$STAGE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 (cd "$(dirname "$STAGE")" && tar -czf "$OUT/$NAME.tar.gz" "$NAME")
 ls -l "$OUT/$NAME.tar.gz"; (cd "$OUT" && sha256sum "$NAME.tar.gz")
