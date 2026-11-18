@@ -62,6 +62,7 @@
         </StackPanel>
         <StackPanel Grid.Row="2">
           <Button x:Name="CatalogNav" Classes="nav" Content="⌕   Item Catalog" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
+          <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
           <Button x:Name="CompatibilityNav" Classes="nav" Content="✓   Compatibility" Click="ShowCompatibility"/>
@@ -136,6 +137,11 @@
                     <TextBlock Text="Properties" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                     <TextBlock Text="{Binding SelectedItem.Properties}" TextWrapping="Wrap" Margin="0,4,0,14"/>
                     <TextBlock Text="{Binding SelectedItem.DpsBreakdown}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,-6,0,14"/>
+                    <StackPanel IsVisible="{Binding HasDropText}" Margin="0,0,0,14">
+                      <TextBlock Text="Where it drops" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                      <TextBlock Text="{Binding DropText}" TextWrapping="Wrap" Margin="0,4,0,4"/>
+                      <TextBlock Text="Level = the monster or area level the entry applies to. The data names the loot tables and chests, not the individual monsters (boss tables carry the boss name)." Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap"/>
+                    </StackPanel>
                     <StackPanel IsVisible="{Binding HasSet}" Margin="0,0,0,14">
                       <TextBlock Text="Item Set" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                       <TextBlock Text="{Binding SetText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
@@ -154,6 +160,9 @@
                     <TextBlock Text="Quantity" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                     <TextBox x:Name="QuantityBox" Text="1" Margin="0,6,0,12"/>
                     <CheckBox x:Name="CompleteComponentBox" Content="Spawn Component Completed" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,10"/>
+                    <TextBlock Text="Spawn profile" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                    <ComboBox ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}" HorizontalAlignment="Stretch" Margin="0,6,0,8"/>
+                    <Button Classes="secondary" Content="Add to Profile" Click="AddToProfile" HorizontalAlignment="Left" Margin="0,0,0,12"/>
                     <TextBlock Text="Items are delivered to the loaded character. Single-player only." Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap"/>
                   </StackPanel>
                 </ScrollViewer>
@@ -161,6 +170,43 @@
               </Grid>
             </Border>
           </Grid>
+        </Grid>
+
+        <!-- Spawn Profiles -->
+        <Grid x:Name="ProfilesPage" IsVisible="False">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBlock Text="PROFILES" FontWeight="Bold" FontSize="11" Foreground="{StaticResource Accent}" Margin="0,0,0,10"/>
+              <ListBox Grid.Row="1" ItemsSource="{Binding Profiles}" SelectedItem="{Binding SelectedProfile}"/>
+              <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                <Button Classes="secondary" Content="New" Click="NewProfile" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Rename" Click="RenameProfile" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Delete" Click="DeleteProfile" Margin="0,0,8,6"/>
+              </WrapPanel>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <StackPanel Margin="0,0,0,10">
+                <TextBlock Text="ITEMS IN THE SELECTED PROFILE" FontWeight="Bold" FontSize="11" Foreground="{StaticResource Accent}"/>
+                <TextBlock Text="Add items from the Item Catalog (button 'Add to Profile' in the item details): with the quantity, prefix and suffix you chose there." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"/>
+              </StackPanel>
+              <ListBox x:Name="ProfileEntriesList" Grid.Row="1" ItemsSource="{Binding SelectedProfileEntries}"/>
+              <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                <Button Classes="secondary" Content="Remove Selected" Click="RemoveProfileEntry" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Change Quantity" Click="ChangeProfileQuantity" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Move Up" Click="MoveProfileEntryUp" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Move Down" Click="MoveProfileEntryDown" Margin="0,0,8,6"/>
+              </WrapPanel>
+              <StackPanel Grid.Row="3" Margin="0,8,0,0">
+                <Button Classes="primary" Content="Spawn Profile" Click="SpawnProfileNow" HorizontalAlignment="Left"/>
+                <TextBlock x:Name="ProfileStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Grid>
+          </Border>
         </Grid>
 
         <!-- Navigation -->

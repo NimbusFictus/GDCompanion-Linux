@@ -35,6 +35,20 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ItemRecord> Items { get; } = [];
     public ObservableCollection<string> Categories { get; } = ["All Categories"];
     public ObservableCollection<string> Sources { get; } = ["All Content"];
+    public ObservableCollection<SpawnProfile> Profiles { get; } = [];
+    public ObservableCollection<SpawnEntry> SelectedProfileEntries { get; } = [];
+    private SpawnProfile? _selectedProfile;
+    public SpawnProfile? SelectedProfile
+    {
+        get => _selectedProfile;
+        set { if (Set(ref _selectedProfile, value)) { RefreshProfileEntries(); OnPropertyChanged(nameof(HasProfile)); } }
+    }
+    public bool HasProfile => _selectedProfile is not null;
+    public void RefreshProfileEntries()
+    {
+        SelectedProfileEntries.Clear();
+        if (_selectedProfile is not null) foreach (var e in _selectedProfile.Entries) SelectedProfileEntries.Add(e);
+    }
     public ObservableCollection<string> Slots { get; } = ["All Types"];
     public ObservableCollection<string> DamageOptions { get; } = ["Any Damage"];
     public ObservableCollection<string> ResistOptions { get; } = ["Any Resistance"];
@@ -70,11 +84,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool HasSuffixChoices => SuffixChoices.Count>1;
     public string AffixHint => HasPrefixChoices || HasSuffixChoices ? "Choose compatible prefixes and suffixes from the installed game data. Higher-tier affixes may increase item requirements. Select None to leave that affix unchanged from the base item." : "No compatible prefix or suffix options were found for this item.";
     private SetIndex _setIndex = SetIndex.Empty;
+    private DropIndex _dropIndex = DropIndex.Empty;
+    public string DropText => _selectedItem is null ? "" : _dropIndex.Describe(_selectedItem.RecordPath);
+    public bool HasDropText => DropText.Length > 0;
     public IReadOnlyList<ItemRecord> SelectedSetPieces => _setIndex.PiecesOf(_selectedItem);
     public bool HasSet => SelectedSetPieces.Count > 1;
     public string SetText => !HasSet ? "" : $"{_selectedItem!.SetName} ({SelectedSetPieces.Count} pieces)\n" + string.Join("\n", SelectedSetPieces.Select(p => "• " + p.Name + (p.Slot.Length > 0 ? " — " + p.Slot : "")));
     public string SpawnSetButtonText => HasSet ? $"Spawn Entire Set ({SelectedSetPieces.Count} pieces)" : "Spawn Entire Set";
-    public ItemRecord? SelectedItem { get => _selectedItem; set { if(Set(ref _selectedItem, value)) { RefreshAffixes(); OnPropertyChanged(nameof(SelectedSetPieces)); OnPropertyChanged(nameof(HasSet)); OnPropertyChanged(nameof(SetText)); OnPropertyChanged(nameof(SpawnSetButtonText)); } } }
+    public ItemRecord? SelectedItem { get => _selectedItem; set { if(Set(ref _selectedItem, value)) { RefreshAffixes(); OnPropertyChanged(nameof(SelectedSetPieces)); OnPropertyChanged(nameof(HasSet)); OnPropertyChanged(nameof(SetText)); OnPropertyChanged(nameof(SpawnSetButtonText)); OnPropertyChanged(nameof(DropText)); OnPropertyChanged(nameof(HasDropText)); } } }
     private void RefreshAffixes()
     {
         SelectedPrefix=SelectedSuffix=AffixChoice.None;
@@ -115,6 +132,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AffixIndex=new(document.AffixRecords);
         var (resolved, setIndex) = SetIndex.Build(BlueprintResolver.Apply(document.Items), document.SetRecords);
         _setIndex = setIndex;
+        _dropIndex = new DropIndex(document.LootNodes);
         Items.Clear();
         foreach (var item in resolved) Items.Add(item);
         Blueprints.Clear();

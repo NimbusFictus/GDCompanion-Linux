@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 13;
+    public const int CurrentSchema = 14;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -91,6 +91,7 @@ public sealed partial class CatalogService
         var records = new Dictionary<string, ItemRecord>(StringComparer.OrdinalIgnoreCase);
         var affixRecords = new Dictionary<string, AffixCatalogRecord>(StringComparer.OrdinalIgnoreCase);
         var setRecords = new Dictionary<string, ItemSetRecord>(StringComparer.OrdinalIgnoreCase);
+        var lootNodes = new Dictionary<string, LootNode>(StringComparer.OrdinalIgnoreCase);
         var skillNames = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var questAssociations = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var navigationRecords = new Dictionary<string, QuestNavigationRecord>(StringComparer.OrdinalIgnoreCase);
@@ -113,6 +114,7 @@ public sealed partial class CatalogService
                 var parsed = new ConcurrentBag<ItemRecord>();
                 var parsedAffixes = new ConcurrentBag<AffixCatalogRecord>();
                 var parsedSets = new ConcurrentBag<ItemSetRecord>();
+                var parsedLoot = new ConcurrentBag<LootNode>();
                 var parsedSkillNames = new ConcurrentBag<KeyValuePair<string,string>>();
                 var parsedQuestAssociations = new ConcurrentBag<(string RecordPath, string QuestPath)>();
                 var parsedNavigation = new ConcurrentBag<QuestNavigationRecord>();
@@ -126,6 +128,7 @@ public sealed partial class CatalogService
                     var lines=File.ReadAllLines(file);
                     if(AffixLabels.ReadSkillName(Path.GetRelativePath(extractDirectory,file),lines,tags) is { } skillName) parsedSkillNames.Add(skillName);
                     if (ReadSetRecord(Path.GetRelativePath(extractDirectory, file), lines, tags) is { } setRecord) parsedSets.Add(setRecord);
+                    if (ReadLootNode(Path.GetRelativePath(extractDirectory, file), lines, tags) is { } lootNode) parsedLoot.Add(lootNode);
                     var affix=ItemAffixIndex.ReadRecord(Path.GetRelativePath(extractDirectory,file),lines,tags);
                     if(affix is not null) parsedAffixes.Add(affix);
                     foreach (var association in ReadQuestAssociations(file, extractDirectory))
@@ -139,6 +142,7 @@ public sealed partial class CatalogService
                 foreach (var item in parsed) records[item.RecordPath] = item;
                 foreach(var record in parsedAffixes) affixRecords[record.RecordPath]=record;
                 foreach (var record in parsedSets) setRecords[record.RecordPath] = record;
+                foreach (var node in parsedLoot) lootNodes[node.Path] = node;
                 foreach(var pair in parsedSkillNames) skillNames[pair.Key]=pair.Value;
                 foreach (var record in parsedNavigation) navigationRecords[record.RecordPath] = record;
                 foreach (var (recordPath, questPath) in parsedQuestAssociations)
@@ -169,6 +173,7 @@ public sealed partial class CatalogService
             GeneratedAt = DateTimeOffset.UtcNow,
             Sources = sources,
             Items = ordered,
+            LootNodes = lootNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             SetRecords = setRecords.Values.OrderBy(r => r.RecordPath, StringComparer.Ordinal).ToList(),
             AffixRecords = affixRecords.Values.Select(r=>AffixLabels.Resolve(r,skillNames)).OrderBy(r=>r.RecordPath,StringComparer.Ordinal).ToList(),
             QuestNavigationRecords = navigationRecords,
@@ -497,6 +502,38 @@ public sealed partial class CatalogService
         var list = members.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(m => m.Replace('\\', '/').TrimStart('/').ToLowerInvariant()).Distinct().ToList();
         return new ItemSetRecord(path, name, list);
+    }
+
+    /// <summary>Loot tables, level tables, master tables and chests (records/items/...): what they list and, for level tables, the level breakpoints.</summary>
+    private static LootNode? ReadLootNode(string relativePath, string[] lines, IReadOnlyDictionary<string, string> tags)
+    {
+        var path = relativePath.Replace('\\', '/').ToLowerInvariant();
+        if (!path.StartsWith("records/items/", StringComparison.Ordinal)) return null;
+        string className = "", levelsText = "", recordsText = "", lootTable = "", description = "";
+        var names = new List<string>();
+        foreach (var line in lines)
+        {
+            var comma = line.IndexOf(',');
+            if (comma <= 0) continue;
+            var key = line[..comma]; var end = line.LastIndexOf(','); var value = end > comma ? line[(comma + 1)..end] : line[(comma + 1)..];
+            if (key == "Class") className = value;
+            else if (key == "levels") levelsText = value;
+            else if (key == "records") recordsText = value;
+            else if (key == "lootTable") lootTable = value;
+            else if (key == "description") description = value;
+            else if (key.StartsWith("lootName", StringComparison.Ordinal)) names.Add(value);
+        }
+        if (className is not ("LootItemTable_DynWeight" or "LootItemTable_FixedWeight" or "LootItemTable" or "LevelTable" or "LootMasterTable" or "FixedItemContainer")) return null;
+        static string Norm(string v) => v.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant();
+        var children = new List<string>();
+        if (className == "LevelTable") children.AddRange(recordsText.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(Norm));
+        else if (className == "FixedItemContainer") { if (lootTable.Length > 0) children.Add(Norm(lootTable)); }
+        else children.AddRange(names.Select(Norm).Where(n => n.Length > 0));
+        var levels = levelsText.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(v => int.TryParse(v.Split('.')[0], out var n) ? n : 0).ToArray();
+        var label = className == "FixedItemContainer"
+            ? (tags.TryGetValue(description, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized)) ? CleanMarkup(localized) : Humanize(Path.GetFileNameWithoutExtension(path)))
+            : "";
+        return new LootNode(path, className, children, levels, label);
     }
 
     private static BlueprintInfo? BlueprintFrom(IReadOnlyDictionary<string, string> bp)

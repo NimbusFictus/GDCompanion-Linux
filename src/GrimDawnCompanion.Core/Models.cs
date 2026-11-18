@@ -65,6 +65,9 @@ public sealed record BlueprintInfo(string ResultPath, int ResultQuantity, long C
 /// <summary>An item set (records/items/lootsets): its display name and the record paths listed as members.</summary>
 public sealed record ItemSetRecord(string RecordPath, string Name, IReadOnlyList<string> Members);
 
+/// <summary>One record of the loot system: tables list their entries as children, level tables map level ranges to tables, chests point to a table.</summary>
+public sealed record LootNode(string Path, string Class, IReadOnlyList<string> Children, IReadOnlyList<int> Levels, string Label);
+
 public sealed record QuestTokenRecord(string Name, string Source, int References);
 
 public sealed record CharacterResources(uint Money, uint SkillPoints, uint AttributePoints, uint DevotionPoints);
@@ -121,6 +124,7 @@ public sealed class CatalogDocument
     public List<ItemRecord> Items { get; init; } = [];
     public List<AffixCatalogRecord> AffixRecords { get; init; } = [];
     public List<ItemSetRecord> SetRecords { get; init; } = [];
+    public List<LootNode> LootNodes { get; init; } = [];
     public Dictionary<string, string[]> QuestRecordAssociations { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     public Dictionary<string, QuestNavigationRecord> QuestNavigationRecords { get; init; } = new(StringComparer.OrdinalIgnoreCase);
 }
