@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 9;
+    public const int CurrentSchema = 10;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -271,6 +271,7 @@ public sealed partial class CatalogService
         if (!IsItemRecordLocation(relative) || IsExcluded(relative)) return null;
         string className = "", nameTag = "", descriptionTag = "", classification = "", template = "", itemSkill = "";
         var itemLevel = 0;
+        int levelRequirement = 0;
         var numbers = new Dictionary<string, double>(StringComparer.Ordinal);
         var texts = new Dictionary<string, string>(StringComparer.Ordinal);
         using var reader = new StreamReader(file, Encoding.UTF8, true, 4096);
@@ -289,6 +290,7 @@ public sealed partial class CatalogService
                 case "itemClassification": classification = value; break;
                 case "itemLevel": int.TryParse(value.Split('.')[0], out itemLevel); break;
                 case "templateName": template = value; break;
+                case "levelRequirement": int.TryParse(value.Split('.')[0], out levelRequirement); break;
                 case "itemSkillName": itemSkill = value.Replace('\\', '/').Trim().TrimStart('/').ToLowerInvariant(); break;
                 default:
                     if (key == "armorClassification" || key == "skillName" || key.StartsWith("augmentSkillName", StringComparison.Ordinal) ||
@@ -307,7 +309,9 @@ public sealed partial class CatalogService
         var hasName = tags.TryGetValue(displayTag, out var localized) && !string.IsNullOrWhiteSpace(CleanMarkup(localized));
         var name = hasName ? CleanMarkup(localized!) : Humanize(Path.GetFileNameWithoutExtension(relative));
         if (string.IsNullOrWhiteSpace(name)) name = relative;
-        return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill)});
+        return InternalGearLabels.Apply(new(name, relative, source, CategoryFor(relative, className), classification, itemLevel, displayTag, className) {NameUnavailable=!hasName, Properties=SummarizeProperties(numbers, texts, itemSkill),
+            Slot=SlotFor(className), LevelRequirement=levelRequirement,
+            DamageTags=DamageTagsFor(numbers), ResistTags=ResistTagsFor(numbers)});
     }
 
 
@@ -464,6 +468,45 @@ public sealed partial class CatalogService
         "/merchants/", "/randomizers/", "/transmuters/", "/dynamictables/", "/ui/", "/lootsets/",
         "/skills/", "/itemskills/", "records/skills/", "records/fx/", "/proxies/", "/loottable", "/lorechest"
     }.Any(path.Contains);
+
+    private static string SlotFor(string className) => className switch
+    {
+        "ArmorProtective_Head" => "Head", "ArmorProtective_Chest" => "Chest", "ArmorProtective_Shoulders" => "Shoulders", "ArmorProtective_Waist" => "Belt",
+        "ArmorProtective_Legs" => "Legs", "ArmorProtective_Hands" => "Hands", "ArmorProtective_Feet" => "Feet",
+        "ArmorJewelry_Amulet" => "Amulet", "ArmorJewelry_Ring" => "Ring", "ArmorJewelry_Medal" => "Medal",
+        "WeaponArmor_Shield" => "Shield", "WeaponArmor_Offhand" => "Off-hand",
+        "WeaponMelee_Dagger" => "Dagger", "WeaponMelee_Sword" => "Sword (1H)", "WeaponMelee_Sword2h" => "Sword (2H)",
+        "WeaponMelee_Axe" => "Axe (1H)", "WeaponMelee_Axe2h" => "Axe (2H)", "WeaponMelee_Mace" => "Mace (1H)", "WeaponMelee_Mace2h" => "Mace (2H)",
+        "WeaponMelee_Scepter" => "Scepter", "WeaponMelee_Spear2h" => "Spear (2H)",
+        "WeaponHunting_Ranged1h" => "Ranged (1H)", "WeaponHunting_Ranged2h" => "Ranged (2H)", "WeaponMagical_Staff" => "Staff",
+        "ItemRelic" => "Relic", "ItemArtifact" => "Artifact", "ItemEnchantment" => "Enchantment", "ItemAugment" => "Augment",
+        "ItemArtifactFormula" or "ItemSetFormula" or "ItemAscensionFormula" or "ItemRerollFormula" or "ItemRandomSetFormula" => "Blueprint",
+        "ItemTransmuter" or "ItemTransmuterSet" => "Transmuter", "ItemNote" => "Note", "QuestItem" => "Quest item",
+        "ItemFactionBooster" or "ItemFactionWarrant" => "Faction item", "ItemAttributeReset" or "ItemDevotionReset" or "ItemUsableSkill" => "Consumable",
+        var c when c.StartsWith("OneShot_", StringComparison.Ordinal) => "Consumable",
+        _ => "",
+    };
+
+    private static string DamageTagsFor(IReadOnlyDictionary<string, double> n)
+    {
+        var tags = new List<string>();
+        foreach (var (key, label) in DamageTypes)
+        {
+            if (n.ContainsKey("offensiveBase" + key + "Min") || n.ContainsKey("offensiveBase" + key + "Max") || n.ContainsKey("offensive" + key + "Min") || n.ContainsKey("offensive" + key + "Max") ||
+                n.ContainsKey("offensive" + key + "Modifier") || n.ContainsKey("offensiveSlow" + key + "Min") || n.ContainsKey("offensiveSlow" + key + "Modifier") ||
+                n.ContainsKey("retaliation" + key + "Min") || n.ContainsKey("retaliation" + key + "Max")) tags.Add(label);
+        }
+        return string.Join(';', tags);
+    }
+
+    private static string ResistTagsFor(IReadOnlyDictionary<string, double> n)
+    {
+        var tags = new List<string>();
+        foreach (var (key, label) in DamageTypes) if (n.TryGetValue("defensive" + key, out var v) && v > 0) tags.Add(label);
+        if (n.TryGetValue("defensiveElementalResistance", out var e) && e > 0) tags.Add("Elemental");
+        if (n.TryGetValue("defensiveFreeze", out var f) && f > 0) tags.Add("Freeze");
+        return string.Join(';', tags.Distinct());
+    }
 
     private static string CategoryFor(string path, string className)
     {

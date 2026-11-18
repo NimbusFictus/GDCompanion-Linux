@@ -95,23 +95,27 @@
         <Grid x:Name="CatalogPage">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="190"/><ColumnDefinition Width="190"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-            <TextBox Grid.Column="0" Text="{Binding SearchText}" ToolTip.Tip="Search item name, DBR path, or classification" Margin="0,0,10,0"/>
-            <ComboBox x:Name="CategoryFilter" Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Margin="0,0,10,0"/>
-            <ComboBox x:Name="SourceFilter" Grid.Column="2" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" Margin="0,0,14,0"/>
-            <TextBlock Grid.Column="3" Text="{Binding ItemCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="150"/><ColumnDefinition Width="140"/><ColumnDefinition Width="140"/><ColumnDefinition Width="140"/><ColumnDefinition Width="150"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <TextBox Grid.Column="0" Text="{Binding SearchText}" ToolTip.Tip="Search item name, DBR path, classification or properties" Margin="0,0,10,0"/>
+            <ComboBox x:Name="CategoryFilter" Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Margin="0,0,8,0" HorizontalAlignment="Stretch"/>
+            <ComboBox x:Name="SlotFilter" Grid.Column="2" ItemsSource="{Binding Slots}" SelectedItem="{Binding SelectedSlot}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Equipment slot or item type"/>
+            <ComboBox x:Name="DamageFilter" Grid.Column="3" ItemsSource="{Binding DamageOptions}" SelectedItem="{Binding SelectedDamage}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Items that deal or boost this damage type"/>
+            <ComboBox x:Name="ResistFilter" Grid.Column="4" ItemsSource="{Binding ResistOptions}" SelectedItem="{Binding SelectedResist}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Items that grant this resistance"/>
+            <ComboBox x:Name="SourceFilter" Grid.Column="5" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" Margin="0,0,14,0" HorizontalAlignment="Stretch"/>
+            <TextBlock Grid.Column="6" Text="{Binding ItemCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
           </Grid>
           <Grid Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
             <Border Classes="card" Padding="0" ClipToBounds="True">
               <DataGrid ItemsSource="{Binding FilteredItems}" SelectedItem="{Binding SelectedItem}" SelectionMode="Single" AutoGenerateColumns="False">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="ITEM" Binding="{Binding Name}" Width="2*"/>
+                  <DataGridTextColumn Header="ITEM" Binding="{Binding Name}" Width="1.8*"/>
+                  <DataGridTextColumn Header="TYPE" Binding="{Binding Slot}" Width="0.9*"/>
+                  <DataGridTextColumn Header="REQ LV" Binding="{Binding LevelRequirement}" Width="70"/>
                   <DataGridTextColumn Header="PROPERTIES" Binding="{Binding Properties}" Width="2.4*"/>
-                  <DataGridTextColumn Header="CATEGORY" Binding="{Binding Category}" Width="1.15*"/>
-                  <DataGridTextColumn Header="RARITY" Binding="{Binding Classification}" Width="0.8*"/>
-                  <DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="1.1*"/>
-                  <DataGridTextColumn Header="LEVEL" Binding="{Binding ItemLevel}" Width="70"/>
+                  <DataGridTextColumn Header="RARITY" Binding="{Binding Classification}" Width="0.7*"/>
+                  <DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="1*"/>
+                  <DataGridTextColumn Header="LEVEL" Binding="{Binding ItemLevel}" Width="60"/>
                 </DataGrid.Columns>
               </DataGrid>
             </Border>

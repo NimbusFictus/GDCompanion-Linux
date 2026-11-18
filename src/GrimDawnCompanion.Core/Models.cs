@@ -32,6 +32,13 @@ public sealed record ItemRecord(
     public bool NameUnavailable { get; init; }
     /// <summary>One-line summary of what distinguishes items that share a name: damage types, resistances, granted skill.</summary>
     public string Properties { get; init; } = "";
+    /// <summary>Equipment slot or item type (Head, Ring, Sword 1H, ...), from the item class.</summary>
+    public string Slot { get; init; } = "";
+    /// <summary>Character level needed to equip (levelRequirement of the record; 0 = none). Attribute requirements are not stored in the records, the game computes them.</summary>
+    public int LevelRequirement { get; init; }
+    /// <summary>Damage types the item deals or boosts and resistances it grants, as ';'-separated labels for filtering.</summary>
+    public string DamageTags { get; init; } = "";
+    public string ResistTags { get; init; } = "";
 }
 
 public sealed record QuestTokenRecord(string Name, string Source, int References);

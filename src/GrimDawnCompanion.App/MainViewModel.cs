@@ -35,6 +35,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public ObservableCollection<ItemRecord> Items { get; } = [];
     public ObservableCollection<string> Categories { get; } = ["All Categories"];
     public ObservableCollection<string> Sources { get; } = ["All Content"];
+    public ObservableCollection<string> Slots { get; } = ["All Types"];
+    public ObservableCollection<string> DamageOptions { get; } = ["Any Damage"];
+    public ObservableCollection<string> ResistOptions { get; } = ["Any Resistance"];
+    private string _selectedSlot = "All Types", _selectedDamage = "Any Damage", _selectedResist = "Any Resistance";
+    public string SelectedSlot { get => _selectedSlot; set { if (Set(ref _selectedSlot, string.IsNullOrWhiteSpace(value) ? "All Types" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
+    public string SelectedDamage { get => _selectedDamage; set { if (Set(ref _selectedDamage, string.IsNullOrWhiteSpace(value) ? "Any Damage" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
+    public string SelectedResist { get => _selectedResist; set { if (Set(ref _selectedResist, string.IsNullOrWhiteSpace(value) ? "Any Resistance" : value)) { RefreshFilteredItems(); OnPropertyChanged(nameof(ItemCountText)); } } }
     public ObservableCollection<ItemRecord> FilteredItems { get; } = [];
     public ObservableCollection<SymbolVerification> Symbols { get; } = [];
     public ObservableCollection<ItemRecord> Blueprints { get; } = [];
@@ -112,6 +119,14 @@ public sealed class MainViewModel : INotifyPropertyChanged
         foreach (var value in document.Items.Select(x => x.Category).Distinct().Order()) Categories.Add(value);
         Sources.Clear(); Sources.Add("All Content");
         foreach (var value in document.Items.Select(x => x.Source).Distinct().Order()) Sources.Add(value);
+        Slots.Clear(); Slots.Add("All Types");
+        foreach (var value in document.Items.Select(x => x.Slot).Where(x => x.Length > 0).Distinct().Order()) Slots.Add(value);
+        DamageOptions.Clear(); DamageOptions.Add("Any Damage");
+        foreach (var value in document.Items.SelectMany(x => x.DamageTags.Split(';', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order()) DamageOptions.Add(value);
+        ResistOptions.Clear(); ResistOptions.Add("Any Resistance");
+        foreach (var value in document.Items.SelectMany(x => x.ResistTags.Split(';', StringSplitOptions.RemoveEmptyEntries)).Distinct().Order()) ResistOptions.Add(value);
+        _selectedSlot = "All Types"; _selectedDamage = "Any Damage"; _selectedResist = "Any Resistance";
+        OnPropertyChanged(nameof(SelectedSlot)); OnPropertyChanged(nameof(SelectedDamage)); OnPropertyChanged(nameof(SelectedResist));
         _selectedCategory = "All Categories";
         _selectedSource = "All Content";
         OnPropertyChanged(nameof(SelectedCategory));
@@ -167,6 +182,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
     {
         if (SelectedCategory != "All Categories" && item.Category != SelectedCategory) return false;
         if (SelectedSource != "All Content" && item.Source != SelectedSource) return false;
+        if (SelectedSlot != "All Types" && item.Slot != SelectedSlot) return false;
+        if (SelectedDamage != "Any Damage" && !item.DamageTags.Split(';').Contains(SelectedDamage)) return false;
+        if (SelectedResist != "Any Resistance" && !item.ResistTags.Split(';').Contains(SelectedResist)) return false;
         if (string.IsNullOrWhiteSpace(SearchText)) return true;
         return item.Name.Contains(SearchText, StringComparison.CurrentCultureIgnoreCase) ||
                item.RecordPath.Contains(SearchText, StringComparison.OrdinalIgnoreCase) ||
