@@ -115,9 +115,9 @@ public static class CharacterBackup
             for (var attempt = 0; attempt < 2 && !ok; attempt++)
             {
                 if (Directory.Exists(staging)) Directory.Delete(staging, true);
-                var before = Snapshot(source);
+                var before = Snapshot(source, withTime: true);
                 CopyDirectory(source, Path.Combine(staging, "data"));
-                ok = before == Snapshot(source) && before == Snapshot(Path.Combine(staging, "data"));   // the game may write while we copy: then try once more
+                ok = before == Snapshot(source, withTime: true) && Snapshot(source) == Snapshot(Path.Combine(staging, "data"));   // the game may write while we copy: then try once more
                 if (!ok) Thread.Sleep(1500);
             }
             if (!ok) throw new IOException("The save folder kept changing while it was copied (the game is saving). Try again in a moment.");
@@ -130,8 +130,16 @@ public static class CharacterBackup
     }
 
     /// <summary>Sorted "relative path:size" list of all files below a folder; equal text = same content layout.</summary>
-    private static string Snapshot(string dir) => string.Join("|", Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
-        .Select(f => Path.GetRelativePath(dir, f).Replace('\\', '/') + ":" + new FileInfo(f).Length).OrderBy(x => x, StringComparer.Ordinal));
+    private static string Snapshot(string dir, bool withTime = false) => string.Join("|", RealFiles(dir)
+        .Select(f => Path.GetRelativePath(dir, f).Replace('\\', '/') + ":" + new FileInfo(f).Length + (withTime ? ":" + File.GetLastWriteTimeUtc(f).Ticks : "")).OrderBy(x => x, StringComparer.Ordinal));
+
+    /// <summary>All regular files below a folder; symbolic links (files or folders) are skipped, as in CopyDirectory.</summary>
+    private static IEnumerable<string> RealFiles(string dir)
+    {
+        foreach (var file in Directory.EnumerateFiles(dir)) if (new FileInfo(file).LinkTarget is null) yield return file;
+        foreach (var sub in Directory.EnumerateDirectories(dir))
+            if (new DirectoryInfo(sub).LinkTarget is null) foreach (var f in RealFiles(sub)) yield return f;
+    }
 
     private static void RequireFreeSpace(string path, long needed)
     {
@@ -150,7 +158,7 @@ public static class CharacterBackup
         foreach (var characterDir in Directory.EnumerateDirectories(BackupRoot))
         {
             var name = Path.GetFileName(characterDir);
-            if (characterName is not null && !string.Equals(name, Sanitize(characterName), StringComparison.Ordinal)) continue;
+            if (characterName is not null && !FolderMatches(name, characterName)) continue;
             foreach (var dir in Directory.EnumerateDirectories(characterDir))
             {
                 var label = Path.GetFileName(dir);
@@ -159,7 +167,7 @@ public static class CharacterBackup
                 result.Add(new CharacterBackupEntry(name, label.Length > 16 ? label[16..] : "", created, dir, DirectorySize(dir)));
             }
         }
-        return result.OrderByDescending(x => x.CreatedUtc).ToList();
+        return result.OrderByDescending(x => x.CreatedUtc).ThenByDescending(x => x.Path, StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
@@ -177,13 +185,13 @@ public static class CharacterBackup
         var grand = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(origin) ?? "") ?? "");
         if (!Path.IsPathRooted(origin) || !Path.GetFileName(origin).StartsWith("_", StringComparison.Ordinal)
             || (parentName != "main" && parentName != "user") || !grand.Equals("save", StringComparison.OrdinalIgnoreCase)
-            || Sanitize(Path.GetFileName(origin)[1..]) != Path.GetFileName(Path.GetDirectoryName(entry.Path) ?? ""))
+            || !FolderMatches(Path.GetFileName(Path.GetDirectoryName(entry.Path) ?? ""), Path.GetFileName(origin)[1..]))
             throw new InvalidOperationException("The backup's origin.txt does not point to a character save folder of this character: " + origin);
         if (Directory.Exists(origin) && new DirectoryInfo(origin).LinkTarget is not null)
             throw new InvalidOperationException("The character folder is a symbolic link; restoring into it is refused: " + origin);
         RequireFreeSpace(Path.GetDirectoryName(origin)!, DirectorySize(data));
         var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
-        var incoming = origin + ".restoring-" + stamp;
+        var incoming = Path.Combine(Path.GetDirectoryName(origin)!, "." + Path.GetFileName(origin) + ".restoring-" + stamp + "-" + Guid.NewGuid().ToString("N")[..4]);   // starts with "." so the game does not list it as a character
         string? moved = null;
         try
         {
@@ -191,7 +199,7 @@ public static class CharacterBackup
             if (Snapshot(incoming) != Snapshot(data)) throw new IOException("The copy of the backup does not match the backup (disk problem?). Nothing was changed.");
             if (Directory.Exists(origin))
             {
-                moved = origin + ".before-restore-" + stamp;
+                moved = origin + ".before-restore-" + stamp + "-" + Guid.NewGuid().ToString("N")[..4];
                 Directory.Move(origin, moved);
             }
             try { Directory.Move(incoming, origin); }
@@ -207,14 +215,23 @@ public static class CharacterBackup
 
     private static void Prune(string safeName)
     {
-        foreach (var old in List(safeName).Skip(KeepPerCharacter))
+        foreach (var old in List(safeName).Where(x => x.Character == safeName).Skip(KeepPerCharacter))
             try { Directory.Delete(old.Path, true); } catch (IOException) { }
     }
 
-    private static string Sanitize(string value)
+    /// <summary>The folder name used before names with special characters got a hash: old backups stay found, listed and restorable.</summary>
+    private static string LegacySanitize(string value)
     {
         var chars = value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray();
-        var clean = chars.Length == 0 ? "x" : new string(chars);
+        return chars.Length == 0 ? "x" : new string(chars);
+    }
+
+    private static bool FolderMatches(string folder, string characterName) =>
+        string.Equals(folder, Sanitize(characterName), StringComparison.Ordinal) || string.Equals(folder, LegacySanitize(characterName), StringComparison.Ordinal);
+
+    private static string Sanitize(string value)
+    {
+        var clean = LegacySanitize(value);
         // names that only differ in special characters must not share one folder (and one keep-limit)
         if (clean != value) clean += "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)))[..6].ToLowerInvariant();
         return clean;
@@ -229,5 +246,5 @@ public static class CharacterBackup
             if (new DirectoryInfo(dir).LinkTarget is null) CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
     }
 
-    private static long DirectorySize(string dir) => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);
+    private static long DirectorySize(string dir) => RealFiles(dir).Sum(f => new FileInfo(f).Length);
 }

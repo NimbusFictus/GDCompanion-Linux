@@ -483,7 +483,7 @@ public partial class MainWindow : Window
             "Confirm Quest Token Change")) return;
         try
         {
-            var tokenCharacter = CharacterBackup.NewestCharacter(_bridge.WinePrefix);   // best guess: the character played last
+            string? tokenCharacter = null; try { tokenCharacter = CharacterBackup.NewestCharacter(_bridge.WinePrefix); } catch (Exception) { }   // best guess: the character played last
             if (tokenCharacter is not null && !await BackupBeforeChangeAsync(tokenCharacter, "token")) return;
             var state = await _bridge.SetTokenAsync(_viewModel.SelectedToken.Name, present, _lifetime.Token);
             _viewModel.TokenState = state ? "Present" : "Absent";

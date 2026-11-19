@@ -469,7 +469,8 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
         if (g_renderSlot && g_renderOriginal)
         {
             // only put the original back when the slot still holds our wrapper (something else may have replaced it since); a failure is reported, the slot stays remembered
-            if (*reinterpret_cast<void* volatile*>(g_renderSlot) == reinterpret_cast<void*>(&MapRenderWrapper))
+            if (*reinterpret_cast<void* volatile*>(g_renderSlot) != reinterpret_cast<void*>(&MapRenderWrapper))
+                return "the map table slot was hooked by something else after us; the module stays loaded (a chain would call into freed memory)";
             {
                 DWORD old = 0;
                 if (!VirtualProtect(g_renderSlot, 8, PAGE_READWRITE, &old)) return "could not restore the map table slot (VirtualProtect failed)";
@@ -738,7 +739,9 @@ static bool ModuleIdle()
         else
         {   // a thread inside a call that RETURNS into the module later (roll thunk, map wrapper): look for return addresses on the top of its stack
             DWORD64 words[256]; SIZE_T got = 0;
-            if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(c.Rsp), words, sizeof(words), &got))
+            SIZE_T want = sizeof(words); const SIZE_T toPage = 4096 - (static_cast<SIZE_T>(c.Rsp) & 4095);
+            if (want > toPage) want = toPage;   // never cross a page end: a read over the end of the stack mapping would fail as a whole
+            if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(c.Rsp), words, want, &got))
                 for (SIZE_T k = 0; k < got / 8 && idle; ++k)
                     if ((words[k] >= lo && words[k] < hi) || (g_trampolines && words[k] >= tlo && words[k] < thi)) idle = false;
         }

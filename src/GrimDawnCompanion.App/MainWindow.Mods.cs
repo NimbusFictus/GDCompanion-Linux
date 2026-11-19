@@ -75,11 +75,33 @@ public partial class MainWindow
             foreach (var file in Directory.EnumerateFiles(dir, "*.asi").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 var name = Path.GetFileName(file);
-                items.Add(new ModEntry(name, sub, file, new FileInfo(file).Length, loader, loadedNow.Contains(Path.GetFullPath(file)),
+                items.Add(new ModEntry(name, sub, file, new FileInfo(file).Length, loader, loadedNow.Contains(RealPath(file)),
                     _settings.AutoLoadPlugins.Contains(sub + "/" + name), ModAutoLoadChanged));
             }
         }
         return items;
+    }
+
+    /// <summary>The path with every symbolic link resolved (/proc/pid/maps shows the real path; a Steam library behind a link would never match otherwise).</summary>
+    private static string RealPath(string path)
+    {
+        try
+        {
+            var current = "/";
+            foreach (var part in Path.GetFullPath(path).Split('/', StringSplitOptions.RemoveEmptyEntries))
+            {
+                current = Path.Combine(current, part);
+                for (var hops = 0; hops < 16; hops++)
+                {
+                    var target = new FileInfo(current).LinkTarget is not null ? new FileInfo(current).ResolveLinkTarget(true)?.FullName
+                        : new DirectoryInfo(current).LinkTarget is not null ? new DirectoryInfo(current).ResolveLinkTarget(true)?.FullName : null;
+                    if (target is null) break;
+                    current = target;
+                }
+            }
+            return current;
+        }
+        catch (Exception) { return Path.GetFullPath(path); }
     }
 
     private void ModAutoLoadChanged(ModEntry entry)
@@ -172,11 +194,15 @@ public partial class MainWindow
 
     /// <summary>After connecting: loads the ticked plugins that are not in the game yet. A plugin whose last automatic load did not finish (game gone) is skipped once, so a plugin that crashes the game cannot do it on every start.</summary>
     private int _autoLoadRunning;
+    private volatile bool _autoLoadAgain;
 
     private async Task AutoLoadPluginsAsync()
     {
-        if (Interlocked.Exchange(ref _autoLoadRunning, 1) == 1) return;   // a second run would read the pending marker of the first as a crash
-        try { await AutoLoadCoreAsync(); }
+        if (Interlocked.Exchange(ref _autoLoadRunning, 1) == 1) { _autoLoadAgain = true; return; }   // a second run would read the pending marker of the first as a crash; it runs once more after the first
+        try
+        {
+            do { _autoLoadAgain = false; await AutoLoadCoreAsync(); } while (_autoLoadAgain && !_lifetime.IsCancellationRequested);
+        }
         finally { Interlocked.Exchange(ref _autoLoadRunning, 0); }
     }
 
@@ -215,7 +241,11 @@ public partial class MainWindow
                     _settings.AutoLoadPending = null; await _settings.SaveAsync();
                     messages.Add($"{entry.Name}: " + (result.Loaded ? "loaded automatically." : result.Message));
                 }
-                catch (OperationCanceledException) { throw; }
+                catch (OperationCanceledException)
+                {   // the app is closing: the game did not go down because of the plugin, so the marker must not stay (it would switch Auto off at the next start)
+                    if (_bridge.IsGameProcessRunning) { _settings.AutoLoadPending = null; try { await _settings.SaveAsync(); } catch (Exception) { } }
+                    throw;
+                }
                 catch (Exception ex) { _settings.AutoLoadPending = null; await _settings.SaveAsync(); messages.Add($"{entry.Name}: {ex.Message}"); }
             }
         }
