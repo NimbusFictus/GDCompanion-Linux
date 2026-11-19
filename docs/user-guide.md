@@ -4,15 +4,20 @@ See the [README](../README.md) for requirements, first launch, licensing, and
 downloads. Use the complete matching app package, and keep separate, restorable
 character backups before changing anything. Steam Cloud is not a backup.
 
-Use the `win-x64` package with the normal 64-bit Steam launch or the `win-x86`
-package with **x86 Legacy**. The x86 package supports catalog browsing, ordinary
-item and blueprint spawning, and clean disconnect. Affixes, Navigation, and
-Character Utilities currently require the x64 package and x64 game process.
+This guide covers the Linux fork (Steam / Proton). The Linux package supports
+only the normal 64-bit game; Steam's **x86 Legacy** launch option is not supported.
+Installation and updates are described in `README-LINUX.txt` inside the package.
+
+**(Windows original)** Use the `win-x64` package with the normal 64-bit Steam
+launch or the `win-x86` package with **x86 Legacy**. The x86 package supports
+catalog browsing, ordinary item and blueprint spawning, and clean disconnect.
+Affixes, Navigation, and Character Utilities currently require the x64 package
+and x64 game process.
 
 ## Items and blueprints
 
 Search Item Catalog, select a record, and connect to a loaded single-player
-character before spawning. Quantity is limited to 1–1000. The game handles delivery;
+character before spawning (filters: see the next section). Quantity is limited to 1–1000. The game handles delivery;
 if inventory space is insufficient, an item may drop nearby.
 
 Compatible equipment exposes prefix and suffix choices from your installed
@@ -31,6 +36,34 @@ Blueprints has a separate searchable recipe list. Spawn a blueprint, then use
 it in the character's inventory to learn it. Equipment stays in Item Catalog.
 Affix spawning still needs broader live inventory and save/reload validation.
 After an uncertain delivery, do not retry blindly: check the game first.
+
+## Item filters
+
+Why: the catalog holds thousands of records. The filter row above the item list
+narrows it down so you find the piece you want without scrolling. All filters
+work together, and each drop-down only offers values that still match the
+other filters you set.
+
+1. **Search**: type part of an item name, record (DBR) path, classification,
+   property text, or set name.
+2. **Category**: choose a category, or **All Categories**.
+3. **Slot**: the equipment slot or item type, or **All Types**.
+4. **Damage / Pets**: items that deal or boost a damage type; choose **Pets** for
+   items with a pet bonus. **Any Damage** turns it off.
+5. **Resistance**: items that grant a resistance, or **Any Resistance**.
+6. **Source**: base game, an expansion or other installed content, or **All Content**.
+7. **Lvl from** / **Lvl to**: lowest and highest level required to equip. Leave
+   a box empty (or 0) for no limit.
+8. **Can take: Prefix / Suffix**: tick Prefix, Suffix, or both to see only items
+   that can take that affix. Both unticked shows all items.
+
+The count to the right shows how many items match.
+
+In the item details, **Show where it drops** is **off** by default, so selecting
+an item stays fast. Tick it to see a short drop summary for the selected item.
+**Full list: Where It Drops** opens the Where It Drops page with every monster,
+hero, champion, and (optionally) chest and loot pool that can drop the item;
+from there you can pin monsters on the radar and, optionally, on the big map (M).
 
 ## Radar
 
@@ -76,7 +109,8 @@ Grim Dawn is foreground and the player is ready. Choose shortcuts unused by the
 game: Companion does not suppress the game's own key handling. Blocked presses
 are discarded rather than queued.
 
-Bookmarks live in `%LOCALAPPDATA%\GrimDawnCompanion\position-bookmarks.json`,
+Bookmarks live in `~/.local/share/GrimDawnCompanion/position-bookmarks.json`
+(Windows original: `%LOCALAPPDATA%\GrimDawnCompanion\position-bookmarks.json`),
 with a `.bak` copy of the previous file. This is not a character-save backup or
 a Steam Cloud-synced file. Back up bookmarks separately if you want to keep them.
 
@@ -137,16 +171,142 @@ and need no activation confirmation. Uncheck them or disconnect to stop them.
 If the app reports stopping or an uncertain result, do not assume cleanup finished.
 Broader assist edge cases remain unverified.
 
+**Pets invincible (experimental, Linux fork).** Your pets take no damage, also
+from damage over time. The first time you tick it, the app loads a small
+extension module (`GDCompanionExt.dll`) into the game. It replaces one entry of
+the pet's function table and puts it back when you untick it, disconnect, or
+close the app. If the game build does not match, it says why and changes nothing.
+
 Quest-Token Inspector can check, grant, or remove a selected token. Changes require
 confirmation, but tokens depend on each other: editing one can permanently break
 quests or progression. Change only states you understand, with a restorable backup.
+The Linux fork backs up the character automatically before a token change.
+
+## Perfect Rolls (experimental, Linux fork)
+
+Why: every random stat of an item normally rolls somewhere between a low and a
+high value. Perfect Rolls makes the game use its own "maximum" function instead
+of the random one, so every rolled stat takes its highest possible value. Nothing
+is written to your save by the app; items get their values when they are created
+or loaded.
+
+Confirmed in single player for damage, defense, health, offensive ability, skill
+cooldown reduction, and item conversion. Whether it works in multiplayer is
+**unknown, and it is not recommended there**. Do not use it in multiplayer.
+
+1. Start Grim Dawn and press **Connect to Game** in the app.
+2. Open **Character Utilities > Gameplay Assists**.
+3. Tick **Perfect Rolls: maximum item stat rolls (experimental)**.
+4. Re-load your character: in Grim Dawn choose **Exit to Main Menu**, then load
+   the character again. Items you already held keep their old values until you
+   do this; items created from now on (drops, spawns) roll at maximum.
+5. Optional: **Show how often each part was used** lists how often each patched
+   game function was called. Spawn or load an item, then press it again.
+
+To switch it off, untick the box and re-load the character the same way: loaded
+items return to their normal values. If the game build differs from the one
+Perfect Rolls was made for, it reports that and changes nothing; a new Companion
+package is needed after a game update.
+
+## Character backups (Linux fork)
+
+Why: respec, level, resource, and token changes go through the running game, and
+Grim Dawn may save them at any time. A copy of the character's save folder lets
+you go back.
+
+**Automatic backups.** Before every respec, level change, resource change, and
+quest-token change, the app copies the character's save folder (Steam Cloud's
+local copy under `userdata/<id>/219990/remote/save`, or `My Games/Grim Dawn/save`
+inside the game's Wine prefix) to `~/.local/share/GrimDawnCompanion/character-backups`.
+The last **20** backups per character are kept; older ones are removed.
+
+Each backup is first copied into a hidden staging folder, compared with the
+source (file names and sizes, and the source must not change during the copy;
+one retry), and only then given its final name. A half-finished copy never counts
+as a backup and never pushes a good one out. If the backup fails, nothing is
+changed (when the save folder cannot be found at all, the app asks whether to
+continue without a backup).
+
+**Back up by hand:**
+
+1. Open **Settings > Character Backups**.
+2. Press **Back Up Now**. It backs up the most recently played character (the one
+   whose `player.gdc` was written last).
+
+**Restore:**
+
+1. Close Grim Dawn completely. The main menu is not enough: a running game can
+   still write the character and would overwrite the restored files. The app
+   refuses to restore while the game runs.
+2. Open **Settings > Character Backups** and press **Refresh**.
+3. Select the backup (date, character, reason, size) and press **Restore Selected**.
+4. Confirm. The backup is copied next to the save and checked first. Only then is
+   the current character folder **renamed** to `_<Name>.before-restore-<date>-…`
+   (never deleted) and the copy put in its place. If a step fails, the previous
+   state is put back.
+5. Start Grim Dawn and load the character.
+
+The `.before-restore-…` folder stays next to your save until you remove it yourself.
+
+## Mods page (experimental, Linux fork)
+
+Why: Grim Dawn plugins (`.asi` files) normally need a plugin loader
+(`dinput8.dll` or `winmm.dll`) in the game folder and sometimes a Steam launch
+option. The Mods page loads a plugin into the already running game through the
+Wine helper instead, so no loader is needed.
+
+Rules before you start:
+
+- Use the Mods page **instead of** a plugin loader, not together with it: two
+  loaders load every plugin twice. The page warns when it finds `dinput8.dll` or
+  `winmm.dll` in a plugin folder.
+- Plugin file names must not contain spaces or special characters. Rename them to
+  plain letters, digits, `-` or `_`.
+- A plugin that expects to start together with the game may not work when it is
+  loaded late.
+- **Automap** (`gd_automap.asi`) is not supported under Proton: it needs
+  `vertdll.dll`, which Proton does not have. The page marks it and will not load it.
+- **Unique Tab** needs the Visual C++ 2022 runtime in the game's prefix. Install
+  it once with `protontricks 219990 vcrun2022` (Grim Dawn closed).
+
+Load a plugin:
+
+1. Copy the `.asi` file (and any files that belong to it) into the game's `x64`
+   or `compat` folder (`x64/scripts` and `compat/scripts` are found as well).
+2. Start Grim Dawn and open **Mods (experimental)** in the app.
+3. Press **Refresh**. The plugin appears with its folder and size.
+4. Select it and press **Load now**. The status shows the result and, if the
+   plugin writes a log file next to itself, its last lines. A loaded plugin is
+   marked **● loaded in the running game**.
+5. Optional: tick **Auto** to load the plugin every time the app connects to the
+   game. If the game ends while an automatic load runs, that plugin's Auto is
+   switched off at the next connect, so a crashing plugin cannot crash every start.
+
+Unload a plugin:
+
+1. In Grim Dawn choose **Exit to Main Menu** (do not quit the game). Unloading
+   is refused while a character is loaded.
+2. Select the plugin and press **Unload**, then confirm the warning.
+3. The plugin has to remove its own hooks when it is unloaded; not every plugin
+   does that cleanly. If the game crashes afterwards, that plugin does not
+   support unloading: restart the game instead.
+
+**GrimCompare cannot be unloaded**: it pins itself in the game, so the app
+reports it as still loaded. Restart the game to remove it. If Auto is ticked, an
+unloaded plugin is loaded again at the next connect; untick Auto to keep it out.
 
 ## Troubleshooting
+
+On Linux, start the app from a terminal with `./gdcompanion.sh` to see more
+detail than the red message in the app. After a Grim Dawn update, run
+`python3 gdcompanion-update.py` in the app folder: it shows your game build and
+whether your bridge knows it.
 
 If the game is not detected, choose its folder in Settings. Missing ArchiveTool,
 unreadable archives, or an unwritable cache folder can prevent first-launch indexing.
 Correct the cause and use Force Refresh Data; no fallback catalog is bundled.
-Do not delete the whole local data folder: it also contains settings and bookmarks.
+Do not delete the whole local data folder: it also contains settings, bookmarks,
+and character backups.
 
 After a patch, unavailable functions may disable connection or specific features.
 Do not bypass compatibility checks or mix bridge files from different releases.

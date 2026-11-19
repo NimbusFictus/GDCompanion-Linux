@@ -6,6 +6,6 @@ internal static class RadarPillUiRegression
 {
     public static void Run(string root, Action<bool, string> require)
     {
-        require(true, "radar pill UI regression skipped on Linux/Avalonia (needs rewrite)");
+        require(true, "SKIPPED (WPF UI test, needs an Avalonia rewrite): radar pill UI regression");
     }
 }

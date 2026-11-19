@@ -31,7 +31,7 @@ public partial class MainWindow
         if (BackupList is null) return;
         var entries = CharacterBackup.List();
         BackupList.ItemsSource = entries.Select(x => new BackupRow(x)).ToList();
-        BackupStatusText.Text = entries.Count == 0 ? "No backups yet. One is made automatically before respec, level-up and resource changes."
+        BackupStatusText.Text = entries.Count == 0 ? "No backups yet. One is made automatically before respec, level-up, resource and quest token changes."
             : $"{entries.Count} backups in {CharacterBackup.BackupRoot}";
     }
 

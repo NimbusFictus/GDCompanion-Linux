@@ -29,11 +29,11 @@ internal static class CharacterResourceRegressionTests
             "OK RESOURCE_PREPARED 7 1 10 4294967296 230 20 250 0054",
             "OK RESOURCE_PREPARED 7 1 10 0 230 20 250 000A"})
         {
+            var rejected=false;
             try {CharacterResourcePreparation.Parse(invalid);}
-            catch(InvalidDataException) {continue;}
-            throw new InvalidOperationException("Invalid resource preparation accepted: "+invalid);
+            catch(InvalidDataException) {rejected=true;}
+            require(rejected,"set confirmation rejects over-cap, stale, negative, overflowing and malformed values: "+invalid);
         }
-        require(true,"set confirmation rejects over-cap, stale, negative, overflowing and malformed values");
         foreach(var invalid in new[]{
             "OK RESOURCE_LIMITS 10 200 3 2000000000 250 109 55 20 9 3 10 10 5 8 0",
             "OK RESOURCE_LIMITS 10 100 4 2000000000 250 109 55 20 9 3 10 10 5 8 0",
@@ -41,11 +41,11 @@ internal static class CharacterResourceRegressionTests
             "OK RESOURCE_LIMITS 10 1001 3 2000000000 310 208 100 20 9 3 10 10 5 8 1",
             "OK RESOURCE_LIMITS 10 100 3 2000000000 1000001 208 100 20 9 3 10 10 5 8 1"})
         {
+            var rejected=false;
             try {CharacterResourceLimits.Parse(invalid);}
-            catch(InvalidDataException) {continue;}
-            throw new InvalidOperationException("Invalid resource profile accepted.");
+            catch(InvalidDataException) {rejected=true;}
+            require(rejected,"unknown campaign profiles fail closed: "+invalid);
         }
-        require(true,"unknown campaign profiles fail closed");
         var mod=CharacterResourceLimits.Parse("OK RESOURCE_LIMITS 10 100 3 2000000000 310 208 100 20 9 3 10 10 5 8 1");
         require(mod.UsesModRules && mod.Available(1)==290 && mod.Available(2)==199 && mod.Available(3)==97,"active mod budgets are accepted and adjusted for allocations");
         require(CharacterResourcePreparation.Parse("OK RESOURCE_PREPARED 7 3 5 97 97 3 100 0054").Maximum==97,"mod devotion confirmation is not clamped to vanilla 55");

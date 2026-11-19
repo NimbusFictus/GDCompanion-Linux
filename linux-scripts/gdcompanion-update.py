@@ -3,11 +3,15 @@
 
   1. Drop the update package(s) as downloaded (the .zip files from the release page; a zip that contains several update zips, or the standalone .tar.gz, also works) into the folder  updates/  next to this script.
   2. python3 gdcompanion-update.py            shows, for every package: NEW, already installed, or older than what you have
-     python3 gdcompanion-update.py --apply    installs what is new (old files are kept in updates/backup/<id>-<date>/, installed packages move to updates/applied/)
+     python3 gdcompanion-update.py --apply    installs what is new (old files are kept in updates/backup/<id>-<part>-<date>-<n>/, installed packages move to updates/applied/)
+     python3 gdcompanion-update.py --rollback updates/backup/<folder> [--apply]   puts the files of a backup folder back
 
 Packages are cumulative per part: the newest app package replaces the app files (GDCompanion.dll, GrimDawnCompanion.Core.dll), the newest bridge package replaces GrimDawnBridge.dll.
 A package counts as "already installed" when its files are identical to yours (checksum) or its number is not above the one recorded in updates/applied.json.
 A bridge is only installed if it knows your game build (time stamps of Engine.dll, Game.dll, Grim Dawn.exe); --force overrides.
+Every file is checked before the first one is written (Windows x64 DLL, the updater must compile); if anything fails during the install, the old files are put back.
+A package whose number jumps more than 50 above what you have needs --force. Without a record of what is installed, --apply needs --force or --package <file name>.
+If a file SHA256SUMS lies next to the packages, every package listed there must match it.
 The official GDCompanion release (github.com/BunniBranch/GDCompanion) is only reported; its bridge lacks this fork's Linux and mod-campaign changes and is never installed unless you pass --official.
 """
 import argparse, datetime, hashlib, io, json, os, re, shutil, struct, sys, tarfile, urllib.request, zipfile
@@ -16,11 +20,69 @@ REPO = "BunniBranch/GDCompanion"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = {"app": ("GDCompanion.dll", "GrimDawnCompanion.Core.dll"), "bridge": ("GrimDawnBridge.dll",)}
 OPTIONAL = {"app": ("GDCompanionExt.dll", "gdcompanion-update.py")}   # installed together with the app files when the package carries them (the updater updates itself)
+UPDATER = "gdcompanion-update.py"
+KNOWN = set(f for fs in PARTS.values() for f in fs) | set(f for fs in OPTIONAL.values() for f in fs)
 # installs from before updates/applied.json existed: what the package labelled VERSION contained
 BASELINES = {"2.3.94-build20261113": {"app": 24, "bridge": 19}}
+SEQ_MAX = 100000          # package numbers outside 0..SEQ_MAX are not believed
+MAX_JUMP = 50             # a package more than this above the installed level needs --force
+MEMBER_CAP = 64 << 20     # largest file inside a package
+TOTAL_CAP = 256 << 20     # all files inside a package together (and the package itself)
+DOWNLOAD_CAP = 100 << 20  # official release download
+MIN_DLL = 100 << 10       # a real DLL of this app is never smaller
 
 def sha(b): return hashlib.sha256(b).hexdigest()
 def sha_file(p): return sha(open(p, "rb").read()) if os.path.exists(p) else None
+def safe_id(s, fallback="package"):
+    clean = lambda v: re.sub(r"\.{2,}", "_", re.sub(r"[^A-Za-z0-9._-]", "_", str(v))[:64]).strip("._-")
+    return clean(s) or clean(fallback) or "package"
+
+def atomic_write(path, blob):
+    """Write next to the target, flush to disk, then swap it in: the target is always either the old or the new file."""
+    tmp = path + ".new"
+    try:
+        with open(tmp, "wb") as f:
+            f.write(blob); f.flush(); os.fsync(f.fileno())
+        if os.path.exists(path): shutil.copymode(path, tmp)
+        os.replace(tmp, path)
+    except BaseException:
+        try: os.remove(tmp)
+        except OSError: pass
+        raise
+    try:
+        fd = os.open(os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
+        try: os.fsync(fd)
+        finally: os.close(fd)
+    except OSError: pass
+
+def check_pe(blob, min_size=MIN_DLL):
+    """None if blob looks like a Windows x64 DLL (or an AnyCPU .NET assembly), else the reason."""
+    if len(blob) < min_size: return f"too small for a DLL ({len(blob)} bytes)"
+    if blob[:2] != b"MZ": return "not a Windows DLL (no MZ header)"
+    pe = struct.unpack_from("<I", blob, 0x3C)[0]
+    if pe + 24 > len(blob) or blob[pe:pe + 4] != b"PE\0\0": return "not a Windows DLL (no PE signature)"
+    machine = struct.unpack_from("<H", blob, pe + 4)[0]
+    if machine == 0x8664: return None
+    if machine == 0x14C:   # AnyCPU .NET assemblies (GrimDawnCompanion.Core.dll) carry the i386 machine value plus a CLR header
+        opt = pe + 24
+        magic = struct.unpack_from("<H", blob, opt)[0] if opt + 2 <= len(blob) else 0
+        dd = opt + (112 if magic == 0x20B else 96) + 14 * 8
+        if dd + 8 <= len(blob) and any(struct.unpack_from("<II", blob, dd)): return None
+    return f"not a 64-bit Windows DLL (machine 0x{machine:x})"
+
+def check_blob(fn, blob):
+    if fn.lower().endswith(".dll"): return check_pe(blob)
+    if fn.endswith(".py"):
+        try: compile(blob, fn, "exec", dont_inherit=True)
+        except (SyntaxError, ValueError) as e: return f"does not compile ({e.__class__.__name__}: line {getattr(e, 'lineno', '?')})"
+    return None
+
+def ok_path(n):
+    """Package files may sit at the top of the package or in one package folder, nothing else."""
+    if n.startswith("/") or "\\" in n: return False
+    parts = n.split("/")
+    if parts[-1] in ("", ".", ".."): return False
+    return len(parts) == 1 or (len(parts) == 2 and parts[0] not in ("", ".", ".."))
 
 def pe_info(path):
     d = open(path, "rb").read(4096)
@@ -46,47 +108,97 @@ def load_json(p, default):
     try: return json.load(open(p))
     except (OSError, ValueError): return default
 
+def parse_sums(text):
+    sums = {}
+    for line in text.splitlines():
+        m = re.match(r"\s*([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
+        if m: sums[os.path.basename(m.group(2))] = m.group(1).lower()
+    return sums
+
+def load_sums(folder):
+    p = os.path.join(folder, "SHA256SUMS")
+    if not os.path.exists(p): return None
+    try: return parse_sums(open(p, errors="replace").read())
+    except OSError: return {}
+
+def clamp_seq(v):
+    v = int(v)
+    if not 0 <= v <= SEQ_MAX: raise ValueError(f"implausible package number {v}")
+    return v
+
 class Package:
-    def __init__(self, path):
-        self.path = path; self.name = os.path.basename(path); self.problem = None; self.files = {}; self.seqs = {}; self.id = self.name; self.inner = []
+    def __init__(self, path, data=None, sidecar=None, sums=None):
+        self.path = path; self.name = os.path.basename(path); self.problem = None; self.notes = []; self.files = {}; self.seqs = {}; self.id = safe_id(self.name); self.inner = []; self.virtual = data is not None
         try:
-            data = open(path, "rb").read()
+            if data is None:
+                if os.path.getsize(path) > TOTAL_CAP: raise ValueError("file larger than 256 MB")
+                data = open(path, "rb").read()
+            self.digest = sha(data)
             if self.name.lower().endswith((".tar.gz", ".tgz")): self._read_tar(data)
             else: self._read_zip(data)
-            side = path + ".sha256"
-            if os.path.exists(side):
-                want = open(side).read().split()[0].lower()
-                if want != sha(data): self.problem = "checksum file does not match (download it again)"
-        except (OSError, zipfile.BadZipFile, tarfile.TarError, ValueError) as e:
-            self.problem = f"not readable ({e})"
+            if sidecar is None and not self.virtual and os.path.exists(path + ".sha256"): sidecar = open(path + ".sha256", errors="replace").read()
+            if sidecar is not None:
+                want = sidecar.split()[0].lower() if sidecar.split() else ""
+                if want != self.digest: raise ValueError("checksum file does not match (download it again)")
+            if sums is not None:
+                if self.name not in sums: self.notes.append("not listed in SHA256SUMS")
+                elif sums[self.name] != self.digest: raise ValueError("does not match SHA256SUMS (download it again)")
+            for fn, (_, blob) in self.files.items():
+                err = check_blob(fn, blob)
+                if err: raise ValueError(f"{fn}: {err}")
+        except Exception as e:
+            msg = str(e) if isinstance(e, ValueError) and not isinstance(e, json.JSONDecodeError) else f"not readable ({e.__class__.__name__}: {e})"
+            self.problem = msg; self.files = {}
 
-    def _watch(self, base): return any(base in files for files in PARTS.values()) or any(base in files for files in OPTIONAL.values())
+    def _watch(self, base): return base in KNOWN
+
+    def _take(self, n, base, blob):
+        if not ok_path(n): raise ValueError(f"unexpected place for {base} inside the package: {n!r}")
+        if base in self.files: raise ValueError(f"{base} is in the package twice")
+        self.files[base] = (n, blob)
 
     def _read_zip(self, data):
         z = zipfile.ZipFile(io.BytesIO(data))
+        infos = z.infolist(); total = 0
+        for i in infos:
+            if i.file_size > MEMBER_CAP: raise ValueError(f"a file inside is larger than 64 MB ({i.filename!r})")
+            total += i.file_size
+            if total > TOTAL_CAP: raise ValueError("unpacked contents larger than 256 MB")
         if z.testzip() is not None: raise zipfile.BadZipFile("damaged zip")
-        seq = 0
-        for n in z.namelist():
-            base = os.path.basename(n)
-            if self._watch(base): self.files[base] = (n, z.read(n))
-            elif base.lower().endswith((".zip", ".tar.gz", ".tgz", ".sha256")) and not n.endswith("/"): self.inner.append((base, z.read(n)))
-            if base == "UPDATE.json":
-                meta = json.loads(z.read(n)); seq = int(meta.get("seq", 0)); self.id = meta.get("id", self.id)
+        seq = 0; meta_seen = False
+        for i in infos:
+            n = i.filename
+            if n.endswith("/"): continue
+            base = n.rsplit("/", 1)[-1]
+            if self._watch(base): self._take(n, base, z.read(i))
+            elif base.lower().endswith((".zip", ".tar.gz", ".tgz", ".sha256")) or base == "SHA256SUMS": self.inner.append((base, z.read(i)))
+            if base == "UPDATE.json" and ok_path(n):
+                if meta_seen: raise ValueError("UPDATE.json is in the package twice")
+                meta_seen = True
+                meta = json.loads(z.read(i))
+                if not isinstance(meta, dict): raise ValueError("UPDATE.json is not a JSON object")
+                seq = clamp_seq(meta.get("seq", 0)); self.id = safe_id(meta.get("id") or self.id, self.name)
         m = re.search(r"test(\d+)", self.name)
-        if m and not seq: seq = int(m.group(1)); self.id = f"test{m.group(1)}"
+        if m and not seq: seq = clamp_seq(m.group(1)); self.id = safe_id(f"test{m.group(1)}", self.name)
         for part in PARTS: self.seqs[part] = seq
 
     def _read_tar(self, data):
         t = tarfile.open(fileobj=io.BytesIO(data), mode="r:gz")
-        release = None
+        release = None; total = 0
         for member in t.getmembers():
             if not member.isfile(): continue
+            if member.size > MEMBER_CAP: raise ValueError(f"a file inside is larger than 64 MB ({member.name!r})")
+            total += member.size
+            if total > TOTAL_CAP: raise ValueError("unpacked contents larger than 256 MB")
             base = os.path.basename(member.name)
-            if self._watch(base): self.files[base] = (member.name, t.extractfile(member).read())
-            if base == "RELEASE": release = json.loads(t.extractfile(member).read())
+            if self._watch(base): self._take(member.name, base, t.extractfile(member).read())
+            if base == "RELEASE" and ok_path(member.name):
+                if release is not None: raise ValueError("RELEASE is in the package twice")
+                release = json.loads(t.extractfile(member).read())
+                if not isinstance(release, dict): raise ValueError("RELEASE is not a JSON object: cannot tell which version this is")
         if release is None: raise ValueError("no RELEASE file inside: cannot tell which version this is")
-        self.id = release.get("id", self.id)
-        for part in PARTS: self.seqs[part] = int(release.get(part, 0))
+        self.id = safe_id(release.get("id") or self.id, self.name)
+        for part in PARTS: self.seqs[part] = clamp_seq(release.get(part, 0))
 
     @property
     def is_bundle(self): return bool(self.inner) and not self.files
@@ -95,8 +207,89 @@ class Package:
     def part_files(self, part): return PARTS[part] + tuple(f for f in OPTIONAL.get(part, ()) if f in self.files)
     def same_as_installed(self, appdir, part): return all(sha(self.files[f][1]) == sha_file(os.path.join(appdir, f)) for f in self.part_files(part))
 
-def http(url):
-    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "gdcompanion-update"}), timeout=60).read()
+def http(url, cap=DOWNLOAD_CAP):
+    with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "gdcompanion-update"}), timeout=60) as r:
+        data = r.read(cap + 1)
+    if len(data) > cap: raise ValueError(f"download larger than {cap >> 20} MB, refused")
+    return data
+
+def new_backup_dir(updates, stem):
+    """updates/backup/<stem>-<n>: a fresh folder, never one that exists (two backups in one second get different numbers)."""
+    root = os.path.join(updates, "backup"); os.makedirs(root, exist_ok=True)
+    n = 1
+    while True:
+        d = os.path.join(root, f"{stem}-{n}")
+        try: os.makedirs(d); return d
+        except FileExistsError: n += 1
+
+def write_files(writes):
+    """writes: [(target, blob, backup copy or None, label)]. All or nothing: on any error the files written so far are put back. True on success."""
+    done = []
+    try:
+        for target, blob, old, label in writes:
+            atomic_write(target, blob); done.append((target, old)); print(f"  {label}")
+        return True
+    except Exception as e:
+        print(f"  FAILED while writing {os.path.basename(writes[len(done)][0])}: {e.__class__.__name__}: {e}")
+        print("  putting the old files back:")
+        for target, old in reversed(done):
+            try:
+                if old: atomic_write(target, open(old, "rb").read()); print(f"    {os.path.basename(target)} restored")
+                else: os.remove(target); print(f"    {os.path.basename(target)} removed (it was not there before)")
+            except Exception as e2:
+                print(f"    COULD NOT RESTORE {os.path.basename(target)} ({e2}); copy it by hand from {os.path.dirname(old) if old else 'a backup folder'}")
+        return False
+
+def backup_files(appdir, backup, names, meta):
+    """Copy the current files into the backup folder; returns {name: backup copy or None}."""
+    olds = {}
+    for fn in names:
+        target = os.path.join(appdir, fn)
+        if os.path.exists(target):
+            shutil.copy2(target, os.path.join(backup, fn)); olds[fn] = os.path.join(backup, fn)
+        else: olds[fn] = None
+    meta = dict(meta, files=[f for f in names if olds[f]], new_files=[f for f in names if not olds[f]], at=datetime.datetime.now().isoformat(timespec="seconds"))
+    atomic_write(os.path.join(backup, "BACKUP.json"), json.dumps(meta, indent=1).encode())
+    return olds
+
+def updater_last(writes): return sorted(writes, key=lambda w: os.path.basename(w[0]) == UPDATER)
+
+def do_rollback(a, appdir, updates, record, record_path):
+    d = a.rollback
+    if not os.path.isdir(d): d = os.path.join(updates, "backup", a.rollback)
+    if not os.path.isdir(d): print(f"no backup folder {a.rollback!r} (give the path, or the folder name inside updates/backup/)"); return 2
+    names = sorted(f for f in os.listdir(d) if f in KNOWN and os.path.isfile(os.path.join(d, f)))
+    print(f"== rollback from {d}")
+    if not names: print("nothing in there that this updater installs."); return 1
+    meta = load_json(os.path.join(d, "BACKUP.json"), {})
+    meta = meta if isinstance(meta, dict) else {}
+    blobs = {}
+    for fn in names:
+        blobs[fn] = open(os.path.join(d, fn), "rb").read()
+        err = check_blob(fn, blobs[fn])
+        state = "same as installed" if sha(blobs[fn]) == sha_file(os.path.join(appdir, fn)) else "would be restored"
+        print(f"  {fn:28} {state}" + (f"  (PROBLEM: {err})" if err else ""))
+        if err and not a.force: print("  -> refused (use --force to override)"); return 1
+    part = meta.get("part") if meta.get("part") in PARTS else None
+    level = meta.get("level_before")
+    if not a.apply: print("\nrun with --rollback ... --apply to restore."); return 0
+    stem = safe_id(f"before-rollback-{part or 'files'}-{datetime.datetime.now():%Y%m%d-%H%M%S}")
+    try:
+        safety = new_backup_dir(updates, stem)
+        olds = backup_files(appdir, safety, names, {"id": "rollback", "part": part, "level_before": record.get(part) if part else None})
+    except Exception as e:
+        print(f"  could not make a backup of the current files ({e}); nothing changed."); return 1
+    ok = write_files(updater_last([(os.path.join(appdir, fn), blobs[fn], olds[fn], f"{fn} restored from {os.path.basename(d)}") for fn in names]))
+    if not ok: print("rollback failed; your files are as they were."); return 1
+    print(f"  the files replaced by the rollback are kept in updates/backup/{os.path.basename(safety)}/")
+    if part and isinstance(level, int) and 0 <= level <= SEQ_MAX:
+        record[part] = level; print(f"  {part} level set back to {level}")
+    record.setdefault("history", []).append({"id": "rollback", "part": part, "file": os.path.basename(d), "at": datetime.datetime.now().isoformat(timespec="seconds")})
+    atomic_write(record_path, json.dumps(record, indent=1).encode())
+    print("done. Close the app and restart Grim Dawn before connecting."); return 0
+
+def valid_record(r):
+    return isinstance(r, dict) and all(isinstance(r.get(k), int) and not isinstance(r.get(k), bool) and 0 <= r[k] <= SEQ_MAX for k in PARTS)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -104,67 +297,118 @@ def main():
     ap.add_argument("--game"); ap.add_argument("--dir", default=HERE, help="app folder (default: where this script is)")
     ap.add_argument("--updates", help="update folder (default: <app folder>/updates)")
     ap.add_argument("--no-official", action="store_true", help="skip the look at the official release")
+    ap.add_argument("--package", action="append", metavar="NAME", help="only consider this package (file name or id); can be repeated")
+    ap.add_argument("--rollback", metavar="BACKUP_DIR", help="put back the files of a backup folder (with --apply)")
     a = ap.parse_args()
     appdir = a.dir; updates = a.updates or os.path.join(appdir, "updates"); applied_dir = os.path.join(updates, "applied")
     os.makedirs(updates, exist_ok=True)
-    # backups used to be written into the app folder: tidy them into updates/backup/
+    # backups used to be written into the app folder: tidy them into updates/backup/ (only with --apply: a look changes nothing)
     old = [d for d in sorted(os.listdir(appdir)) if d.startswith("backup-") and os.path.isdir(os.path.join(appdir, d))]
-    if old:
+    if old and a.apply:
         os.makedirs(os.path.join(updates, "backup"), exist_ok=True)
         for d in old: shutil.move(os.path.join(appdir, d), os.path.join(updates, "backup", d[len("backup-"):]))
         print(f"(moved {len(old)} older backup folder(s) from the app folder into updates/backup/)")
+    elif old: print(f"({len(old)} older backup folder(s) in the app folder; --apply moves them into updates/backup/)")
     record_path = os.path.join(updates, "applied.json")
-    record = load_json(record_path, None)
+    record = load_json(record_path, None); baseline_unknown = False
+    if record is not None and not valid_record(record):
+        print("(updates/applied.json is damaged: ignored)"); record = None
     if record is None:
         release = load_json(os.path.join(appdir, "RELEASE"), None)
-        version = open(os.path.join(appdir, "VERSION")).read().strip() if os.path.exists(os.path.join(appdir, "VERSION")) else ""
+        try: version = open(os.path.join(appdir, "VERSION")).read().strip()
+        except (OSError, ValueError): version = ""
         record = {"app": 0, "bridge": 0, "history": []}
         base = release if isinstance(release, dict) else BASELINES.get(version)
-        if base: record.update({"app": int(base.get("app", 0)), "bridge": int(base.get("bridge", 0))}); print(f"(no record yet: starting from the level of this package: app {record['app']}, bridge {record['bridge']})")
-        else: print("(no record of installed updates and an unknown package: only checksums can tell what is installed; older packages are never installed over newer ones, only the newest of each part)")
+        try: levels = {p: clamp_seq(base.get(p, 0)) for p in PARTS} if base else None
+        except (TypeError, ValueError): levels = None
+        if levels: record.update(levels); print(f"(no record yet: starting from the level of this package: app {record['app']}, bridge {record['bridge']})")
+        else:
+            baseline_unknown = True
+            print("(no record of installed updates and an unknown package: only checksums can tell what is installed; older packages are never installed over newer ones, only the newest of each part; --apply needs --force or --package)")
+    if not isinstance(record.get("history"), list): record["history"] = []
     print(f"GDCompanion folder: {appdir}\nupdate folder:      {updates}")
+    if a.rollback: return do_rollback(a, appdir, updates, record, record_path)
 
-    game = find_game(a.game); build = None
-    if game:
-        build = game_build(game)
-        print(f"game: {game}")
-        for n, (ts, size) in build.items(): print(f"  {n:14} built {datetime.datetime.fromtimestamp(ts, datetime.timezone.utc):%Y-%m-%d}")
+    build = None
+    try:
+        game = find_game(a.game)
+        if game:
+            build = game_build(game)
+            print(f"game: {game}")
+            for n, (ts, size) in build.items(): print(f"  {n:14} built {datetime.datetime.fromtimestamp(ts, datetime.timezone.utc):%Y-%m-%d}")
+    except Exception as e:
+        build = None; print(f"(could not read the game files: {e})")
     bridge_path = os.path.join(appdir, "GrimDawnBridge.dll")
     cur_bridge = open(bridge_path, "rb").read() if os.path.exists(bridge_path) else None
     if cur_bridge and build:
         k = bridge_knows(cur_bridge, build)
         print("your bridge knows your game build: " + ("YES" if all(k.values()) else "NO -> Assists, Resources, Respec, Level and affixed spawning are off until a bridge for this build is installed"))
 
-    def list_packages(): return [Package(os.path.join(updates, n)) for n in sorted(os.listdir(updates)) if n.lower().endswith((".zip", ".tar.gz", ".tgz"))]
+    sums = load_sums(updates)
+    if sums is None: print("(no SHA256SUMS next to the packages: only the .sha256 files, if any, are checked)")
+    def list_packages():
+        try: names = sorted(os.listdir(updates))
+        except OSError as e: print(f"(cannot read {updates}: {e})"); return []
+        out = []
+        for n in names:
+            if not n.lower().endswith((".zip", ".tar.gz", ".tgz")): continue
+            try: out.append(Package(os.path.join(updates, n), sums=sums))
+            except Exception as e:
+                p = Package.__new__(Package); p.__dict__.update(path=os.path.join(updates, n), name=n, problem=f"not readable ({e})", notes=[], files={}, seqs={}, id=safe_id(n), inner=[], virtual=False); out.append(p)
+        return out
     pkgs = list_packages()
     bundles = [p for p in pkgs if p.is_bundle and not p.problem]
     if bundles:
-        print("\n== unpacking bundles (zips that contain several packages)")
-        os.makedirs(applied_dir, exist_ok=True)
+        print("\n== bundles (zips that contain several packages)" + ("" if a.apply else ": read in memory, --apply takes them out"))
         for b in bundles:
-            n = 0
-            for base, blob in b.inner:
-                target = os.path.join(updates, base)
-                if not os.path.exists(target) and not os.path.exists(os.path.join(applied_dir, base)):
-                    open(target, "wb").write(blob); n += 1
-            print(f"  {b.name}: {n} package(s) taken out")
-            shutil.move(b.path, os.path.join(applied_dir, b.name))
-        pkgs = list_packages()
+            inner = dict(b.inner)
+            merged = dict(sums or {}); merged.update(parse_sums(inner["SHA256SUMS"].decode("utf-8", "replace")) if "SHA256SUMS" in inner else {})
+            use_sums = merged if (sums is not None or "SHA256SUMS" in inner) else None
+            found = []; raw = {}
+            for orig, blob in b.inner:
+                if not orig.lower().endswith((".zip", ".tar.gz", ".tgz")): continue
+                base = re.sub(r"[^A-Za-z0-9._+-]", "_", orig)[:128]
+                if os.path.exists(os.path.join(updates, base)) or os.path.exists(os.path.join(applied_dir, base)) or base in raw: continue
+                side = inner.get(orig + ".sha256")
+                raw[base] = (blob, side)
+                found.append(Package(os.path.join(updates, base), data=blob, sidecar=side.decode("utf-8", "replace") if side is not None else None, sums=use_sums))
+            if a.apply:
+                os.makedirs(applied_dir, exist_ok=True)
+                for p in found:
+                    blob, side = raw[p.name]
+                    atomic_write(p.path, blob)
+                    if side is not None: atomic_write(p.path + ".sha256", side)
+                    p.virtual = False
+                shutil.move(b.path, os.path.join(applied_dir, b.name))
+                print(f"  {b.name}: {len(found)} package(s) taken out")
+            else: print(f"  {b.name}: {len(found)} package(s) inside")
+            pkgs = [p for p in pkgs if p is not b] + found
+    selected = None
+    if a.package:
+        want = set(a.package)
+        selected = [p for p in pkgs if p.name in want or p.id in want]
+        missing = want - {p.name for p in selected} - {p.id for p in selected}
+        if missing: print(f"\nno package named {', '.join(sorted(missing))} in {os.path.basename(updates)}/"); return 2
     print(f"\n== packages in {os.path.basename(updates)}/ ({len(pkgs)})")
     todo = []
     if not pkgs: print("nothing there. Put the update .zip files from the release page into this folder.")
     for part in PARTS:
-        cands = [p for p in pkgs if not p.problem and p.has(part)]
+        cands = [p for p in pkgs if not p.problem and p.has(part) and (selected is None or p in selected)]
         newest = max(cands, key=lambda p: p.seq_for(part)) if cands else None
         for p in sorted([p for p in pkgs if p.problem or p.has(part)], key=lambda p: p.seq_for(part)):
             if p.problem: state = "PROBLEM: " + p.problem
             elif p.same_as_installed(appdir, part): state = "already installed (files are identical)"
             elif p.seq_for(part) and p.seq_for(part) <= record[part]: state = f"older than what you have ({part} level {record[part]})"
+            elif selected is not None and p not in selected: state = "not selected (--package)"
             elif p is not newest: state = f"superseded by {newest.name}"
             else: state = "NEW"
             if p.problem and part != "app": continue   # list a damaged package once
             print(f"  [{part:6}] {p.name:58} {state}")
+            for note in p.notes: print(f"           note: {note}")
             if state == "NEW":
+                if not baseline_unknown and p.seq_for(part) - record[part] > MAX_JUMP:
+                    print(f"           its number ({p.seq_for(part)}) is more than {MAX_JUMP} above what you have ({record[part]})")
+                    if not a.force: print("           -> not installed (use --force to override)"); continue
                 if part == "bridge" and build:
                     knows = all(bridge_knows(p.files["GrimDawnBridge.dll"][1], build).values())
                     print(f"           this bridge knows your game build: {'YES' if knows else 'NO'}")
@@ -174,41 +418,62 @@ def main():
     if not a.no_official:
         print("\n== official GDCompanion (information only)")
         try:
-            rel = json.loads(http(f"https://api.github.com/repos/{REPO}/releases/latest"))
-            asset = next((x for x in rel.get("assets", []) if x["name"].endswith("win-x64.zip")), None)
-            print(f"newest official release: {rel['tag_name']} ({rel.get('published_at','')[:10]})")
+            rel = json.loads(http(f"https://api.github.com/repos/{REPO}/releases/latest", cap=5 << 20))
+            asset = next((x for x in rel.get("assets", []) if str(x.get("name", "")).endswith("win-x64.zip")), None)
+            print(f"newest official release: {rel['tag_name']} ({(rel.get('published_at') or '')[:10]})")
             if asset:
                 data = http(asset["browser_download_url"]); got = sha(data)
                 m = re.search(r"([0-9a-fA-F]{64})", rel.get("body") or ""); expected = m.group(1).lower() if m else None
                 ok = expected is None or got == expected
                 zf = zipfile.ZipFile(io.BytesIO(data))
-                new = zf.read(next(n for n in zf.namelist() if n.endswith("GrimDawnBridge.dll") and "x86" not in n.lower()))
+                members = [i for i in zf.infolist() if i.filename.rsplit("/", 1)[-1] == "GrimDawnBridge.dll" and "x86" not in i.filename.lower()]
+                if len(members) != 1: raise ValueError(f"expected exactly one x64 GrimDawnBridge.dll in the release zip, found {len(members)}")
+                if members[0].file_size > MEMBER_CAP: raise ValueError("its GrimDawnBridge.dll is larger than 64 MB")
+                new = zf.read(members[0]); pe_err = check_pe(new)
                 knows = all(bridge_knows(new, build).values()) if build else None
-                print(f"  checksum {'matches the release text' if expected and ok else 'MISMATCH' if not ok else 'not published'}; its bridge " + ("knows your game build" if knows else "does NOT know your game build" if knows is False else "was not compared"))
+                print(f"  checksum {'matches the release text' if expected and ok else 'MISMATCH' if not ok else 'not published'}; its bridge " + ("knows your game build" if knows else "does NOT know your game build" if knows is False else "was not compared") + (f"; PROBLEM: {pe_err}" if pe_err else ""))
                 print("  not installed automatically: it lacks this fork's Linux and mod-campaign changes.")
-                if a.apply and a.official and ok and (knows or a.force or not build):
-                    os.makedirs(os.path.join(updates, "backup", "official"), exist_ok=True)
-                    if cur_bridge: shutil.copy2(bridge_path, os.path.join(updates, "backup", "official", "GrimDawnBridge.dll" + datetime.datetime.now().strftime(".%Y%m%d-%H%M%S")))
-                    open(bridge_path, "wb").write(new); print("  official bridge installed (old one in updates/backup/official/).")
+                if a.apply and a.official:
+                    why = ("its checksum does not match" if not ok else "no checksum published in the release text (use --force to override)" if expected is None and not a.force
+                           else f"its bridge is {pe_err}" if pe_err else "its bridge does not know your game build (use --force to override)" if knows is False and not a.force else None)
+                    if why: print(f"  official bridge NOT installed: {why}.")
+                    else:
+                        backup = new_backup_dir(updates, f"official-bridge-{datetime.datetime.now():%Y%m%d-%H%M%S}")
+                        olds = backup_files(appdir, backup, ["GrimDawnBridge.dll"], {"id": "official", "part": "bridge", "level_before": record["bridge"]})
+                        if write_files([(bridge_path, new, olds["GrimDawnBridge.dll"], f"official bridge installed (old one in updates/backup/{os.path.basename(backup)}/).")]): cur_bridge = new
+                        else: return 1
         except Exception as e:
             print(f"  could not be read ({e}).")
 
     if not todo: print("\nresult: nothing new to install."); return 0
     if not a.apply: print("\nresult: new: " + ", ".join(f"{p.name} ({part})" for part, p in todo) + "\nrun with --apply to install."); return 0
+    if baseline_unknown and not (a.force or a.package):
+        print("\nresult: not installed: it is unknown what is installed now, so the package numbers cannot be compared.\n  run with --package <file name> to install a package you chose, or --force to install the newest one."); return 1
     print("\n== installing")
+    # every file is checked before the first one is written
     for part, p in todo:
-        backup = os.path.join(updates, "backup", f"{p.id}-{datetime.datetime.now():%Y%m%d-%H%M%S}")
         for fn in p.part_files(part):
-            target = os.path.join(appdir, fn)
-            if os.path.exists(target): os.makedirs(backup, exist_ok=True); shutil.copy2(target, os.path.join(backup, fn))
-            open(target, "wb").write(p.files[fn][1]); print(f"  {fn} updated from {p.name}")
-        if os.path.isdir(backup): print(f"  old files kept in updates/backup/{os.path.basename(backup)}/")
-        record[part] = max(record[part], p.seq_for(part)); record.setdefault("history", []).append({"id": p.id, "part": part, "file": p.name, "at": datetime.datetime.now().isoformat(timespec="seconds")})
-    json.dump(record, open(record_path, "w"), indent=1)
+            err = check_blob(fn, p.files[fn][1])
+            if err: print(f"  {fn} from {p.name}: {err}; nothing installed."); return 1
+    writes = []; backups = []
+    try:
+        for part, p in todo:
+            backup = new_backup_dir(updates, safe_id(f"{p.id}-{part}-{datetime.datetime.now():%Y%m%d-%H%M%S}"))
+            olds = backup_files(appdir, backup, list(p.part_files(part)), {"id": p.id, "part": part, "package": p.name, "level_before": record[part]})
+            backups.append(backup)
+            writes += [(os.path.join(appdir, fn), p.files[fn][1], olds[fn], f"{fn} updated from {p.name}") for fn in p.part_files(part)]
+    except Exception as e:
+        print(f"  could not make the backup ({e}); nothing installed."); return 1
+    if not write_files(updater_last(writes)):
+        print("install failed; your files are as they were (backups: " + ", ".join(f"updates/backup/{os.path.basename(b)}/" for b in backups) + ")."); return 1
+    for b in backups: print(f"  old files kept in updates/backup/{os.path.basename(b)}/")
+    for part, p in todo:
+        record[part] = max(record[part], p.seq_for(part)); record["history"].append({"id": p.id, "part": part, "file": p.name, "at": datetime.datetime.now().isoformat(timespec="seconds")})
+    atomic_write(record_path, json.dumps(record, indent=1).encode())
     # packages that are installed (or older/superseded) move to updates/applied
     os.makedirs(applied_dir, exist_ok=True)
     for p in pkgs:
-        if p.problem or p.is_bundle: continue
+        if p.problem or p.is_bundle or p.virtual: continue
         parts = [pt for pt in PARTS if p.has(pt)]
         if parts and all(p.same_as_installed(appdir, pt) or (p.seq_for(pt) and p.seq_for(pt) <= record[pt]) for pt in parts):
             shutil.move(p.path, os.path.join(applied_dir, p.name))

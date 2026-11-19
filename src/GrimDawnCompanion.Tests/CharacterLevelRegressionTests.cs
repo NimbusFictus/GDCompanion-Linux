@@ -12,11 +12,11 @@ internal static class CharacterLevelRegressionTests
             "OK LEVEL_PREPARED 7 10 10 200 99 0054", "OK LEVEL_PREPARED 0 10 20 200 99 0054",
             "OK LEVEL_PREPARED 7 10 150 100 99 0054", "OK LEVEL_PREPARED 7 10 20 200 99 000A" })
         {
+            var rejected = false;
             try { CharacterLevelPreparation.Parse(invalid); }
-            catch (InvalidDataException) { continue; }
-            throw new InvalidOperationException("Invalid character level preparation was accepted.");
+            catch (InvalidDataException) { rejected = true; }
+            require(rejected, "managed level preparation rejects unsupported, lowered, stale and malformed confirmations: " + invalid);
         }
-        require(true, "managed level preparation rejects unsupported, lowered, stale and malformed confirmations");
         var doc = XDocument.Load(Path.Combine(root, "src/GrimDawnCompanion.App/MainWindow.axaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var button = doc.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "SetCharacterLevelButton");
@@ -35,9 +35,11 @@ internal static class CharacterLevelRegressionTests
             require(client.SupportsCharacterLevel && client.SupportsLiveQuestTasks, "new level and live-quest features require their native capabilities");
             foreach (var invalid in new uint[] { 0, 1, 1001, uint.MaxValue })
             {
+                var stopped = false;
                 try { client.PrepareCharacterLevelAsync(invalid).GetAwaiter().GetResult(); }
-                catch (ArgumentOutOfRangeException) { continue; }
-                throw new InvalidOperationException("Invalid target reached bridge transport.");
+                catch (ArgumentOutOfRangeException) { stopped = true; }
+                catch (Exception) { stopped = false; }   // any other error means the value got past the range check
+                require(stopped, $"invalid level target {invalid} is rejected before it reaches the bridge transport");
             }
             typeof(GameBridgeClient).GetProperty(nameof(GameBridgeClient.ProtocolVersion))!.SetValue(client, 32);
             require(!client.SupportsLiveQuestTasks, "protocol 32 cannot claim the fixed active-quest repository filtering");

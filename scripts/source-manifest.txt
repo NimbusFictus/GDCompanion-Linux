@@ -44,6 +44,7 @@ src/GrimDawnBridge/RadarCanvas.h
 src/GrimDawnBridge/RadarCanvasState.h
 src/GrimDawnBridge/RadarCanvasStateTests.cpp
 src/GrimDawnBridge/SupportedBuilds.h
+src/GrimDawnCompanion.App/AppSettings.cs
 src/GrimDawnCompanion.App/AppVersion.cs
 src/GrimDawnCompanion.App/Assets/Fonts/PirataOne-Regular.ttf
 src/GrimDawnCompanion.App/Assets/Fonts/OFL.txt
@@ -99,7 +100,12 @@ src/GrimDawnCompanion.Core/QuestTokenCatalogService.cs
 src/GrimDawnCompanion.Core/RegionalQuestMarkerCache.cs
 src/GrimDawnCompanion.Core/WorldMarkerCatalogService.cs
 src/GrimDawnCompanion.Tests/AffixAndPoiRegressionTests.cs
+src/GrimDawnCompanion.Tests/AppSettingsRegressionTests.cs
 src/GrimDawnCompanion.Tests/AppVersionRegressionTests.cs
+src/GrimDawnCompanion.Tests/AffixCanTakeRegressionTests.cs
+src/GrimDawnCompanion.Tests/BackupLegacyNameRegressionTests.cs
+src/GrimDawnCompanion.Tests/ItemSearchRegressionTests.cs
+src/GrimDawnCompanion.Tests/LinuxBuildVersionRegressionTests.cs
 src/GrimDawnCompanion.Tests/BackupAndPluginRegressionTests.cs
 src/GrimDawnCompanion.Tests/CatalogFilterUiRegression.cs
 src/GrimDawnCompanion.Tests/CatalogFirstRunRegression.cs

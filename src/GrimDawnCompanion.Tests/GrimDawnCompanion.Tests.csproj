@@ -8,6 +8,7 @@
   <ItemGroup><ProjectReference Include="..\GrimDawnCompanion.Core\GrimDawnCompanion.Core.csproj" /></ItemGroup>
   <ItemGroup><Compile Include="..\GrimDawnCompanion.App\AppVersion.cs" Link="AppVersion.cs" /></ItemGroup>
   <ItemGroup><Compile Include="..\GrimDawnCompanion.App\MainViewModel.cs" Link="MainViewModel.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="..\GrimDawnCompanion.App\AppSettings.cs" Link="AppSettings.cs" /></ItemGroup>
   <ItemGroup>
     <PackageReference Include="Avalonia.Desktop" Version="11.*" />
   </ItemGroup>

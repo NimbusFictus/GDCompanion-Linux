@@ -35,20 +35,20 @@ internal static class NativeRadarFrameRegressionTests
             "native hover labels strip markup and controls without splitting Unicode characters");
         require(NativeRadarFrame.Commands(9, []).SequenceEqual(new[] { "RADAR\tCANVAS\tBEGIN\t9\t0", "RADAR\tCANVAS\tCOMMIT" }),
             "native empty frame explicitly clears previous targets");
-        Reject(() => NativeRadarFrame.Commands(0, [point]));
-        Reject(() => NativeRadarFrame.Commands(9, Enumerable.Repeat(point, 113)));
-        Reject(() => NativeRadarFrame.Commands(9, [point with { Marker = marker with { WorldX = float.NaN } }]));
-        require(true, "native sender rejects invalid context, overflow and nonfinite coordinates");
+        require(Rejects(() => NativeRadarFrame.Commands(0, [point])) &&
+            Rejects(() => NativeRadarFrame.Commands(9, Enumerable.Repeat(point, 113))) &&
+            Rejects(() => NativeRadarFrame.Commands(9, [point with { Marker = marker with { WorldX = float.NaN } }])),
+            "native sender rejects invalid context, overflow and nonfinite coordinates");
         const string legacy = "OK MINIMAP_FRAME 1735 43 174 174 1920 1080 100 200 0 0 .05 0 0 .05";
         require(MinimapProjection.ParseFrame(legacy)!.RenderContext == 0 &&
             MinimapProjection.ParseFrame(legacy + " 123")!.RenderContext == 123,
             "minimap frame parser supports legacy and map-scoped native render frames");
-        Reject(() => MinimapProjection.ParseFrame(legacy + " 0"));
-        Reject(() => MinimapProjection.ParseFrame(legacy + " -1"));
+        require(Rejects(() => MinimapProjection.ParseFrame(legacy + " 0")) && Rejects(() => MinimapProjection.ParseFrame(legacy + " -1")),
+            "minimap frame parser rejects a zero or negative render context");
         require(NativeRadarStatus.Parse("OK RADAR_CANVAS 12 10") is { Drawn: 12, Rendering: true } &&
             !NativeRadarStatus.Parse("OK RADAR_CANVAS 12 500").Rendering,
             "native status reports actual recent drawing rather than queued targets");
-        Reject(() => NativeRadarStatus.Parse("OK RADAR_CANVAS 113 10"));
+        require(Rejects(() => NativeRadarStatus.Parse("OK RADAR_CANVAS 113 10")), "native status rejects more drawn targets than the frame limit");
         var client = new GameBridgeClient();
         try
         {
@@ -61,10 +61,12 @@ internal static class NativeRadarFrameRegressionTests
         }
         finally { client.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
     }
-    private static void Reject(Action action)
+    /// <summary>True when the input is refused with the expected exception type; false when it is accepted or fails some other way.</summary>
+    private static bool Rejects(Action action)
     {
         try { action(); }
-        catch (Exception ex) when (ex is ArgumentOutOfRangeException or InvalidDataException) { return; }
-        throw new InvalidOperationException("TEST FAILED: invalid native radar input accepted");
+        catch (Exception ex) when (ex is ArgumentOutOfRangeException or InvalidDataException) { return true; }
+        catch (Exception) { return false; }
+        return false;
     }
 }

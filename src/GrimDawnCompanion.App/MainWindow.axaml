@@ -539,7 +539,7 @@
             <Border Classes="card">
               <StackPanel>
                 <TextBlock Text="Plugins (.asi)" FontWeight="SemiBold" FontSize="16"/>
-                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Experimental. Loads a mod plugin into the running Grim Dawn without a separate plugin loader, so you do not need the loader's dinput8.dll or a Steam launch option for it. Use this INSTEAD of the loader, not together with it: two loaders load every plugin twice. A plugin that expects to start together with the game may not work when it is loaded late. It stays loaded until you restart the game. Plugins that need vertdll.dll (Automap) do not run under Proton at all."/>
+                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Experimental. Loads a mod plugin into the running Grim Dawn without a separate plugin loader, so you do not need the loader's dinput8.dll or a Steam launch option for it. Use this INSTEAD of the loader, not together with it: two loaders load every plugin twice. A plugin that expects to start together with the game may not work when it is loaded late. It stays loaded until you press Unload in the MAIN MENU (not every plugin supports that; GrimCompare does not) or restart the game. Plugins that need vertdll.dll (Automap) do not run under Proton at all."/>
                 <TextBlock x:Name="ModsWarningText" IsVisible="False" TextWrapping="Wrap" Foreground="{StaticResource Accent}" Margin="0,0,0,10"/>
                 <ListBox x:Name="ModsList" MinHeight="120" MaxHeight="260">
                   <ListBox.ItemTemplate>
@@ -584,7 +584,7 @@
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
             <StackPanel>
               <TextBlock Text="Character Backups" FontSize="19" FontWeight="SemiBold"/>
-              <TextBlock Text="Before respec, level-up and resource changes the character's save folder is copied automatically (last 20 per character). Restore needs the game closed; the current folder is kept, never deleted." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
+              <TextBlock Text="Before respec, level-up, resource and quest token changes the character's save folder is copied automatically (last 20 per character). Restore needs the game closed; the current folder is kept, never deleted." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
               <ListBox x:Name="BackupList" MaxHeight="220"/>
               <TextBlock x:Name="BackupStatusText" Foreground="{StaticResource SecondaryText}" Margin="0,10,0,10" TextWrapping="Wrap"/>
               <WrapPanel>

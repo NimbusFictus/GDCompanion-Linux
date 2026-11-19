@@ -3,16 +3,87 @@
 See the [README](../README.md) for build prerequisites and licensing, and the
 [user guide](user-guide.md) for current feature boundaries and save precautions.
 
+This repository is the Linux (Steam / Proton) fork of GDCompanion 2.3.94.
+Sections marked **(Windows original)** describe the upstream Windows build and
+are kept for reference.
+
 ## Project layout
 
-- `GrimDawnCompanion.App`: WPF interface, navigation controls, and native-radar orchestration.
-- `GrimDawnCompanion.Core`: archive parsing, local catalogs, compatibility checks,
-  bridge injection, and the named-pipe client.
-- `GrimDawnBridge`: native x64 bridge plus a deliberately minimal x86 bridge,
-  both with bounded game-thread requests and capability-scoped calls.
+- `GrimDawnCompanion.App`: Avalonia interface (the Windows original uses WPF),
+  navigation controls, native-radar orchestration, Mods page, character backups.
+- `GrimDawnCompanion.Core`: archive parsing (ArchiveTool runs through Proton's
+  Wine), local catalogs, compatibility checks, character backups
+  (`CharacterBackup.cs`), and the bridge client. On Linux the client talks TCP to
+  the Wine helper's relay (`GameBridgeClient.Wine.cs`) and to the extension module
+  (`GameBridgeClient.Ext.cs`, `GameBridgeClient.Mods.cs`). The Windows original
+  injects the bridge itself and uses the named pipe directly.
+- `GrimDawnWineHelper`: `GrimDawnWineHelper.exe`, the Windows-side helper of the
+  Linux port (MinGW build). Runs inside the game's Proton prefix.
+- `GDCompanionExt`: `GDCompanionExt.dll`, a small extension module of the Linux
+  fork loaded into the game next to the bridge (Pets invincible, Perfect Rolls,
+  big-map pins, plugin unloading). MinGW build; it uses no C++ type of the game.
+- `GrimDawnBridge`: upstream source of the native x64 bridge plus a deliberately
+  minimal x86 bridge. The Linux package does not build it: it ships the official
+  `GrimDawnBridge.dll` with this fork's binary patches
+  (`linux-scripts/patch-bridge-build-20261113.py`).
 - `GrimDawnCompanion.CatalogBuilder`: optional local catalog inspection tool.
+- `GrimDawnCompanion.ConnectProbe`: small console tool that locates the game and
+  tries a bridge connection.
 - `GrimDawnCompanion.Tests`: managed integration and regression checks. Native
-  transaction/behavior tests are built from `GrimDawnBridge`.
+  transaction/behavior tests are built from `GrimDawnBridge` (Windows original).
+- `linux-scripts/`: packaging, launcher, updater, and data-export helpers of the
+  Linux fork (see `README-LINUX-standalone.txt`).
+
+## Linux connection layout
+
+```
+GDCompanion (Linux, .NET)
+  |-- TCP 127.0.0.1:27631 --> GrimDawnWineHelper.exe relay --> \\.\pipe\GrimDawnCompanion.<pid> --> GrimDawnBridge.dll (in Grim Dawn.exe)
+  `-- TCP 127.0.0.1:27632 --> GDCompanionExt.dll (in Grim Dawn.exe)
+```
+
+`GrimDawnWineHelper.exe` commands (run with the game's Proton `wine64` and `WINEPREFIX`):
+
+- `status`: prints `PID <n>` of `Grim Dawn.exe` and whether the bridge is loaded;
+  exit 0 = game found, 2 = game not found.
+- `inject <dll path>`: loads a DLL into `Grim Dawn.exe` (CreateRemoteThread +
+  LoadLibraryW). Used for the bridge, the extension module, and Mods page plugins.
+  Paths with spaces break LoadLibraryW over the command line, so the app copies
+  the bridge and module to `/tmp/GrimDawnBridge_<pid>.dll` and
+  `/tmp/GDCompanionExt_<pid>.dll`, and reaches a plugin folder with spaces through a
+  `/tmp/gdc-plugins-<hash>` directory symlink.
+- `relay <port>`: listens on `127.0.0.1:<port>` and forwards bytes between one
+  client and the bridge's named pipe. Ends when the game is gone.
+
+Exit codes: 0 ok, 1 usage, 2 game not found, 3 OpenProcess, 4 VirtualAllocEx,
+5 WriteProcessMemory, 6 LoadLibraryW address, 7 CreateRemoteThread,
+8 LoadLibraryW failed, 9 socket error.
+
+### Extension module protocol (127.0.0.1:27632)
+
+One text line per command, one connection at a time, no login (local only).
+The module is loaded on first use (`EnsureExtensionAsync`). Everything is looked
+up by exported name in `Game.dll`; if a name, byte pattern, or table layout does
+not match the known build, nothing is patched and the answer says why.
+
+| Command | Reply |
+|---|---|
+| `PING` / `STATUS` | `PONG EXT 1 slot=<n> pets=0\|1 rolls=0\|1`, or `PONG EXT 0 <init error>` |
+| `PETS 1` / `PETS 0` | `OK PETS 1\|0`, or `ERROR <init error>` / `ERROR PATCH_FAILED` |
+| `ROLLS 1` / `ROLLS 0` | `OK ROLLS 1\|0 n=<targets>`, or `ERROR <code> <detail>` (`EXPORT_MISSING`, `BUILD_DIFFERS`, `OUT_OF_RANGE`) |
+| `ROLLS ?` | `ROLLS 0\|1 n=<targets>` |
+| `ROLLSTATS` | `ROLLSTATS on=0\|1`, one `<label> <calls>` line per patched function, a `LOG` block (last 24 rolls), `END` |
+| `MAPWATCH <table rva> <render rva>` (hex) / `MAPWATCH 0` | `OK MAPWATCH`, or `ERROR <reason>` (`bad numbers`, ...) |
+| `MAPSTATS` | `MAPSTATS watch=.. drawPins=.. drawCross=.. drawn=.. maps=..`, one `MAP ...` line per map object, `END` |
+| `MAPDRAW <pins 0/1> <cross 0/1>` | `OK MAPDRAW <pins> <cross>`, or `ERROR MAPWATCH_FIRST` |
+| `MAPPINS <n> x,z,k;x,z,k;...` | `OK MAPPINS <count>` (at most 800) |
+| `PROBE <vtable rva hex>` | read-only memory scan: `PROBE exe=.. table=..`, result lines, `END`; `ERROR BAD_RVA` |
+| `FREEPLUGIN <name>.asi` | `OK FREEPLUGIN unloaded`, `OK FREEPLUGIN still-loaded` (another reference or a self-pinned plugin keeps it), `ERROR NOT_LOADED`, `ERROR BAD_NAME` (plain `*.asi` names only, no path) |
+| `SHUTDOWN` | `OK SHUTDOWN`; puts every switch back first, else `ERROR PETS_RESTORE_FAILED` / `ROLLS_RESTORE_FAILED` / `MAPWATCH_RESTORE_FAILED (module stays loaded)` |
+| anything else | `ERROR UNKNOWN_COMMAND` |
+
+The module only frees itself after no game thread is executing inside it. It
+writes a log to `/tmp/gdcompanion-ext.log` (`Z:\tmp\` inside Wine).
 
 The bridge loads only when the user connects. It has no network access, stealth,
 persistence, multiplayer support, or anti-cheat bypass. Export verification and
@@ -20,6 +91,30 @@ feature-specific executable guards must remain intact; an unresolved or unsuppor
 operation must not guess addresses or blindly retry writes.
 
 ## Building and testing
+
+### Linux fork
+
+- App: `dotnet build src/GrimDawnCompanion.App -c Release` (.NET 8 SDK).
+- Wine helper: `src/GrimDawnWineHelper/build.sh`; extension module:
+  `src/GDCompanionExt/build.sh`. Both need `x86_64-w64-mingw32-g++`
+  (Arch/CachyOS: `sudo pacman -S mingw-w64-gcc`).
+- Package: `linux-scripts/package-linux.sh <version label> <GrimDawnBridge.dll> <app seq> <bridge seq> [out dir]`.
+  It publishes the app self-contained for `linux-x64`, builds the helper and the
+  module if their binaries are missing (locally or in a throw-away Ubuntu Docker
+  container), and writes `GDCompanion-Linux-standalone-<label>.tar.gz` containing
+  the app, `GrimDawnBridge.dll`, `GrimDawnWineHelper.exe`, `GDCompanionExt.dll`,
+  `helper-source/`, `ext-source/`, the launcher/updater/export scripts,
+  `README-LINUX.txt`, `VERSION`, `RELEASE`, `updates/README.txt`, and `SHA256SUMS`.
+- Bridge: `python3 linux-scripts/patch-bridge-build-20261113.py <input GrimDawnBridge.dll> [output]`
+  rebuilds the shipped bridge from the official file; every patch checks the bytes
+  it replaces and writes nothing if one differs. `linux-scripts/dump-exe.py` dumps
+  the running game's executable image, which is needed to adapt a bridge to a new
+  game build.
+- Tests: `dotnet run --project src/GrimDawnCompanion.Tests -c Release` from the
+  repository root. Checks that read the old WPF source are reported as skipped;
+  installed-game checks stop with a clear message where Grim Dawn is not installed.
+
+### Windows original
 
 From the source root in PowerShell:
 
@@ -41,7 +136,7 @@ Automated fake-runtime tests are not equivalent to live mutation/save/reload tes
 Do not use a real character for mutation testing without explicit authorization
 and a separate restorable backup.
 
-The `--smoke-test-window` app argument tests cold WPF startup with an isolated
+The `--smoke-test-window` app argument tests cold app startup with an isolated
 temporary profile, without connecting to the game. It produces `startup-result.json`
 and leaves the temporary profile local; it is not manual visual validation.
 
@@ -52,6 +147,14 @@ or private development notes.
 
 The app icon/title assets are supplied. Regeneration with `scripts/build_icon.py`
 additionally requires Python 3 and Pillow, not needed for an ordinary build.
+
+## Local data
+
+`CompanionDataPaths` uses .NET's local application-data folder plus
+`GrimDawnCompanion`: on Linux `~/.local/share/GrimDawnCompanion` (or
+`$XDG_DATA_HOME/GrimDawnCompanion`), on Windows `%LOCALAPPDATA%\GrimDawnCompanion`.
+Character backups go to its `character-backups/<character>/<yyyyMMdd-HHmmss>-<reason>/`
+folders (`data/` plus `origin.txt`), 20 kept per character.
 
 ## Catalogs and patches
 
@@ -65,7 +168,11 @@ Keep extracted archives, DBR records, generated catalogs, saves, test profiles,
 research, logs, signing credentials, and toolchains local. Ignore rules are not
 a complete privacy audit: inspect the files before publishing.
 
-## Release packaging
+## Release packaging (Windows original)
+
+The Linux package is built with `linux-scripts/package-linux.sh` (see above);
+update packages are applied by `gdcompanion-update.py` (`linux-scripts/README-updates.txt`).
+The rest of this section describes the upstream Windows release workflow.
 
 `scripts/source-manifest.txt` is an explicit list of source-release files. Add
 new source, test fixtures, build inputs, dependencies, and required notices there.

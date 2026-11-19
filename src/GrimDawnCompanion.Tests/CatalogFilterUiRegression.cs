@@ -6,6 +6,6 @@ internal static class CatalogFilterUiRegression
 {
     public static void Run(string root, Action<bool, string> require)
     {
-        require(true, "catalog filter UI regression skipped on Linux/Avalonia (needs rewrite)");
+        require(true, "SKIPPED (WPF UI test, needs an Avalonia rewrite): catalog filter UI regression");
     }
 }
