@@ -661,6 +661,41 @@ static void Handle(SOCKET client, char* line)
     Reply(client, answer);
 }
 
+// Unload safety: after every hook is removed no thread can ENTER this module any more, but one may still be running inside it (a render pass in the map wrapper, a roll thunk,
+// the pet check). FreeLibrary under such a thread would crash the game. True when no other thread has its instruction pointer inside this module or the trampoline block.
+// (A thread that is deeper in a call that returns into the module later is covered by the wait before the check.)
+static bool ModuleIdle()
+{
+    const unsigned char* base = reinterpret_cast<const unsigned char*>(g_self);
+    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base); const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    const DWORD64 lo = reinterpret_cast<DWORD64>(base), hi = lo + nt->OptionalHeader.SizeOfImage;
+    const DWORD64 tlo = reinterpret_cast<DWORD64>(g_trampolines), thi = tlo + 4096;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    THREADENTRY32 te{}; te.dwSize = sizeof(te); bool idle = true;
+    const DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
+    for (BOOL ok = Thread32First(snap, &te); ok && idle; ok = Thread32Next(snap, &te))
+    {
+        if (te.th32OwnerProcessID != pid || te.th32ThreadID == me) continue;
+        HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, te.th32ThreadID);
+        if (!t) { idle = false; break; }
+        if (SuspendThread(t) == (DWORD)-1) { CloseHandle(t); idle = false; break; }
+        CONTEXT c{}; c.ContextFlags = CONTEXT_CONTROL;
+        if (!GetThreadContext(t, &c)) idle = false;
+        else if ((c.Rip >= lo && c.Rip < hi) || (g_trampolines && c.Rip >= tlo && c.Rip < thi)) idle = false;
+        ResumeThread(t); CloseHandle(t);
+    }
+    CloseHandle(snap);
+    return idle;
+}
+/// Waits (up to about 2.5 s) until the module can be unloaded without a game thread still inside it.
+static bool WaitUntilUnloadable()
+{
+    Sleep(300);   // lets a render pass or a roll that started before the hooks were removed finish
+    for (int i = 0; i < 55; ++i) { if (ModuleIdle()) return true; Sleep(40); }
+    return false;
+}
+
 static DWORD WINAPI Server(LPVOID)
 {
     WSADATA wsa;
@@ -671,8 +706,14 @@ static DWORD WINAPI Server(LPVOID)
     if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 || listen(listener, 4) != 0)
     { Log("bind/listen failed: %d", WSAGetLastError()); closesocket(listener); WSACleanup(); return 2; }
     Log("listening on 127.0.0.1:%d", kPort);
-    while (!g_stop)
+    for (;;)
     {
+        if (g_stop)
+        {
+            if (WaitUntilUnloadable()) break;
+            Log("a game thread is still inside the module: staying loaded, shutdown can be repeated");
+            g_stop = false;   // keep serving instead of leaving a loaded module that no longer answers
+        }
         fd_set set; FD_ZERO(&set); FD_SET(listener, &set);
         timeval timeout{0, 500000};
         if (select(0, &set, nullptr, nullptr, &timeout) <= 0) continue;
@@ -696,6 +737,7 @@ static DWORD WINAPI Server(LPVOID)
         closesocket(client);
     }
     closesocket(listener); WSACleanup();
+    if (g_trampolines) { VirtualFree(g_trampolines, 0, MEM_RELEASE); g_trampolines = nullptr; }
     Log("server stopped; unloading");
     FreeLibraryAndExitThread(g_self, 0);
     return 0;

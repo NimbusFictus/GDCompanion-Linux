@@ -49,6 +49,18 @@ public sealed partial class GameBridgeClient
         return await ExtLinesAsync($"PROBE {tableRva:X}", TimeSpan.FromSeconds(60), cancellationToken);
     }
 
+    /// <summary>What an already loaded extension reports (no loading, no changes): pets and rolls switches as the module has them. Null when the module is not loaded or does not answer.</summary>
+    public static async Task<(bool Pets, bool Rolls)?> ExtSwitchesAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var pong = await ExtCommandAsync("PING", cancellationToken);
+            if (!pong.StartsWith("PONG EXT 1", StringComparison.Ordinal)) return null;
+            return (pong.Contains("pets=1", StringComparison.Ordinal), pong.Contains("rolls=1", StringComparison.Ordinal));
+        }
+        catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException) { return null; }
+    }
+
     private static async Task<bool> ExtAnswersAsync(CancellationToken cancellationToken)
     {
         try { return (await ExtCommandAsync("PING", cancellationToken)).StartsWith("PONG EXT", StringComparison.Ordinal); }

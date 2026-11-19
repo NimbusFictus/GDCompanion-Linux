@@ -22,6 +22,17 @@ public partial class MainWindow
         finally { PetsInvincibleBox.IsEnabled = _viewModel.IsConnected; }
     }
 
+    /// <summary>After connecting: when the module is still loaded in the game (the app was closed or crashed without unloading it), show its real switches instead of "off".</summary>
+    private async Task SyncExtensionSwitchesAsync()
+    {
+        var state = await GameBridgeClient.ExtSwitchesAsync(_lifetime.Token);
+        if (state is null) return;
+        PetsInvincibleBox.IsChecked = state.Value.Pets;
+        PerfectRollsBox.IsChecked = state.Value.Rolls;
+        if (state.Value.Pets) PetsStatusText.Text = "Already on (the module was still loaded in the game).";
+        if (state.Value.Rolls) PerfectRollsStatusText.Text = "Already on (the module was still loaded in the game).";
+    }
+
     /// <summary>Puts the game's table back and unloads the module; called on disconnect and on close.</summary>
     private async Task StopPetsExtensionAsync()
     {

@@ -255,6 +255,7 @@ public partial class MainWindow : Window
             var handshake = await _bridge.ConnectAsync(_game, bridgePath, _lifetime.Token);
             _viewModel.IsConnected = true;
             StartGameplayAssistUi();
+            try { await SyncExtensionSwitchesAsync(); } catch (Exception) { }
             _viewModel.NotifyConnectionChanged();
             _viewModel.NavigationAvailable = _bridge.SupportsNavigationOverlay && _navigationCatalog is not null;
             _viewModel.NavigationActive = false;
@@ -1208,13 +1209,19 @@ internal sealed class AppSettings
                 return JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(PathName)) ?? new();
             }
         }
-        catch { }
+        catch
+        {
+            // unreadable or damaged file: keep it as a copy (the next save would overwrite it) and start from the defaults
+            try { if (File.Exists(PathName)) File.Copy(PathName, PathName + ".bad-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), overwrite: true); } catch { }
+        }
         return new AppSettings();
     }
 
     public async Task SaveAsync()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
-        await File.WriteAllTextAsync(PathName, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        var temp = PathName + ".tmp";
+        await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+        File.Move(temp, PathName, overwrite: true);   // atomic replace: a crash while saving never leaves a half-written settings.json
     }
 }
