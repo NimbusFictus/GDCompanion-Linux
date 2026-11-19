@@ -100,6 +100,7 @@ src/GrimDawnCompanion.Core/RegionalQuestMarkerCache.cs
 src/GrimDawnCompanion.Core/WorldMarkerCatalogService.cs
 src/GrimDawnCompanion.Tests/AffixAndPoiRegressionTests.cs
 src/GrimDawnCompanion.Tests/AppVersionRegressionTests.cs
+src/GrimDawnCompanion.Tests/BackupAndPluginRegressionTests.cs
 src/GrimDawnCompanion.Tests/CatalogFilterUiRegression.cs
 src/GrimDawnCompanion.Tests/CatalogFirstRunRegression.cs
 src/GrimDawnCompanion.Tests/CharacterLevelRegressionTests.cs

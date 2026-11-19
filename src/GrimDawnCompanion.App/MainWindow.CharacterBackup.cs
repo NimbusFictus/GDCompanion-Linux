@@ -18,7 +18,11 @@ public partial class MainWindow
         }
         catch (Exception ex)
         {
-            return await ShowConfirmDialogAsync($"The automatic backup of '{characterName}' failed:\n{ex.Message}\n\nContinue WITHOUT a backup?", "Backup failed");
+            // no "continue without backup" for a problem that the user can only solve by waiting or freeing space: offer it only for a missing save folder
+            if (ex is DirectoryNotFoundException)
+                return await ShowConfirmDialogAsync($"The automatic backup of '{characterName}' failed:\n{ex.Message}\n\nContinue WITHOUT a backup?", "Backup failed");
+            await ShowDialogAsync($"The automatic backup of '{characterName}' failed:\n{ex.Message}\n\nNothing was changed.", "Backup failed");
+            return false;
         }
     }
 
@@ -34,8 +38,8 @@ public partial class MainWindow
     private async void RestoreSelectedBackup(object sender, RoutedEventArgs e)
     {
         if (BackupList?.SelectedItem is not BackupRow row) { await ShowDialogAsync("Select a backup first."); return; }
-        if (_bridge.IsConnected && _bridge.IsGameProcessRunning)
-        { await ShowDialogAsync("Close Grim Dawn first (or at least return to the main menu). A running game overwrites restored files when it saves.", "Game is running"); return; }
+        if (GameBridgeClient.IsAnyGameRunning())
+        { await ShowDialogAsync("Close Grim Dawn first. A running game overwrites restored files when it saves (the main menu is not enough: it can still write the character).", "Game is running"); return; }
         if (!await ShowConfirmDialogAsync($"Restore '{row.Entry.Character}' from {row.Entry.CreatedUtc.ToLocalTime():g} ({row.Entry.Reason})?\n\n" +
             "The current character folder is not deleted: it is renamed to '…before-restore-…' next to the save.", "Restore backup")) return;
         try

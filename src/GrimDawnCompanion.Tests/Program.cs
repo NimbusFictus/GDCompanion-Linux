@@ -20,6 +20,7 @@ RadarPillUiRegression.Run(root, Require);
 await PositionBookmarkRegression.Run(root, Require);
 MasteryAuditRegression.Run(Require);
 AppVersionRegressionTests.Run(Require);
+BackupAndPluginRegressionTests.Run(Require);
 NativeRadarFrameRegressionTests.Run(Require);
 CharacterLevelRegressionTests.Run(root, Require);
 CharacterResourceRegressionTests.Run(root, Require);

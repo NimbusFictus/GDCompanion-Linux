@@ -1,0 +1,48 @@
+using GrimDawnCompanion.Core;
+
+/// <summary>Backup/restore safety and /proc/maps parsing (audit T(gm)026 rounds 11 and 13). Runs on a throw-away fake Wine prefix; only backups of a unique test character are written and removed again.</summary>
+internal static class BackupAndPluginRegressionTests
+{
+    public static void Run(Action<bool, string> require)
+    {
+        // --- /proc/pid/maps ---
+        require(GameBridgeClient.MapsPath("7f00-7f10 r-xp 00000000 08:01 123 /home/u/Steam/Grim Dawn/x64/uniquetab.asi") == "/home/u/Steam/Grim Dawn/x64/uniquetab.asi", "maps: path with spaces is read whole");
+        require(GameBridgeClient.MapsPath("7f00-7f10 r-xp 00000000 08:01 123 /g/x64/a.asi (deleted)") == "/g/x64/a.asi", "maps: (deleted) suffix is cut");
+        require(GameBridgeClient.MapsPath("7f00-7f10 r-xp 00000000 08:01 123 /g/x64/a.asi.bak") is null, "maps: a.asi.bak is not a plugin");
+        require(GameBridgeClient.MapsPath("7f00-7f10 r-xp 00000000 00:00 0 ") is null, "maps: anonymous mapping is ignored");
+
+        // --- backup / restore on a fake prefix ---
+        var tag = "ZZTest" + Guid.NewGuid().ToString("N")[..6];
+        var prefix = Path.Combine(Path.GetTempPath(), "gdc-backup-test-" + Guid.NewGuid().ToString("N")[..8]);
+        var save = Path.Combine(prefix, "drive_c", "users", "u", "Documents", "My Games", "Grim Dawn", "save", "main", "_" + tag);
+        Directory.CreateDirectory(Path.Combine(save, "sub"));
+        File.WriteAllText(Path.Combine(save, "player.gdc"), "version-one");
+        File.WriteAllText(Path.Combine(save, "sub", "x.dat"), "abc");
+        try
+        {
+            var first = CharacterBackup.Create(prefix, tag, "t");
+            var second = CharacterBackup.Create(prefix, tag, "t");   // same second possible: must not mix
+            require(first.Path != second.Path && Directory.Exists(first.Path) && Directory.Exists(second.Path), "backup: two backups in one second get separate folders");
+            require(!Directory.EnumerateDirectories(Path.GetDirectoryName(first.Path)!).Any(d => Path.GetFileName(d).StartsWith(".staging")), "backup: no staging folder left behind");
+            require(CharacterBackup.List(tag).Count >= 2, "backup: both are listed");
+
+            File.WriteAllText(Path.Combine(save, "player.gdc"), "version-two");
+            var moved = CharacterBackup.Restore(first);
+            require(File.ReadAllText(Path.Combine(save, "player.gdc")) == "version-one", "restore: old state is back");
+            require(moved.Contains("before-restore") && File.ReadAllText(Path.Combine(moved, "player.gdc")) == "version-two", "restore: previous state kept aside");
+            require(!Directory.Exists(save + ".restoring-x") && !Directory.EnumerateDirectories(Path.GetDirectoryName(save)!).Any(d => d.Contains(".restoring-")), "restore: staging copy removed");
+
+            // origin.txt pointing elsewhere is refused and nothing is touched
+            var victim = Path.Combine(prefix, "victim"); Directory.CreateDirectory(victim); File.WriteAllText(Path.Combine(victim, "keep.txt"), "k");
+            File.WriteAllText(Path.Combine(second.Path, "origin.txt"), victim + "\n");
+            var refused = false;
+            try { CharacterBackup.Restore(second); } catch (InvalidOperationException) { refused = true; }
+            require(refused && File.Exists(Path.Combine(victim, "keep.txt")), "restore: a forged origin.txt is refused");
+        }
+        finally
+        {
+            try { Directory.Delete(prefix, true); } catch (IOException) { }
+            try { Directory.Delete(Path.Combine(CharacterBackup.BackupRoot, tag), true); } catch (IOException) { }
+        }
+    }
+}

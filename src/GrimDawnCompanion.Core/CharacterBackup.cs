@@ -91,18 +91,56 @@ public static class CharacterBackup
         return best;
     }
 
-    /// <summary>Copies the folder; returns the backup path. Throws when the character folder cannot be found.</summary>
+    /// <summary>
+    /// Copies the folder; returns the backup path. Throws when the character folder cannot be found.
+    /// The copy is made into a staging folder, compared with the source (file names and sizes, source unchanged during the copy; one retry)
+    /// and only then renamed to its final name, so a half-copied folder never counts as a backup and never pushes a good one out.
+    /// </summary>
     public static CharacterBackupEntry Create(string? winePrefix, string characterName, string reason, string? homeDirectory = null)
     {
         var source = FindCharacterFolder(winePrefix, characterName, homeDirectory)
             ?? throw new DirectoryNotFoundException($"No save folder found for '{characterName}'. Looked in: {string.Join("; ", SaveRoots(winePrefix, homeDirectory).DefaultIfEmpty("(no save folder found at all)"))}");
         var safeName = Sanitize(characterName);
         var stamp = DateTime.UtcNow;
-        var target = Path.Combine(BackupRoot, safeName, $"{stamp:yyyyMMdd-HHmmss}-{Sanitize(reason)}");
-        CopyDirectory(source, Path.Combine(target, "data"));
-        File.WriteAllText(Path.Combine(target, "origin.txt"), source + "\n");
+        var label = $"{stamp:yyyyMMdd-HHmmss}-{Sanitize(reason)}";
+        var parent = Path.Combine(BackupRoot, safeName);
+        Directory.CreateDirectory(parent);
+        var target = Path.Combine(parent, label);
+        for (var n = 2; Directory.Exists(target); n++) target = Path.Combine(parent, label + "-" + n);   // two backups in the same second stay apart
+        var staging = Path.Combine(parent, ".staging-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            RequireFreeSpace(parent, DirectorySize(source));
+            var ok = false;
+            for (var attempt = 0; attempt < 2 && !ok; attempt++)
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, true);
+                var before = Snapshot(source);
+                CopyDirectory(source, Path.Combine(staging, "data"));
+                ok = before == Snapshot(source) && before == Snapshot(Path.Combine(staging, "data"));   // the game may write while we copy: then try once more
+                if (!ok) Thread.Sleep(1500);
+            }
+            if (!ok) throw new IOException("The save folder kept changing while it was copied (the game is saving). Try again in a moment.");
+            File.WriteAllText(Path.Combine(staging, "origin.txt"), source + "\n");
+            Directory.Move(staging, target);
+        }
+        finally { try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch (IOException) { } }
         Prune(safeName);
         return new CharacterBackupEntry(characterName, reason, stamp, target, DirectorySize(target));
+    }
+
+    /// <summary>Sorted "relative path:size" list of all files below a folder; equal text = same content layout.</summary>
+    private static string Snapshot(string dir) => string.Join("|", Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories)
+        .Select(f => Path.GetRelativePath(dir, f).Replace('\\', '/') + ":" + new FileInfo(f).Length).OrderBy(x => x, StringComparer.Ordinal));
+
+    private static void RequireFreeSpace(string path, long needed)
+    {
+        try
+        {
+            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path)) ?? "/").AvailableFreeSpace;
+            if (free < needed * 2 + 16 * 1024 * 1024) throw new IOException($"Not enough free disk space ({free / 1048576} MB free, about {needed * 2 / 1048576 + 16} MB needed).");
+        }
+        catch (ArgumentException) { /* drive not resolvable: skip the check */ }
     }
 
     public static IReadOnlyList<CharacterBackupEntry> List(string? characterName = null)
@@ -125,21 +163,45 @@ public static class CharacterBackup
     }
 
     /// <summary>
-    /// Puts a backup back. The current folder is first moved aside next to the save (name + ".before-restore-yyyyMMdd-HHmmss"),
-    /// never deleted. The game must not have the character loaded: it would overwrite the restored files when it saves.
+    /// Puts a backup back. The backup is copied next to the save first (and checked); only then is the current folder moved aside
+    /// (name + ".before-restore-yyyyMMdd-HHmmss", never deleted) and the copy renamed into place. If a step fails the previous state is put back.
+    /// The game must not run: it would overwrite the restored files when it saves.
     /// </summary>
     public static string Restore(CharacterBackupEntry entry)
     {
         var origin = File.ReadAllText(Path.Combine(entry.Path, "origin.txt")).Trim();
         var data = Path.Combine(entry.Path, "data");
         if (!Directory.Exists(data)) throw new DirectoryNotFoundException("The backup has no data folder: " + entry.Path);
+        // origin.txt is plain text: it must name a character folder of a Grim Dawn save (…/save/main|user/_Name) of this character, nothing else
+        var parentName = Path.GetFileName(Path.GetDirectoryName(origin) ?? "");
+        var grand = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(origin) ?? "") ?? "");
+        if (!Path.IsPathRooted(origin) || !Path.GetFileName(origin).StartsWith("_", StringComparison.Ordinal)
+            || (parentName != "main" && parentName != "user") || !grand.Equals("save", StringComparison.OrdinalIgnoreCase)
+            || Sanitize(Path.GetFileName(origin)[1..]) != Path.GetFileName(Path.GetDirectoryName(entry.Path) ?? ""))
+            throw new InvalidOperationException("The backup's origin.txt does not point to a character save folder of this character: " + origin);
+        if (Directory.Exists(origin) && new DirectoryInfo(origin).LinkTarget is not null)
+            throw new InvalidOperationException("The character folder is a symbolic link; restoring into it is refused: " + origin);
+        RequireFreeSpace(Path.GetDirectoryName(origin)!, DirectorySize(data));
+        var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
+        var incoming = origin + ".restoring-" + stamp;
         string? moved = null;
-        if (Directory.Exists(origin))
+        try
         {
-            moved = origin + ".before-restore-" + DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
-            Directory.Move(origin, moved);
+            CopyDirectory(data, incoming);
+            if (Snapshot(incoming) != Snapshot(data)) throw new IOException("The copy of the backup does not match the backup (disk problem?). Nothing was changed.");
+            if (Directory.Exists(origin))
+            {
+                moved = origin + ".before-restore-" + stamp;
+                Directory.Move(origin, moved);
+            }
+            try { Directory.Move(incoming, origin); }
+            catch
+            {
+                if (moved is not null && !Directory.Exists(origin)) Directory.Move(moved, origin);   // roll back
+                throw;
+            }
         }
-        CopyDirectory(data, origin);
+        finally { try { if (Directory.Exists(incoming)) Directory.Delete(incoming, true); } catch (IOException) { } }
         return moved ?? "(there was no current folder)";
     }
 
@@ -152,14 +214,19 @@ public static class CharacterBackup
     private static string Sanitize(string value)
     {
         var chars = value.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray();
-        return chars.Length == 0 ? "x" : new string(chars);
+        var clean = chars.Length == 0 ? "x" : new string(chars);
+        // names that only differ in special characters must not share one folder (and one keep-limit)
+        if (clean != value) clean += "-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(value)))[..6].ToLowerInvariant();
+        return clean;
     }
 
     private static void CopyDirectory(string source, string target)
     {
         Directory.CreateDirectory(target);
-        foreach (var file in Directory.EnumerateFiles(source)) File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);
-        foreach (var dir in Directory.EnumerateDirectories(source)) CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
+        foreach (var file in Directory.EnumerateFiles(source))
+            if (new FileInfo(file).LinkTarget is null) File.Copy(file, Path.Combine(target, Path.GetFileName(file)), true);   // symbolic links are not followed
+        foreach (var dir in Directory.EnumerateDirectories(source))
+            if (new DirectoryInfo(dir).LinkTarget is null) CopyDirectory(dir, Path.Combine(target, Path.GetFileName(dir)));
     }
 
     private static long DirectorySize(string dir) => Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length);

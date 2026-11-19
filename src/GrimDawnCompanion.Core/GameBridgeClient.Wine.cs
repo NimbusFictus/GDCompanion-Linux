@@ -136,6 +136,14 @@ public sealed partial class GameBridgeClient
     // Grim Dawn is found by its command line. Under Steam several processes mention "Grim Dawn.exe" (steam-runtime-launch-client,
     // reaper, proton script): the Wine process itself is the one whose name is "Grim Dawn.exe". Prefix and Proton come from the
     // environment Steam gave the game, so there is no guessing about library folders.
+    /// <summary>True when a Grim Dawn process runs on this machine, whether or not the bridge is connected.</summary>
+    public static bool IsAnyGameRunning()
+    {
+        try { LocateGame(); return true; }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("not running", StringComparison.Ordinal)) { return false; }
+        catch (Exception) { return true; }   // a game process exists but could not be read: assume it runs
+    }
+
     private static WineTarget LocateGame()
     {
         var candidates = new List<(int Pid, string Dir, string Comm, Dictionary<string, string> Env)>();

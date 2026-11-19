@@ -483,6 +483,8 @@ public partial class MainWindow : Window
             "Confirm Quest Token Change")) return;
         try
         {
+            var tokenCharacter = CharacterBackup.NewestCharacter(_bridge.WinePrefix);   // best guess: the character played last
+            if (tokenCharacter is not null && !await BackupBeforeChangeAsync(tokenCharacter, "token")) return;
             var state = await _bridge.SetTokenAsync(_viewModel.SelectedToken.Name, present, _lifetime.Token);
             _viewModel.TokenState = state ? "Present" : "Absent";
             SetStatus("Token repaired", $"{_viewModel.SelectedToken.Name} is now {_viewModel.TokenState.ToLowerInvariant()}.", 100);
@@ -1211,7 +1213,10 @@ internal sealed class AppSettings
         {
             if (File.Exists(PathName))
             {
-                return JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(PathName)) ?? new();
+                var loaded = JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(PathName)) ?? new();
+                loaded.AutoLoadPlugins ??= new();   // "AutoLoadPlugins": null in the file must not crash later
+                loaded.TableLayouts ??= new();
+                return loaded;
             }
         }
         catch
@@ -1222,11 +1227,18 @@ internal sealed class AppSettings
         return new AppSettings();
     }
 
+    private static readonly SemaphoreSlim SaveLock = new(1, 1);
+
     public async Task SaveAsync()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
-        var temp = PathName + ".tmp";
-        await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-        File.Move(temp, PathName, overwrite: true);   // atomic replace: a crash while saving never leaves a half-written settings.json
+        await SaveLock.WaitAsync();   // saves run one after the other: two at once would write the same temp file
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
+            var temp = PathName + "." + Environment.ProcessId + ".tmp";
+            await File.WriteAllTextAsync(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, PathName, overwrite: true);   // atomic replace: a crash while saving never leaves a half-written settings.json
+        }
+        finally { SaveLock.Release(); }
     }
 }

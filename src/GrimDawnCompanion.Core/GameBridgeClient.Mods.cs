@@ -18,6 +18,8 @@ public sealed partial class GameBridgeClient
         if (!File.Exists(pluginPath)) return new(false, false, "The plugin file does not exist: " + pluginPath);
         var target = LocateGame();
         var name = Path.GetFileName(pluginPath);
+        if (name.Any(c => c <= ' ' || c > '~' || c == '"' || c == '\\' || c == ':'))
+            return new(false, false, "The plugin file name contains a space or a special character (" + name + "). Rename it to plain letters, digits, '-' or '_' first: the game's loader cannot take such a name over the command line.");
         var directory = Path.GetDirectoryName(Path.GetFullPath(pluginPath))!;
         var viaPath = directory;
         if (directory.Contains(' '))
@@ -54,27 +56,43 @@ public sealed partial class GameBridgeClient
         try { return IsPluginMapped(LocateGame().Pid, fileName); } catch (Exception) { return false; }
     }
 
-    /// <summary>File names of all plugins (.asi) currently mapped into the running game; empty when no game runs. One scan for the whole list.</summary>
-    public static HashSet<string> LoadedPluginNames()
+    /// <summary>Full real paths of all plugins (.asi) currently mapped into the running game; empty when no game runs. One scan for the whole list.</summary>
+    public static HashSet<string> LoadedPluginPaths()
     {
-        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var paths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             foreach (var line in File.ReadLines($"/proc/{LocateGame().Pid}/maps"))
             {
-                var at = line.IndexOf(".asi", StringComparison.OrdinalIgnoreCase);
-                if (at < 0) continue;
-                var start = line.LastIndexOf('/', at);
-                if (start >= 0) names.Add(line.Substring(start + 1, at + 4 - start - 1));
+                var path = MapsPath(line);
+                if (path is not null) paths.Add(path);
             }
         }
         catch (Exception) { }
-        return names;
+        return paths;
+    }
+
+    /// <summary>File names of all plugins (.asi) currently mapped into the running game.</summary>
+    public static HashSet<string> LoadedPluginNames() =>
+        new(LoadedPluginPaths().Select(Path.GetFileName)!, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>The file path of a /proc/pid/maps line when it is a mapped .asi (the path may contain spaces and may end in " (deleted)"); otherwise null.</summary>
+    public static string? MapsPath(string line)
+    {
+        var parts = line.Split(' ', 6, StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length < 6) return null;
+        var path = parts[5].Trim();
+        if (path.EndsWith(" (deleted)", StringComparison.Ordinal)) path = path[..^10];
+        return path.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) ? path : null;
     }
 
     private static bool IsPluginMapped(int pid, string fileName)
     {
-        try { return File.ReadLines($"/proc/{pid}/maps").Any(l => l.Contains("/" + fileName, StringComparison.OrdinalIgnoreCase)); }
+        try
+        {
+            return File.ReadLines($"/proc/{pid}/maps").Select(MapsPath)
+                .Any(p => p is not null && string.Equals(Path.GetFileName(p), fileName, StringComparison.OrdinalIgnoreCase));
+        }
         catch (Exception) { return false; }
     }
 }

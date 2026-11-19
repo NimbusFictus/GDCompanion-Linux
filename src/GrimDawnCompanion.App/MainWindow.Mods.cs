@@ -64,7 +64,7 @@ public partial class MainWindow
     private List<ModEntry> ScanMods()
     {
         var items = new List<ModEntry>();
-        var loadedNow = GameBridgeClient.LoadedPluginNames();
+        var loadedNow = GameBridgeClient.LoadedPluginPaths();
         var root = _game?.RootDirectory;
         if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return items;
         foreach (var sub in new[] { "x64", "compat", "x64/scripts", "compat/scripts" })
@@ -75,7 +75,7 @@ public partial class MainWindow
             foreach (var file in Directory.EnumerateFiles(dir, "*.asi").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 var name = Path.GetFileName(file);
-                items.Add(new ModEntry(name, sub, file, new FileInfo(file).Length, loader, loadedNow.Contains(name),
+                items.Add(new ModEntry(name, sub, file, new FileInfo(file).Length, loader, loadedNow.Contains(Path.GetFullPath(file)),
                     _settings.AutoLoadPlugins.Contains(sub + "/" + name), ModAutoLoadChanged));
             }
         }
@@ -171,7 +171,16 @@ public partial class MainWindow
     }
 
     /// <summary>After connecting: loads the ticked plugins that are not in the game yet. A plugin whose last automatic load did not finish (game gone) is skipped once, so a plugin that crashes the game cannot do it on every start.</summary>
+    private int _autoLoadRunning;
+
     private async Task AutoLoadPluginsAsync()
+    {
+        if (Interlocked.Exchange(ref _autoLoadRunning, 1) == 1) return;   // a second run would read the pending marker of the first as a crash
+        try { await AutoLoadCoreAsync(); }
+        finally { Interlocked.Exchange(ref _autoLoadRunning, 0); }
+    }
+
+    private async Task AutoLoadCoreAsync()
     {
         var wanted = _settings.AutoLoadPlugins.ToList();
         if (wanted.Count == 0 && _settings.AutoLoadPending is null) return;
@@ -197,9 +206,16 @@ public partial class MainWindow
                 {
                     var result = await _bridge.LoadPluginAsync(AppContext.BaseDirectory, entry.Path, _lifetime.Token);
                     await Task.Delay(4000, _lifetime.Token);   // a plugin that brings the game down does so within seconds
-                    if (_bridge.IsGameProcessRunning) { _settings.AutoLoadPending = null; await _settings.SaveAsync(); }
+                    if (!_bridge.IsGameProcessRunning)
+                    {
+                        // the game is gone: keep the marker on THIS plugin (the next one must not overwrite it) and load nothing more
+                        messages.Add($"{entry.Name}: the game ended while loading it. Nothing more is loaded; at the next connect this plugin is switched off.");
+                        break;
+                    }
+                    _settings.AutoLoadPending = null; await _settings.SaveAsync();
                     messages.Add($"{entry.Name}: " + (result.Loaded ? "loaded automatically." : result.Message));
                 }
+                catch (OperationCanceledException) { throw; }
                 catch (Exception ex) { _settings.AutoLoadPending = null; await _settings.SaveAsync(); messages.Add($"{entry.Name}: {ex.Message}"); }
             }
         }
