@@ -1,6 +1,6 @@
 GDCompanion for Linux (Proton) - standalone package
 Based on the official GDCompanion v2.3.94 (GPL-3.0). Runs Grim Dawn's companion tool on Linux through Proton. Nothing to install except Steam, Proton and Grim Dawn:
-the .NET runtime is inside this folder. The bridge (GrimDawnBridge.dll) is the official file, adapted by binary patch for the game build named in VERSION (see "Game patches").
+the .NET runtime is inside this folder. The bridge (GrimDawnBridge.dll) is the official file with small binary patches of this fork (adapted to the game build named in VERSION, mod campaigns, respec with devotion above 100, bookmarks in mod campaigns); it is NOT the unmodified official file (see "Game patches").
 
 INSTALL (once)
   1. tar xzf GDCompanion-Linux-standalone-*.tar.gz, put the folder anywhere (e.g. ~/Games/GDCompanion).
