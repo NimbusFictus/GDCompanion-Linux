@@ -1,0 +1,54 @@
+using System.Security.Cryptography;
+using System.Text;
+
+namespace GrimDawnCompanion.Core;
+
+// Loads a third-party plugin (.asi = a normal DLL) into the running game through the Wine helper, without the plugin loader (dinput8.dll). Experimental (1.15).
+// The path is kept real so the plugin finds its ini/log/data files next to itself; a folder with spaces (Steam's "Grim Dawn") is reached through a spaceless directory symlink in /tmp,
+// because LoadLibraryW inside Wine breaks on spaces in the path passed over the command line.
+public sealed partial class GameBridgeClient
+{
+    public sealed record ModLoadResult(bool Started, bool Loaded, string Message);
+
+    /// <summary>Loads the plugin file into the running game. Returns what happened; throws only when no game is running.</summary>
+    public async Task<ModLoadResult> LoadPluginAsync(string appDirectory, string pluginPath, CancellationToken cancellationToken = default)
+    {
+        var helper = Path.Combine(appDirectory, HelperFileName);
+        if (!File.Exists(helper)) return new(false, false, $"{HelperFileName} is missing next to the app.");
+        if (!File.Exists(pluginPath)) return new(false, false, "The plugin file does not exist: " + pluginPath);
+        var target = LocateGame();
+        var name = Path.GetFileName(pluginPath);
+        var directory = Path.GetDirectoryName(Path.GetFullPath(pluginPath))!;
+        var viaPath = directory;
+        if (directory.Contains(' '))
+        {
+            var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(directory)))[..8].ToLowerInvariant();
+            viaPath = $"/tmp/gdc-plugins-{id}";
+            try
+            {
+                var existing = new DirectoryInfo(viaPath);
+                if (!existing.Exists && existing.LinkTarget is null) Directory.CreateSymbolicLink(viaPath, directory);
+                else if (existing.LinkTarget is not null && Path.GetFullPath(existing.LinkTarget) != directory) { File.Delete(viaPath); Directory.CreateSymbolicLink(viaPath, directory); }
+            }
+            catch (Exception ex) { return new(false, false, "Could not create the helper link for a folder with spaces: " + ex.Message); }
+        }
+        var wineName = "Z:" + (viaPath.TrimEnd('/') + "/" + name).Replace('/', '\\');
+        var run = await RunHelperAsync(target, helper, new[] { "inject", wineName }, TimeSpan.FromSeconds(25), cancellationToken);
+        if (run.ExitCode != 0) return new(true, false, $"Loading failed (helper exit {run.ExitCode}): {run.Output.Trim()}");
+        await Task.Delay(1500, cancellationToken);
+        var loaded = IsPluginMapped(target.Pid, name);
+        return new(true, loaded, loaded ? "Loaded." : "The helper reported success, but the plugin is not listed in the game's memory map yet.");
+    }
+
+    /// <summary>True when a plugin file with this name is mapped into the running game (read from the process's memory map).</summary>
+    public static bool IsPluginLoaded(string fileName)
+    {
+        try { return IsPluginMapped(LocateGame().Pid, fileName); } catch (Exception) { return false; }
+    }
+
+    private static bool IsPluginMapped(int pid, string fileName)
+    {
+        try { return File.ReadLines($"/proc/{pid}/maps").Any(l => l.Contains("/" + fileName, StringComparison.OrdinalIgnoreCase)); }
+        catch (Exception) { return false; }
+    }
+}

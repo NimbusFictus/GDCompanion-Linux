@@ -169,3 +169,5 @@ src/GrimDawnWineHelper/GrimDawnWineHelper.cpp
 src/GrimDawnWineHelper/GrimDawnWineHelper.exe
 src/GrimDawnWineHelper/build.sh
 src/GrimDawnCompanion.Tests/WpfSource.cs
+src/GrimDawnCompanion.App/MainWindow.Mods.cs
+src/GrimDawnCompanion.Core/GameBridgeClient.Mods.cs

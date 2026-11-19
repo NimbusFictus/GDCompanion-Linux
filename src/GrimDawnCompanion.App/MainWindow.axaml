@@ -66,6 +66,7 @@
           <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
+          <Button x:Name="ModsNav" Classes="nav" Content="⧉   Mods (experimental)" Click="ShowMods"/>
           <Button x:Name="CompatibilityNav" Classes="nav" Content="✓   Compatibility" Click="ShowCompatibility"/>
           <Button x:Name="SettingsNav" Classes="nav" Content="⚙   Settings" Click="ShowSettings"/>
         </StackPanel>
@@ -532,6 +533,24 @@
         </Grid>
 
         <!-- Settings -->
+        <!-- Mods (experimental) -->
+        <ScrollViewer x:Name="ModsPage" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,16,16">
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Text="Plugins (.asi)" FontWeight="SemiBold" FontSize="16"/>
+                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Experimental. Loads a mod plugin into the running Grim Dawn without a separate plugin loader, so you do not need the loader's dinput8.dll or a Steam launch option for it. Use this INSTEAD of the loader, not together with it: two loaders load every plugin twice. A plugin that expects to start together with the game may not work when it is loaded late. It stays loaded until you restart the game. Plugins that need vertdll.dll (Automap) do not run under Proton at all."/>
+                <ListBox x:Name="ModsList" MinHeight="120" MaxHeight="260"/>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,12,0,0">
+                  <Button x:Name="LoadModButton" Classes="primary" Content="Load now" Click="LoadSelectedMod"/>
+                  <Button Classes="secondary" Content="Refresh" Click="RefreshModsClick"/>
+                </StackPanel>
+                <SelectableTextBlock x:Name="ModsStatusText" Margin="0,14,0,0" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+
         <ScrollViewer x:Name="SettingsPage" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left">
