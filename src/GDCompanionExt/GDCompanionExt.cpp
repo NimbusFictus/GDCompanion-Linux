@@ -465,8 +465,19 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
     HMODULE exe = GetModuleHandleA(nullptr);
     if (!on)
     {
-        if (g_renderSlot && g_renderOriginal) { DWORD old = 0; if (VirtualProtect(g_renderSlot, 8, PAGE_READWRITE, &old)) { *reinterpret_cast<void* volatile*>(g_renderSlot) = reinterpret_cast<void*>(g_renderOriginal); DWORD ig = 0; VirtualProtect(g_renderSlot, 8, old, &ig); } }
-        g_renderSlot = nullptr; g_drawPins = false; g_drawCross = false;
+        g_drawPins = false; g_drawCross = false;
+        if (g_renderSlot && g_renderOriginal)
+        {
+            // only put the original back when the slot still holds our wrapper (something else may have replaced it since); a failure is reported, the slot stays remembered
+            if (*reinterpret_cast<void* volatile*>(g_renderSlot) == reinterpret_cast<void*>(&MapRenderWrapper))
+            {
+                DWORD old = 0;
+                if (!VirtualProtect(g_renderSlot, 8, PAGE_READWRITE, &old)) return "could not restore the map table slot (VirtualProtect failed)";
+                *reinterpret_cast<void* volatile*>(g_renderSlot) = reinterpret_cast<void*>(g_renderOriginal);
+                DWORD ig = 0; VirtualProtect(g_renderSlot, 8, old, &ig);
+            }
+        }
+        g_renderSlot = nullptr;
         return nullptr;
     }
     if (g_renderSlot) return nullptr;
@@ -480,7 +491,8 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
             {
                 const uintptr_t begin = sec[i].VirtualAddress, end = begin + (sec[i].Misc.VirtualSize ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData);
                 const bool code = (sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0;
-                if (rva >= begin && rva + size <= end) return code == wantCode;
+                const bool readable = (sec[i].Characteristics & IMAGE_SCN_MEM_READ) != 0, discardable = (sec[i].Characteristics & IMAGE_SCN_MEM_DISCARDABLE) != 0;
+                if (rva >= begin && rva + size <= end) return code == wantCode && readable && !discardable;   // not .reloc or another discarded section
             }
             return false;
         };
@@ -577,7 +589,11 @@ static void Probe(SOCKET client, uintptr_t tableRva)
     std::snprintf(line, sizeof(line), "SCANNED %llu MB, objects found: %d\nEND\n", scanned >> 20, hits > 12 ? 12 : hits); Reply(client, line);
 }
 
-static void Reply(SOCKET client, const char* text) { send(client, text, static_cast<int>(std::strlen(text)), 0); }
+static void Reply(SOCKET client, const char* text)
+{
+    int left = static_cast<int>(std::strlen(text));
+    while (left > 0) { const int sent = send(client, text, left, 0); if (sent <= 0) return; text += sent; left -= sent; }   // a send error ends the reply (the send timeout bounds the wait)
+}
 
 static void Handle(SOCKET client, char* line)
 {
@@ -686,9 +702,10 @@ static void Handle(SOCKET client, char* line)
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
-        if (g_ready) SetPets(false);
+        // every switch must be put back before the module may go; a failure keeps it loaded (the others are already off, SHUTDOWN can be repeated)
+        if (g_enabled && !SetPets(false)) { Reply(client, "ERROR PETS_RESTORE_FAILED (module stays loaded)\n"); return; }
         { char d[200]; if (SetRolls(false, d, sizeof(d))) { Reply(client, "ERROR ROLLS_RESTORE_FAILED (module stays loaded)\n"); return; } }
-        WatchMap(0, 0, false);
+        if (WatchMap(0, 0, false)) { Reply(client, "ERROR MAPWATCH_RESTORE_FAILED (module stays loaded)\n"); return; }
         g_stop = true;
         std::snprintf(answer, sizeof(answer), "OK SHUTDOWN\n");
     }
@@ -718,6 +735,13 @@ static bool ModuleIdle()
         CONTEXT c{}; c.ContextFlags = CONTEXT_CONTROL;
         if (!GetThreadContext(t, &c)) idle = false;
         else if ((c.Rip >= lo && c.Rip < hi) || (g_trampolines && c.Rip >= tlo && c.Rip < thi)) idle = false;
+        else
+        {   // a thread inside a call that RETURNS into the module later (roll thunk, map wrapper): look for return addresses on the top of its stack
+            DWORD64 words[256]; SIZE_T got = 0;
+            if (ReadProcessMemory(GetCurrentProcess(), reinterpret_cast<const void*>(c.Rsp), words, sizeof(words), &got))
+                for (SIZE_T k = 0; k < got / 8 && idle; ++k)
+                    if ((words[k] >= lo && words[k] < hi) || (g_trampolines && words[k] >= tlo && words[k] < thi)) idle = false;
+        }
         ResumeThread(t); CloseHandle(t);
     }
     CloseHandle(snap);
@@ -761,7 +785,8 @@ static DWORD WINAPI Server(LPVOID)
         DWORD receiveTimeout = 2000; setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&receiveTimeout), sizeof(receiveTimeout));
         DWORD sendTimeout = 3000; setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sendTimeout), sizeof(sendTimeout));   // a client that never reads (PROBE) cannot stall the single server thread for long
         static char buffer[65536]; int length = 0;
-        while (length < static_cast<int>(sizeof(buffer)) - 1)
+        const ULONGLONG deadline = GetTickCount64() + 4000;   // one slow sender cannot hold the server for longer than this
+        while (length < static_cast<int>(sizeof(buffer)) - 1 && GetTickCount64() < deadline)
         {
             const int got = recv(client, buffer + length, static_cast<int>(sizeof(buffer)) - 1 - length, 0);
             if (got <= 0) break;
