@@ -20,6 +20,7 @@
 
 #include <winsock2.h>
 #include <windows.h>
+#include <tlhelp32.h>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -157,14 +158,30 @@ static const RollTarget kRollTargets[] = {
       { 0x40, 0x57, 0x48, 0x83, 0xec, 0x30, 0x0f, 0x29 } },
 };
 static const int kRollCount = sizeof(kRollTargets) / sizeof(kRollTargets[0]);
-static unsigned char* g_rollAddress[kRollCount];
+
+// Direct-call Jitter functions (not exported, not reached through vtables): the Prefix/Suffix/Modifier table loaders call them directly, so AddJitter patches never see them.
+// All are leaf functions: float f(void* this /*unused*/, float value /*xmm1*/, float pct /*xmm2*/, void* rng /*r9, unused by the max twin*/). Redirect = same ABI, no state.
+// The RVAs are valid for ONE Game.dll build only (SizeOfImage 0xAE5000, TimeDateStamp 0x6AF774A6, file 11383296 bytes); both prologues are compared before writing.
+struct JitterTarget { const char* label; unsigned rva, maxRva; unsigned char expected[8], maxExpected[8]; };
+static const JitterTarget kJitterTargets[] = {
+    { "CharAttribute::Jitter",   0x0CBF40, 0x0CC070, { 0x48,0x89,0x5c,0x24,0x08,0x0f,0x57,0xc0 }, { 0x0f,0x57,0xc0,0x0f,0x2e,0xc8,0x74,0x44 } },
+    { "SkillAttribute::Jitter",  0x51E210, 0x18A930, { 0x0f,0x57,0xc0,0x4d,0x8b,0xd9,0x0f,0x2e }, { 0x0f,0x57,0xc0,0x0f,0x2e,0xc8,0x0f,0x28 } },
+    { "DamageAttribute::Jitter", 0x18A810, 0x18A930, { 0x48,0x89,0x5c,0x24,0x08,0x0f,0x57,0xc0 }, { 0x0f,0x57,0xc0,0x0f,0x2e,0xc8,0x0f,0x28 } },
+};
+static const int kJitterCount = sizeof(kJitterTargets) / sizeof(kJitterTargets[0]);
+static const int kTotal = kRollCount + kJitterCount;   // indices >= kRollCount are Jitter targets
+static const unsigned kGameSizeOfImage = 0xAE5000, kGameTimeStamp = 0x6AF774A6;
+static const unsigned char* TargetBytes(int i) { return i < kRollCount ? kRollTargets[i].expected : kJitterTargets[i - kRollCount].expected; }
+static const char* TargetLabel(int i) { return i < kRollCount ? kRollTargets[i].label : kJitterTargets[i - kRollCount].label; }
+static unsigned char* g_rollAddress[kTotal];
 static bool g_rollsOn = false;
 
 // Every patched function jumps to a small trampoline (allocated within +-2 GB of Game.dll so a 5-byte jump reaches it), which loads the address of our counting thunk
 // into rax and jumps there; the thunk counts the call and forwards to the game's own maximum function (same registers: this, one float).
 using MaxFn = void(__fastcall*)(void*, float);
-static MaxFn g_rollMax[kRollCount];
-static std::atomic<unsigned long long> g_rollHits[kRollCount];
+using JitFn = float(__fastcall*)(void*, float, float);
+static void* g_rollMax[kTotal];
+static std::atomic<unsigned long long> g_rollHits[kTotal];
 struct RollEntry { int target; float amount; float before, after; int has; };
 static RollEntry g_rollLog[24];
 static std::atomic<unsigned> g_rollLogCount{0};
@@ -183,13 +200,20 @@ template <int I> static void __fastcall RollThunk(void* self, float amount)
     const unsigned slot = g_rollLogCount.fetch_add(1, std::memory_order_relaxed) % 24;
     RollEntry e{ I, amount, 0, 0, 0 };
     float before = 0; const bool had = FirstValue(self, I, &before);
-    g_rollMax[I](self, amount);
+    reinterpret_cast<MaxFn>(g_rollMax[I])(self, amount);
     float after = 0; if (had && FirstValue(self, I, &after)) { e.before = before; e.after = after; e.has = 1; }
     g_rollLog[slot] = e;
 }
-static void* const kRollThunks[kRollCount] = { (void*)&RollThunk<0>, (void*)&RollThunk<1>, (void*)&RollThunk<2>, (void*)&RollThunk<3>, (void*)&RollThunk<4>,
-                                               (void*)&RollThunk<5>, (void*)&RollThunk<6>, (void*)&RollThunk<7>, (void*)&RollThunk<8>, (void*)&RollThunk<9> };
-static_assert(kRollCount == 10, "the thunk table has ten entries");
+// Jitter thunk: counts, then returns the game's own max twin (same ABI; r9 is dropped on purpose). No log, no ReadMem: this runs on loader threads for every table entry.
+template <int I> static float __fastcall JitterThunk(void* self, float value, float pct)
+{
+    g_rollHits[I].fetch_add(1, std::memory_order_relaxed);
+    return reinterpret_cast<JitFn>(g_rollMax[I])(self, value, pct);
+}
+static void* const kRollThunks[kTotal] = { (void*)&RollThunk<0>, (void*)&RollThunk<1>, (void*)&RollThunk<2>, (void*)&RollThunk<3>, (void*)&RollThunk<4>,
+                                           (void*)&RollThunk<5>, (void*)&RollThunk<6>, (void*)&RollThunk<7>, (void*)&RollThunk<8>, (void*)&RollThunk<9>,
+                                           (void*)&JitterThunk<10>, (void*)&JitterThunk<11>, (void*)&JitterThunk<12> };
+static_assert(kRollCount == 10 && kJitterCount == 3, "the thunk table has thirteen entries");
 static unsigned char* g_trampolines = nullptr;
 
 static unsigned char* AllocNear(HMODULE module)
@@ -226,6 +250,51 @@ static bool WriteCode8(unsigned char* where, const unsigned char* eight)
     return true;
 }
 
+// A 5-byte jmp overwrites bytes 0-4; CharAttributeValSpeed (48 83 ec 28 | 0f 28 e1), SkillAttributeStore (40 57 | 48 83 ec 30 | 0f 29) and SkillAttribute::Jitter
+// (0f 57 c0 | 4d 8b d9) have an instruction boundary INSIDE those 5 bytes. A thread preempted at ip = target+1..+7 would resume into the new bytes. So: suspend every
+// other thread, check Rip, retry if one is inside; only VirtualProtect/Interlocked/FlushInstructionCache between freeze and thaw (no heap, no Log: a frozen thread may hold the heap lock).
+struct Frozen { HANDLE h[1024]; int n; };
+static bool FreezeOthers(unsigned char* const* targets, int count, Frozen& f)
+{
+    f.n = 0;
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
+    if (snap == INVALID_HANDLE_VALUE) return false;
+    THREADENTRY32 te{}; te.dwSize = sizeof(te); bool inside = false, failed = false;
+    const DWORD pid = GetCurrentProcessId(), me = GetCurrentThreadId();
+    for (BOOL ok = Thread32First(snap, &te); ok && !inside && !failed; ok = Thread32Next(snap, &te))
+    {
+        if (te.th32OwnerProcessID != pid || te.th32ThreadID == me) continue;
+        HANDLE t = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT, FALSE, te.th32ThreadID);
+        if (!t) { failed = true; break; }                       // cannot freeze this one: do not patch
+        if (f.n >= 1024 || SuspendThread(t) == (DWORD)-1) { CloseHandle(t); failed = true; break; }
+        f.h[f.n++] = t;
+        CONTEXT c{}; c.ContextFlags = CONTEXT_CONTROL;
+        if (!GetThreadContext(t, &c)) { failed = true; break; }
+        for (int i = 0; i < count; ++i)
+            if (c.Rip >= reinterpret_cast<DWORD64>(targets[i]) && c.Rip < reinterpret_cast<DWORD64>(targets[i]) + 8) inside = true;
+    }
+    CloseHandle(snap);
+    return !inside && !failed;
+}
+static void Thaw(Frozen& f) { for (int i = 0; i < f.n; ++i) { ResumeThread(f.h[i]); CloseHandle(f.h[i]); } f.n = 0; }
+static bool WriteAll(unsigned char* const* where, const unsigned char (*bytes)[8], int count, int* written)
+{
+    *written = 0;
+    for (int attempt = 0; attempt < 100; ++attempt)
+    {
+        static Frozen f;   // static: 8 KB, keeps it off the thread stack
+        if (FreezeOthers(where, count, f))
+        {
+            bool ok = true; *written = 0;
+            for (int i = 0; i < count && ok; ++i) { ok = WriteCode8(where[i], bytes[i]); if (ok) ++*written; }
+            Thaw(f);
+            return ok;
+        }
+        Thaw(f); Sleep(2);
+    }
+    return false;
+}
+
 /// Returns an error text or nullptr.
 static const char* SetRolls(bool on, char* detail, size_t detailSize)
 {
@@ -233,14 +302,23 @@ static const char* SetRolls(bool on, char* detail, size_t detailSize)
     if (on == g_rollsOn) return nullptr;
     if (!on)
     {
-        for (int i = 0; i < kRollCount; ++i)
-            if (g_rollAddress[i] && !WriteCode8(g_rollAddress[i], kRollTargets[i].expected)) { std::snprintf(detail, detailSize, "could not restore %s", kRollTargets[i].label); return "RESTORE_FAILED"; }
+        unsigned char* w[kTotal]; unsigned char b[kTotal][8]; int n = 0;
+        for (int i = 0; i < kTotal; ++i) if (g_rollAddress[i]) { w[n] = g_rollAddress[i]; std::memcpy(b[n], TargetBytes(i), 8); ++n; }
+        int written = 0;
+        if (n && !WriteAll(w, b, n, &written)) { std::snprintf(detail, detailSize, "could not restore (%d of %d)", written, n); return "RESTORE_FAILED"; }
+        for (int i = 0; i < kTotal; ++i) g_rollAddress[i] = nullptr;
         g_rollsOn = false; Log("perfect rolls OFF");
         return nullptr;
     }
     HMODULE game = GetModuleHandleA("Game.dll");
     if (!game) return "Game.dll is not loaded";
-    unsigned char* add[kRollCount]; unsigned char* max[kRollCount];
+    unsigned char* add[kTotal]; unsigned char* max[kTotal];
+    {
+        const unsigned char* base = reinterpret_cast<const unsigned char*>(game);
+        const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base); const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        if (nt->OptionalHeader.SizeOfImage != kGameSizeOfImage || nt->FileHeader.TimeDateStamp != kGameTimeStamp)
+        { std::snprintf(detail, detailSize, "Game.dll is not the build the jitter targets were derived from"); return "BUILD_DIFFERS"; }
+    }
     for (int i = 0; i < kRollCount; ++i)
     {
         add[i] = reinterpret_cast<unsigned char*>(GetProcAddress(game, kRollTargets[i].addName));
@@ -250,32 +328,41 @@ static const char* SetRolls(bool on, char* detail, size_t detailSize)
         const long long distance = max[i] - (add[i] + 5);
         if (distance > 0x7fffffffLL || distance < -0x7fffffffLL) { std::snprintf(detail, detailSize, "%s: target out of jump range", kRollTargets[i].label); return "OUT_OF_RANGE"; }
     }
+    for (int i = kRollCount; i < kTotal; ++i)
+    {
+        const JitterTarget& j = kJitterTargets[i - kRollCount];
+        add[i] = reinterpret_cast<unsigned char*>(game) + j.rva; max[i] = reinterpret_cast<unsigned char*>(game) + j.maxRva;
+        if (std::memcmp(add[i], j.expected, 8) != 0 || std::memcmp(max[i], j.maxExpected, 8) != 0)
+        { std::snprintf(detail, detailSize, "%s: the function bytes differ from the known game build", j.label); return "BUILD_DIFFERS"; }
+    }
     if (!g_trampolines) g_trampolines = AllocNear(game);
     if (!g_trampolines) return "NO_MEMORY_NEAR_GAME";
-    for (int i = 0; i < kRollCount; ++i)
+    for (int i = 0; i < kTotal; ++i)
     {
         unsigned char* t = g_trampolines + 16 * i;
         t[0] = 0x48; t[1] = 0xB8; void* thunk = kRollThunks[i]; std::memcpy(t + 2, &thunk, 8); t[10] = 0xFF; t[11] = 0xE0;   // mov rax, thunk ; jmp rax
-        g_rollMax[i] = reinterpret_cast<MaxFn>(max[i]);
+        g_rollMax[i] = max[i];
         const long long reach = t - (add[i] + 5);
-        if (reach > 0x7fffffffLL || reach < -0x7fffffffLL) { std::snprintf(detail, detailSize, "%s: trampoline out of jump range", kRollTargets[i].label); return "OUT_OF_RANGE"; }
+        if (reach > 0x7fffffffLL || reach < -0x7fffffffLL) { std::snprintf(detail, detailSize, "%s: trampoline out of jump range", TargetLabel(i)); return "OUT_OF_RANGE"; }
     }
-    FlushInstructionCache(GetCurrentProcess(), g_trampolines, 16 * kRollCount);
-    for (int i = 0; i < kRollCount; ++i) g_rollHits[i] = 0;
+    FlushInstructionCache(GetCurrentProcess(), g_trampolines, 16 * kTotal);
+    for (int i = 0; i < kTotal; ++i) g_rollHits[i] = 0;
     g_rollLogCount = 0;
-    int done = 0;
-    for (int i = 0; i < kRollCount; ++i)
+    static unsigned char patch[kTotal][8];
+    for (int i = 0; i < kTotal; ++i)
     {
-        unsigned char patch[8]; std::memcpy(patch, kRollTargets[i].expected, 8);
-        patch[0] = 0xE9; const int rel = static_cast<int>((g_trampolines + 16 * i) - (add[i] + 5)); std::memcpy(patch + 1, &rel, 4);   // jmp rel32 to the trampoline + the 3 unchanged bytes
-        if (!WriteCode8(add[i], patch))
-        {
-            for (int j = 0; j < done; ++j) WriteCode8(add[j], kRollTargets[j].expected);   // undo what was written
-            std::snprintf(detail, detailSize, "%s: write failed", kRollTargets[i].label); return "PATCH_FAILED";
-        }
-        g_rollAddress[i] = add[i]; ++done;
+        std::memcpy(patch[i], TargetBytes(i), 8);
+        patch[i][0] = 0xE9; const int rel = static_cast<int>((g_trampolines + 16 * i) - (add[i] + 5)); std::memcpy(patch[i] + 1, &rel, 4);   // jmp rel32 to the trampoline + the 3 unchanged bytes
     }
-    g_rollsOn = true; Log("perfect rolls ON (%d functions)", done);
+    int done = 0;
+    if (!WriteAll(add, patch, kTotal, &done))
+    {
+        static unsigned char orig[kTotal][8]; for (int i = 0; i < done; ++i) std::memcpy(orig[i], TargetBytes(i), 8);
+        int ignore = 0; if (done) WriteAll(add, orig, done, &ignore);   // undo the ones already written
+        std::snprintf(detail, detailSize, "patch failed (a game thread stayed inside a target, or %d of %d written)", done, kTotal); return "PATCH_FAILED";
+    }
+    for (int i = 0; i < kTotal; ++i) g_rollAddress[i] = add[i];
+    g_rollsOn = true; Log("perfect rolls ON (%d functions)", kTotal);
     return nullptr;
 }
 
@@ -485,12 +572,12 @@ static void Handle(SOCKET client, char* line)
     {
         char detail[200]; const char* error = SetRolls(line[6] == '1', detail, sizeof(detail));
         if (error) std::snprintf(answer, sizeof(answer), "ERROR %s %s\n", error, detail);
-        else std::snprintf(answer, sizeof(answer), "OK ROLLS %c n=%d\n", line[6], kRollCount);
+        else std::snprintf(answer, sizeof(answer), "OK ROLLS %c n=%d\n", line[6], kTotal);
     }
     else if (!std::strcmp(line, "ROLLSTATS"))
     {
         char text[4000]; std::snprintf(text, sizeof(text), "ROLLSTATS on=%d\n", g_rollsOn ? 1 : 0);
-        for (int i = 0; i < kRollCount; ++i) { char item[160]; std::snprintf(item, sizeof(item), "%s %llu\n", kRollTargets[i].label, g_rollHits[i].load()); std::strcat(text, item); }
+        for (int i = 0; i < kTotal; ++i) { char item[160]; std::snprintf(item, sizeof(item), "%s %llu\n", TargetLabel(i), g_rollHits[i].load()); std::strcat(text, item); }
         const unsigned total = g_rollLogCount.load(); const unsigned shown = total < 24 ? total : 24;
         std::strcat(text, "LOG (oldest first: label, percent given, first value before -> after)\n");
         for (unsigned k = 0; k < shown; ++k)
@@ -502,7 +589,7 @@ static void Handle(SOCKET client, char* line)
         }
         std::strcat(text, "END\n"); Reply(client, text); return;
     }
-    else if (!std::strcmp(line, "ROLLS ?")) std::snprintf(answer, sizeof(answer), "ROLLS %d n=%d\n", g_rollsOn ? 1 : 0, kRollCount);
+    else if (!std::strcmp(line, "ROLLS ?")) std::snprintf(answer, sizeof(answer), "ROLLS %d n=%d\n", g_rollsOn ? 1 : 0, kTotal);
     else if (!std::strncmp(line, "MAPWATCH ", 9))
     {
         unsigned long long t = 0, r = 0; const char* msg = nullptr;
@@ -556,7 +643,7 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
         if (g_ready) SetPets(false);
-        { char ignore[64]; SetRolls(false, ignore, sizeof(ignore)); }
+        { char d[200]; if (SetRolls(false, d, sizeof(d))) { Reply(client, "ERROR ROLLS_RESTORE_FAILED (module stays loaded)\n"); return; } }
         WatchMap(0, 0, false);
         g_stop = true;
         std::snprintf(answer, sizeof(answer), "OK SHUTDOWN\n");
