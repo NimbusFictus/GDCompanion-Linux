@@ -87,6 +87,28 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
+    /// <summary>Switches Perfect Rolls (maximum item stat rolls) on or off in the running game. Returns the extension's answer ("OK ROLLS 1 n=10"); throws with its reason otherwise.</summary>
+    public async Task<string> SetPerfectRollsAsync(string appDirectory, bool on, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync(on ? "ROLLS 1" : "ROLLS 0", cancellationToken);
+        if (!answer.StartsWith("OK ROLLS", StringComparison.Ordinal)) throw new InvalidOperationException(RollsErrorText(answer));
+        return answer;
+    }
+
+    /// <summary>How often each patched function was called since Perfect Rolls was switched on (lines "name count", ends with END).</summary>
+    public static async Task<string> PerfectRollsStatsAsync(CancellationToken cancellationToken = default) => await ExtLinesAsync("ROLLSTATS", TimeSpan.FromSeconds(6), cancellationToken);
+
+    /// <summary>Plain-words text for an error answer of the ROLLS command (the codes come from GDCompanionExt).</summary>
+    public static string RollsErrorText(string answer)
+    {
+        var text = answer.StartsWith("ERROR ", StringComparison.Ordinal) ? answer[6..] : answer;
+        if (text.StartsWith("BUILD_DIFFERS", StringComparison.Ordinal)) return "This game build is not the one Perfect Rolls was made for (" + text[13..].Trim() + "). Nothing was changed. A new Companion package is needed after a game update.";
+        if (text.StartsWith("EXPORT_MISSING", StringComparison.Ordinal)) return "A game function was not found (" + text[14..].Trim() + "). Nothing was changed.";
+        return text;
+    }
+
     /// <summary>Map widget numbers of the game build of 2026-11-13: table in Grim Dawn.exe and the render function it holds.</summary>
     public const uint MapTableRva = 0x316A90, MapRenderRva = 0x176C10;
 

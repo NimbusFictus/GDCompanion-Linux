@@ -6,6 +6,7 @@
 // switched off, the original entry is put back. Nothing in the game code is changed, only one table entry.
 //
 // Control: TCP 127.0.0.1:27632, one text line per command:   PING | STATUS | PETS 1 | PETS 0 | PROBE <vtable rva hex> | SHUTDOWN
+//   ROLLS 1 | ROLLS 0 | ROLLS ?   | ROLLSTATS   (Perfect Rolls, see below; ROLLSTATS counts the calls of each patched function)
 //   MAPWATCH <table rva> <render rva> | MAPWATCH 0 | MAPSTATS | MAPDRAW <pins 0/1> <cross 0/1> | MAPPINS <n> x,z,k;x,z,k;...
 //
 // Map render watch/draw: replaces the render entry of the map widget's function table by a wrapper that calls the original (so the official radar hook keeps working), counts calls per map
@@ -102,6 +103,180 @@ static bool SetPets(bool on)
     g_enabled = on;
     Log("pets invincible: %s", on ? "ON" : "OFF");
     return true;
+}
+
+
+// ---- Perfect Rolls (own implementation, 1.18) -----------------------------------------------------------------------------------------------------
+// Every random stat of an item (jitter of +-x percent around the base value) is rolled by the AddJitter function of the attribute class; the game itself also has a
+// MaxJitter (AddMaxJitter) function per class that applies the highest value (used for the "max" range text). AddJitter is only reached through the virtual tables
+// (checked: no direct call sites), so replacing the first 5 bytes of the ten AddJitter implementations by a jump to their MaxJitter counterpart gives maximum rolls
+// for character, damage, defense and skill attributes (skill attributes include cooldown reduction). The names are looked up in the exports of Game.dll;
+// before writing, the first 8 bytes of every target are compared with the bytes of the game build this was derived from, and nothing is written if one differs.
+// Switched off, the original bytes are put back. No code of other tools is used; the targets were found in the exports and the disassembly of Game.dll.
+struct RollTarget { const char* label; const char* addName; const char* maxName; unsigned char expected[8]; };
+static const RollTarget kRollTargets[] = {
+    { "CharAttribute",
+      "?AddJitter@CharAttribute@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@CharAttribute@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83 } },
+    { "CharAttributeValSpeed",
+      "?AddJitter@CharAttributeValSpeed@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@CharAttributeValSpeed@GAME@@UEAAXM@Z",
+      { 0x48, 0x83, 0xec, 0x28, 0x0f, 0x28, 0xe1, 0x0f } },
+    { "DamageAttributeAbs (and Dur)",
+      "?AddJitter@DamageAttributeAbs@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@DamageAttributeAbs@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83 } },
+    { "DamageAttributeAbsMod",
+      "?AddJitter@DamageAttributeAbsMod@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@DamageAttributeAbsMod@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83 } },
+    { "DamageAttributeDurMod",
+      "?AddJitter@DamageAttributeDurMod@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@DamageAttributeDurMod@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83 } },
+    { "DamageAttribute_Physical",
+      "?AddJitter@DamageAttribute_Physical@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@DamageAttribute_Physical@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83 } },
+    { "DefenseAttribute_Typical",
+      "?AddJitter@DefenseAttribute_Typical@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@DefenseAttribute_Typical@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83 } },
+    { "DefenseAttribute_BaseProtectionAbsorption",
+      "?AddJitter@DefenseAttribute_BaseProtectionAbsorption@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?MaxJitter@DefenseAttribute_BaseProtectionAbsorption@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x5c, 0x24, 0x08, 0x57, 0x48, 0x83 } },
+    { "SkillAttribute",
+      "?AddJitter@SkillAttribute@GAME@@UEAAXMPEAVRandomUniform@2@@Z",
+      "?AddMaxJitter@SkillAttribute@GAME@@UEAAXM@Z",
+      { 0x48, 0x89, 0x74, 0x24, 0x10, 0x57, 0x48, 0x83 } },
+    { "SkillAttributeStore",
+      "?AddJitter@SkillAttributeStore@GAME@@UEAAXM@Z",
+      "?AddMaxJitter@SkillAttributeStore@GAME@@UEAAXM@Z",
+      { 0x40, 0x57, 0x48, 0x83, 0xec, 0x30, 0x0f, 0x29 } },
+};
+static const int kRollCount = sizeof(kRollTargets) / sizeof(kRollTargets[0]);
+static unsigned char* g_rollAddress[kRollCount];
+static bool g_rollsOn = false;
+
+// Every patched function jumps to a small trampoline (allocated within +-2 GB of Game.dll so a 5-byte jump reaches it), which loads the address of our counting thunk
+// into rax and jumps there; the thunk counts the call and forwards to the game's own maximum function (same registers: this, one float).
+using MaxFn = void(__fastcall*)(void*, float);
+static MaxFn g_rollMax[kRollCount];
+static std::atomic<unsigned long long> g_rollHits[kRollCount];
+struct RollEntry { int target; float amount; float before, after; int has; };
+static RollEntry g_rollLog[24];
+static std::atomic<unsigned> g_rollLogCount{0};
+static bool ReadMem(const void* from, void* to, size_t size);
+// first float of the value list of a Char* attribute (begin pointer at +0x10), for the log only
+static bool FirstValue(void* self, int target, float* out)
+{
+    const size_t offset = target <= 1 ? 0x10 : (target <= 6 ? 0xB0 : 0);
+    if (!offset) return false;
+    void* begin = nullptr;
+    return ReadMem(static_cast<unsigned char*>(self) + offset, &begin, 8) && begin && ReadMem(begin, out, 4);
+}
+template <int I> static void __fastcall RollThunk(void* self, float amount)
+{
+    g_rollHits[I].fetch_add(1, std::memory_order_relaxed);
+    const unsigned slot = g_rollLogCount.fetch_add(1, std::memory_order_relaxed) % 24;
+    RollEntry e{ I, amount, 0, 0, 0 };
+    float before = 0; const bool had = FirstValue(self, I, &before);
+    g_rollMax[I](self, amount);
+    float after = 0; if (had && FirstValue(self, I, &after)) { e.before = before; e.after = after; e.has = 1; }
+    g_rollLog[slot] = e;
+}
+static void* const kRollThunks[kRollCount] = { (void*)&RollThunk<0>, (void*)&RollThunk<1>, (void*)&RollThunk<2>, (void*)&RollThunk<3>, (void*)&RollThunk<4>,
+                                               (void*)&RollThunk<5>, (void*)&RollThunk<6>, (void*)&RollThunk<7>, (void*)&RollThunk<8>, (void*)&RollThunk<9> };
+static_assert(kRollCount == 10, "the thunk table has ten entries");
+static unsigned char* g_trampolines = nullptr;
+
+static unsigned char* AllocNear(HMODULE module)
+{
+    auto base = reinterpret_cast<uintptr_t>(module);
+    auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(module);
+    auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+    const uintptr_t end = base + nt->OptionalHeader.SizeOfImage;
+    for (uintptr_t a = (end + 0xFFFF) & ~static_cast<uintptr_t>(0xFFFF); a < base + 0x60000000ULL; a += 0x10000)
+    {
+        void* p = VirtualAlloc(reinterpret_cast<void*>(a), 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        if (p) return static_cast<unsigned char*>(p);
+    }
+    for (uintptr_t a = (base - 0x20000) & ~static_cast<uintptr_t>(0xFFFF); a > base - 0x60000000ULL && a > 0x10000; a -= 0x10000)
+    {
+        void* p = VirtualAlloc(reinterpret_cast<void*>(a), 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+        if (p) return static_cast<unsigned char*>(p);
+    }
+    return nullptr;
+}
+
+static bool WriteCode8(unsigned char* where, const unsigned char* eight)
+{
+    DWORD old = 0;
+    if (!VirtualProtect(where, 8, PAGE_EXECUTE_READWRITE, &old)) return false;
+    if ((reinterpret_cast<uintptr_t>(where) & 7) == 0)
+    {   // one aligned 8-byte store: a thread that is just entering the function sees the old or the new bytes, never half of each
+        unsigned long long value; std::memcpy(&value, eight, 8);
+        InterlockedExchange64(reinterpret_cast<volatile LONG64*>(where), static_cast<LONG64>(value));
+    }
+    else std::memcpy(where, eight, 8);
+    DWORD ignore = 0; VirtualProtect(where, 8, old, &ignore);
+    FlushInstructionCache(GetCurrentProcess(), where, 8);
+    return true;
+}
+
+/// Returns an error text or nullptr.
+static const char* SetRolls(bool on, char* detail, size_t detailSize)
+{
+    detail[0] = 0;
+    if (on == g_rollsOn) return nullptr;
+    if (!on)
+    {
+        for (int i = 0; i < kRollCount; ++i)
+            if (g_rollAddress[i] && !WriteCode8(g_rollAddress[i], kRollTargets[i].expected)) { std::snprintf(detail, detailSize, "could not restore %s", kRollTargets[i].label); return "RESTORE_FAILED"; }
+        g_rollsOn = false; Log("perfect rolls OFF");
+        return nullptr;
+    }
+    HMODULE game = GetModuleHandleA("Game.dll");
+    if (!game) return "Game.dll is not loaded";
+    unsigned char* add[kRollCount]; unsigned char* max[kRollCount];
+    for (int i = 0; i < kRollCount; ++i)
+    {
+        add[i] = reinterpret_cast<unsigned char*>(GetProcAddress(game, kRollTargets[i].addName));
+        max[i] = reinterpret_cast<unsigned char*>(GetProcAddress(game, kRollTargets[i].maxName));
+        if (!add[i] || !max[i]) { std::snprintf(detail, detailSize, "%s: export not found (%s)", kRollTargets[i].label, add[i] ? "max" : "add"); return "EXPORT_MISSING"; }
+        if (std::memcmp(add[i], kRollTargets[i].expected, 8) != 0) { std::snprintf(detail, detailSize, "%s: the function bytes differ from the known game build", kRollTargets[i].label); return "BUILD_DIFFERS"; }
+        const long long distance = max[i] - (add[i] + 5);
+        if (distance > 0x7fffffffLL || distance < -0x7fffffffLL) { std::snprintf(detail, detailSize, "%s: target out of jump range", kRollTargets[i].label); return "OUT_OF_RANGE"; }
+    }
+    if (!g_trampolines) g_trampolines = AllocNear(game);
+    if (!g_trampolines) return "NO_MEMORY_NEAR_GAME";
+    for (int i = 0; i < kRollCount; ++i)
+    {
+        unsigned char* t = g_trampolines + 16 * i;
+        t[0] = 0x48; t[1] = 0xB8; void* thunk = kRollThunks[i]; std::memcpy(t + 2, &thunk, 8); t[10] = 0xFF; t[11] = 0xE0;   // mov rax, thunk ; jmp rax
+        g_rollMax[i] = reinterpret_cast<MaxFn>(max[i]);
+        const long long reach = t - (add[i] + 5);
+        if (reach > 0x7fffffffLL || reach < -0x7fffffffLL) { std::snprintf(detail, detailSize, "%s: trampoline out of jump range", kRollTargets[i].label); return "OUT_OF_RANGE"; }
+    }
+    FlushInstructionCache(GetCurrentProcess(), g_trampolines, 16 * kRollCount);
+    for (int i = 0; i < kRollCount; ++i) g_rollHits[i] = 0;
+    g_rollLogCount = 0;
+    int done = 0;
+    for (int i = 0; i < kRollCount; ++i)
+    {
+        unsigned char patch[8]; std::memcpy(patch, kRollTargets[i].expected, 8);
+        patch[0] = 0xE9; const int rel = static_cast<int>((g_trampolines + 16 * i) - (add[i] + 5)); std::memcpy(patch + 1, &rel, 4);   // jmp rel32 to the trampoline + the 3 unchanged bytes
+        if (!WriteCode8(add[i], patch))
+        {
+            for (int j = 0; j < done; ++j) WriteCode8(add[j], kRollTargets[j].expected);   // undo what was written
+            std::snprintf(detail, detailSize, "%s: write failed", kRollTargets[i].label); return "PATCH_FAILED";
+        }
+        g_rollAddress[i] = add[i]; ++done;
+    }
+    g_rollsOn = true; Log("perfect rolls ON (%d functions)", done);
+    return nullptr;
 }
 
 static void Reply(SOCKET client, const char* text);
@@ -296,7 +471,7 @@ static void Handle(SOCKET client, char* line)
     if (!std::strcmp(line, "PING") || !std::strcmp(line, "STATUS"))
     {
         if (!g_ready) { g_ready = Init(); }
-        if (g_ready) std::snprintf(answer, sizeof(answer), "PONG EXT 1 slot=%d pets=%d\n", g_slotIndex, g_enabled.load() ? 1 : 0);
+        if (g_ready) std::snprintf(answer, sizeof(answer), "PONG EXT 1 slot=%d pets=%d rolls=%d\n", g_slotIndex, g_enabled.load() ? 1 : 0, g_rollsOn ? 1 : 0);
         else std::snprintf(answer, sizeof(answer), "PONG EXT 0 %s\n", g_initError);
     }
     else if (!std::strcmp(line, "PETS 1") || !std::strcmp(line, "PETS 0"))
@@ -306,6 +481,28 @@ static void Handle(SOCKET client, char* line)
         else if (!SetPets(line[5] == '1')) std::snprintf(answer, sizeof(answer), "ERROR PATCH_FAILED\n");
         else std::snprintf(answer, sizeof(answer), "OK PETS %c\n", line[5]);
     }
+    else if (!std::strcmp(line, "ROLLS 1") || !std::strcmp(line, "ROLLS 0"))
+    {
+        char detail[200]; const char* error = SetRolls(line[6] == '1', detail, sizeof(detail));
+        if (error) std::snprintf(answer, sizeof(answer), "ERROR %s %s\n", error, detail);
+        else std::snprintf(answer, sizeof(answer), "OK ROLLS %c n=%d\n", line[6], kRollCount);
+    }
+    else if (!std::strcmp(line, "ROLLSTATS"))
+    {
+        char text[4000]; std::snprintf(text, sizeof(text), "ROLLSTATS on=%d\n", g_rollsOn ? 1 : 0);
+        for (int i = 0; i < kRollCount; ++i) { char item[160]; std::snprintf(item, sizeof(item), "%s %llu\n", kRollTargets[i].label, g_rollHits[i].load()); std::strcat(text, item); }
+        const unsigned total = g_rollLogCount.load(); const unsigned shown = total < 24 ? total : 24;
+        std::strcat(text, "LOG (oldest first: label, percent given, first value before -> after)\n");
+        for (unsigned k = 0; k < shown; ++k)
+        {
+            const RollEntry& e = g_rollLog[(total - shown + k) % 24]; char item[200];
+            if (e.has) std::snprintf(item, sizeof(item), "%s pct=%g %g -> %g\n", kRollTargets[e.target].label, e.amount, e.before, e.after);
+            else std::snprintf(item, sizeof(item), "%s pct=%g\n", kRollTargets[e.target].label, e.amount);
+            if (std::strlen(text) + std::strlen(item) + 8 < sizeof(text)) std::strcat(text, item);
+        }
+        std::strcat(text, "END\n"); Reply(client, text); return;
+    }
+    else if (!std::strcmp(line, "ROLLS ?")) std::snprintf(answer, sizeof(answer), "ROLLS %d n=%d\n", g_rollsOn ? 1 : 0, kRollCount);
     else if (!std::strncmp(line, "MAPWATCH ", 9))
     {
         unsigned long long t = 0, r = 0; const char* msg = nullptr;
@@ -359,6 +556,7 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
         if (g_ready) SetPets(false);
+        { char ignore[64]; SetRolls(false, ignore, sizeof(ignore)); }
         WatchMap(0, 0, false);
         g_stop = true;
         std::snprintf(answer, sizeof(answer), "OK SHUTDOWN\n");

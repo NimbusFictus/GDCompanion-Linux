@@ -386,6 +386,14 @@
                     <TextBlock x:Name="PetsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
                   </StackPanel>
                 </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <CheckBox x:Name="PerfectRollsBox" Content="Perfect Rolls: maximum item stat rolls (experimental)" Click="TogglePerfectRolls" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
+                    <TextBlock Text="Every random stat of an item (damage, defense, character and skill values, including cooldown reduction) takes its highest possible value. The game's own 'maximum' function is used instead of the random one, nothing is written to your save. Switch it on BEFORE you load your character, or go back to the main menu and load the character again: items get their values when they are created or loaded. Not recommended in multiplayer." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
+                    <Button Content="Show how often each part was used" Click="ShowPerfectRollsStats" IsEnabled="{Binding IsConnected}" HorizontalAlignment="Left" Margin="24,0,0,5"/>
+                    <TextBlock x:Name="PerfectRollsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
+                  </StackPanel>
+                </Border>
                 <Border Classes="card">
                   <StackPanel>
                     <TextBlock Text="Uncheck an assist to turn it off. Stopping restores normal behavior." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>

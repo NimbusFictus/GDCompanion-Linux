@@ -27,6 +27,8 @@ public partial class MainWindow
     {
         if (PetsInvincibleBox is not null) PetsInvincibleBox.IsChecked = false;
         if (PetsStatusText is not null) PetsStatusText.Text = "";
+        if (PerfectRollsBox is not null) PerfectRollsBox.IsChecked = false;
+        if (PerfectRollsStatusText is not null) PerfectRollsStatusText.Text = "";
         if (MapCrossBox is not null) MapCrossBox.IsChecked = false;
         if (MapPinsBox is not null) MapPinsBox.IsChecked = false;
         try { await GameBridgeClient.ShutdownExtensionAsync(CancellationToken.None); } catch (Exception) { }
