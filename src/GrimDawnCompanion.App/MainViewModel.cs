@@ -120,8 +120,29 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private AffixChoice _selectedPrefix=AffixChoice.None,_selectedSuffix=AffixChoice.None;
     public AffixChoice SelectedPrefix { get=>_selectedPrefix; set=>Set(ref _selectedPrefix,value ?? AffixChoice.None); }
     public AffixChoice SelectedSuffix { get=>_selectedSuffix; set=>Set(ref _selectedSuffix,value ?? AffixChoice.None); }
-    public bool HasPrefixChoices => PrefixChoices.Count>1;
-    public bool HasSuffixChoices => SuffixChoices.Count>1;
+    private List<AffixChoice> _allPrefix=[AffixChoice.None], _allSuffix=[AffixChoice.None];   // PrefixChoices/SuffixChoices show these, narrowed by the search boxes
+    private string _prefixSearch="", _suffixSearch="";
+    public string PrefixSearch { get=>_prefixSearch; set { if(Set(ref _prefixSearch,value ?? "")) ApplyAffixSearch(true); } }
+    public string SuffixSearch { get=>_suffixSearch; set { if(Set(ref _suffixSearch,value ?? "")) ApplyAffixSearch(false); } }
+    private static bool AffixMatches(AffixChoice choice,string term) => term.Length==0 || choice.RecordPath.Length==0 ||
+        choice.Name.Contains(term,StringComparison.CurrentCultureIgnoreCase) || choice.Description.Contains(term,StringComparison.CurrentCultureIgnoreCase) ||
+        choice.Classification.Contains(term,StringComparison.CurrentCultureIgnoreCase) || choice.Level.ToString().Equals(term,StringComparison.Ordinal);
+    /// <summary>Narrows the prefix or suffix drop-down to the search words (every word must match name, effect text, rarity or level). The chosen entry always stays in the list.</summary>
+    private void ApplyAffixSearch(bool prefix)
+    {
+        var all=prefix ? _allPrefix : _allSuffix; var target=prefix ? PrefixChoices : SuffixChoices; var chosen=prefix ? _selectedPrefix : _selectedSuffix;
+        var words=(prefix ? _prefixSearch : _suffixSearch).Split(' ',StringSplitOptions.RemoveEmptyEntries|StringSplitOptions.TrimEntries);
+        var shown=all.Where(a=>a.RecordPath.Length==0 || a==chosen || words.All(w=>AffixMatches(a,w))).ToList();
+        if(target.SequenceEqual(shown)) return;
+        target.Clear(); foreach(var a in shown) target.Add(a);
+        OnPropertyChanged(prefix ? nameof(SelectedPrefix) : nameof(SelectedSuffix));
+    }
+    // --- item list filter: only items that can take a prefix / a suffix / both
+    private bool _needPrefix, _needSuffix;
+    public bool NeedPrefix { get=>_needPrefix; set { if(Set(ref _needPrefix,value)) FilterChanged(); } }
+    public bool NeedSuffix { get=>_needSuffix; set { if(Set(ref _needSuffix,value)) FilterChanged(); } }
+    public bool HasPrefixChoices => _allPrefix.Count>1;
+    public bool HasSuffixChoices => _allSuffix.Count>1;
     public string AffixHint => HasPrefixChoices || HasSuffixChoices ? "Choose compatible prefixes and suffixes from the installed game data. Higher-tier affixes may increase item requirements. Select None to leave that affix unchanged from the base item." : "No compatible prefix or suffix options were found for this item.";
     // --- "Where It Drops" page
     public ObservableCollection<ItemRecord> DropItems { get; } = [];
@@ -173,7 +194,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedDropItem = DropItems.FirstOrDefault(x => x.RecordPath == item.RecordPath) ?? DropItems.FirstOrDefault();
     }
 
-    private bool _showDropSummary = true;
+    private bool _showDropSummary = false;   // off by default: switch it on per item when needed
     public bool ShowDropSummary { get => _showDropSummary; set { if (Set(ref _showDropSummary, value)) OnPropertyChanged(nameof(HasDropText)); } }
     private SetIndex _setIndex = SetIndex.Empty;
     private DropIndex _dropIndex = DropIndex.Empty;
@@ -187,9 +208,11 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private void RefreshAffixes()
     {
         SelectedPrefix=SelectedSuffix=AffixChoice.None;
+        _allPrefix=AffixIndex.Choices(SelectedItem,true).ToList(); _allSuffix=AffixIndex.Choices(SelectedItem,false).ToList();
+        _prefixSearch=_suffixSearch=""; OnPropertyChanged(nameof(PrefixSearch)); OnPropertyChanged(nameof(SuffixSearch));
         PrefixChoices.Clear();SuffixChoices.Clear();
-        foreach(var choice in AffixIndex.Choices(SelectedItem,true)) PrefixChoices.Add(choice);
-        foreach(var choice in AffixIndex.Choices(SelectedItem,false)) SuffixChoices.Add(choice);
+        foreach(var choice in _allPrefix) PrefixChoices.Add(choice);
+        foreach(var choice in _allSuffix) SuffixChoices.Add(choice);
         OnPropertyChanged(nameof(SelectedPrefix));OnPropertyChanged(nameof(SelectedSuffix));
         OnPropertyChanged(nameof(HasPrefixChoices));OnPropertyChanged(nameof(HasSuffixChoices));OnPropertyChanged(nameof(AffixHint));
     }
@@ -296,6 +319,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         if (skip != "slot" && SelectedSlot != "All Types" && item.Slot != SelectedSlot) return false;
         if (skip != "damage" && SelectedDamage != "Any Damage" && !item.DamageTags.Split(';').Contains(SelectedDamage)) return false;
         if (skip != "resist" && SelectedResist != "Any Resistance" && !item.ResistTags.Split(';').Contains(SelectedResist)) return false;
+        if (_needPrefix && !AffixIndex.CanTake(item, true)) return false;
+        if (_needSuffix && !AffixIndex.CanTake(item, false)) return false;
         if (int.TryParse(_levelFrom, out var from) && from > 0 && item.LevelRequirement < from) return false;
         if (int.TryParse(_levelTo, out var to) && to > 0 && item.LevelRequirement > to) return false;
         if (!useSearch || string.IsNullOrWhiteSpace(SearchText)) return true;

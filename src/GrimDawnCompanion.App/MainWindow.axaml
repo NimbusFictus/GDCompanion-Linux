@@ -97,7 +97,7 @@
         <Grid x:Name="CatalogPage">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <Grid>
-            <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="0.55*"/><ColumnDefinition Width="0.55*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="1.2*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="0.55*"/><ColumnDefinition Width="0.55*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
             <TextBox Grid.Column="0" Text="{Binding SearchText}" Watermark="Search" ToolTip.Tip="Search item name, DBR path, classification, properties or set name" Margin="0,0,8,0"/>
             <ComboBox x:Name="CategoryFilter" Grid.Column="1" ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}" Margin="0,0,8,0" HorizontalAlignment="Stretch"/>
             <ComboBox x:Name="SlotFilter" Grid.Column="2" ItemsSource="{Binding Slots}" SelectedItem="{Binding SelectedSlot}" Margin="0,0,8,0" HorizontalAlignment="Stretch" ToolTip.Tip="Equipment slot or item type"/>
@@ -106,7 +106,12 @@
             <ComboBox x:Name="SourceFilter" Grid.Column="5" ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" Margin="0,0,8,0" HorizontalAlignment="Stretch"/>
             <TextBox Grid.Column="6" Text="{Binding LevelFrom}" Watermark="Lvl from" ToolTip.Tip="Lowest level required to equip" Margin="0,0,6,0"/>
             <TextBox Grid.Column="7" Text="{Binding LevelTo}" Watermark="Lvl to" ToolTip.Tip="Highest level required to equip" Margin="0,0,12,0"/>
-            <TextBlock Grid.Column="8" Text="{Binding ItemCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="8" Orientation="Horizontal" Spacing="10" Margin="0,0,14,0" VerticalAlignment="Center" ToolTip.Tip="Only show items that can take a prefix, a suffix, or both (tick both). Off = all items.">
+              <TextBlock Text="Can take:" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
+              <CheckBox Content="Prefix" IsChecked="{Binding NeedPrefix}" Foreground="{StaticResource PrimaryText}"/>
+              <CheckBox Content="Suffix" IsChecked="{Binding NeedSuffix}" Foreground="{StaticResource PrimaryText}"/>
+            </StackPanel>
+            <TextBlock Grid.Column="9" Text="{Binding ItemCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/>
           </Grid>
           <Grid Grid.Row="2">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="16"/><ColumnDefinition Width="340"/></Grid.ColumnDefinitions>
@@ -157,8 +162,10 @@
                       <StackPanel Grid.Column="1"><TextBlock Text="Item Level" Foreground="{StaticResource SecondaryText}" FontSize="12"/><TextBlock Text="{Binding SelectedItem.ItemLevel, TargetNullValue=—}" Margin="0,4,0,0"/></StackPanel>
                     </Grid>
                     <TextBlock Text="Prefix" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                    <TextBox Text="{Binding PrefixSearch}" Watermark="Search prefix (name, effect, level)" IsEnabled="{Binding HasPrefixChoices}" Margin="0,6,0,0"/>
                     <ComboBox ItemsSource="{Binding PrefixChoices}" SelectedItem="{Binding SelectedPrefix}" IsEnabled="{Binding HasPrefixChoices}" Margin="0,6,0,12" ToolTip.Tip="{Binding SelectedPrefix.Tooltip}" ItemTemplate="{StaticResource AffixChoiceTemplate}"/>
                     <TextBlock Text="Suffix" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                    <TextBox Text="{Binding SuffixSearch}" Watermark="Search suffix (name, effect, level)" IsEnabled="{Binding HasSuffixChoices}" Margin="0,6,0,0"/>
                     <ComboBox ItemsSource="{Binding SuffixChoices}" SelectedItem="{Binding SelectedSuffix}" IsEnabled="{Binding HasSuffixChoices}" Margin="0,6,0,12" ToolTip.Tip="{Binding SelectedSuffix.Tooltip}" ItemTemplate="{StaticResource AffixChoiceTemplate}"/>
                     <TextBlock Text="{Binding AffixHint}" Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,12"/>
                     <TextBlock Text="Quantity" Foreground="{StaticResource SecondaryText}" FontSize="12"/>

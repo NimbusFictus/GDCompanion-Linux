@@ -70,6 +70,35 @@ public sealed partial class ItemAffixIndex
                     Visit(link.Value,proof+"|"+link.Key,new(seen,StringComparer.OrdinalIgnoreCase),depth+1);
         }
     }
+    private readonly Dictionary<(string Path,bool Prefix),bool> _can=new();
+    /// <summary>True when the item can take at least one prefix (or suffix). Same rules as Choices, but stops at the first hit and is cached (used by the item list filter).</summary>
+    public bool CanTake(ItemRecord? item,bool prefix)
+    {
+        if(!Applicable(item)) return false;
+        lock(_can)
+        {
+            if(_can.TryGetValue((item!.RecordPath,prefix),out var known)) return known;
+            var found=false;
+            if(_items.TryGetValue(item.RecordPath,out var rules))
+                foreach(var (table,_) in rules)
+                {
+                    foreach(var link in table.Links.Where(l=>RootField(l.Key,prefix)))
+                        if(Reaches(link.Value,new HashSet<string>(StringComparer.OrdinalIgnoreCase),0)) { found=true; break; }
+                    if(found) break;
+                }
+            _can[(item.RecordPath,prefix)]=found;
+            return found;
+        }
+        bool Reaches(string path,HashSet<string> seen,int depth)
+        {
+            if(depth>12 || !seen.Add(path) || !_records.TryGetValue(path,out var record)) return false;
+            if(record.Class=="LootRandomizer") return true;
+            if(record.Class!="LootRandomizerTable") return false;
+            foreach(var link in record.Links.Where(l=>l.Key.StartsWith("randomizerName",StringComparison.Ordinal)))
+                if(Reaches(link.Value,new HashSet<string>(seen,StringComparer.OrdinalIgnoreCase),depth+1)) return true;
+            return false;
+        }
+    }
     public bool Contains(ItemRecord item,AffixChoice choice,bool prefix) => choice.RecordPath.Length==0 ||
         Choices(item,prefix).Any(a=>a.RecordPath==choice.RecordPath && a.Proof==choice.Proof);
     private static bool RootField(string field,bool prefix) => prefix
