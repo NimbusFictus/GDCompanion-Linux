@@ -46,6 +46,24 @@ public sealed partial class GameBridgeClient
         try { return IsPluginMapped(LocateGame().Pid, fileName); } catch (Exception) { return false; }
     }
 
+    /// <summary>File names of all plugins (.asi) currently mapped into the running game; empty when no game runs. One scan for the whole list.</summary>
+    public static HashSet<string> LoadedPluginNames()
+    {
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            foreach (var line in File.ReadLines($"/proc/{LocateGame().Pid}/maps"))
+            {
+                var at = line.IndexOf(".asi", StringComparison.OrdinalIgnoreCase);
+                if (at < 0) continue;
+                var start = line.LastIndexOf('/', at);
+                if (start >= 0) names.Add(line.Substring(start + 1, at + 4 - start - 1));
+            }
+        }
+        catch (Exception) { }
+        return names;
+    }
+
     private static bool IsPluginMapped(int pid, string fileName)
     {
         try { return File.ReadLines($"/proc/{pid}/maps").Any(l => l.Contains("/" + fileName, StringComparison.OrdinalIgnoreCase)); }

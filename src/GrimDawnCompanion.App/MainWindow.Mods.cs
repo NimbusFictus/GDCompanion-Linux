@@ -1,51 +1,124 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using GrimDawnCompanion.Core;
 
 namespace GrimDawnCompanion.App;
 
-// Mods page (experimental, goal 1.15): lists plugin (.asi) files in the game folder and loads one into the running game by its real path, without the plugin loader.
+// Mods page (goal 1.15): lists plugin (.asi) files in the game folder, loads one into the running game by its real path (no plugin loader needed),
+// shows which ones are in the game, warns about conflicts, and can load ticked plugins automatically every time the companion connects (optional, per plugin).
 public partial class MainWindow
 {
-    private sealed record ModFile(string Name, string Folder, string Path, long Size, bool LoaderInFolder, bool Loaded)
+    private sealed class ModEntry : INotifyPropertyChanged
     {
-        public override string ToString() => $"{Name}    ({Folder}, {Size / 1024:N0} KB)" + (Loaded ? "    [loaded in the running game]" : "") + (LoaderInFolder ? "    [a dinput8/winmm loader is in this folder]" : "");
+        private readonly Action<ModEntry> _autoChanged;
+        private bool _loaded, _auto;
+        public ModEntry(string name, string folder, string path, long size, bool loaderInFolder, bool loaded, bool auto, Action<ModEntry> autoChanged)
+        { Name = name; Folder = folder; Path = path; Size = size; LoaderInFolder = loaderInFolder; _loaded = loaded; _auto = auto; _autoChanged = autoChanged; }
+        public string Name { get; }
+        public string Folder { get; }
+        public string Path { get; }
+        public long Size { get; }
+        public bool LoaderInFolder { get; }
+        public string Key => Folder + "/" + Name;
+        /// <summary>Plugins known not to run under Wine/Proton at all.</summary>
+        public bool Unsupported => Name.Equals("gd_automap.asi", StringComparison.OrdinalIgnoreCase);
+        public bool CanAutoLoad => !Unsupported;
+        public bool Loaded { get => _loaded; set { if (_loaded == value) return; _loaded = value; Raise(nameof(Loaded)); Raise(nameof(Title)); } }
+        public bool AutoLoad { get => _auto; set { if (_auto == value) return; _auto = value; Raise(nameof(AutoLoad)); Raise(nameof(Note)); Raise(nameof(HasNote)); _autoChanged(this); } }
+        public string Title => $"{Name}    ({Folder}, {Size / 1024:N0} KB)" + (Loaded ? "    ● loaded in the running game" : "");
+        public string Note =>
+            Unsupported ? "Not supported under Proton: it needs vertdll.dll, which Proton does not have." :
+            LoaderInFolder && _auto ? "Warning: a dinput8/winmm loader is in this folder and loads plugins at game start. Automatic loading here would load this plugin twice. Remove the loader or untick Auto." :
+            LoaderInFolder ? "A dinput8/winmm loader is in this folder and loads plugins at game start: do not load this one here as well." : "";
+        public bool HasNote => Note.Length > 0;
+        public event PropertyChangedEventHandler? PropertyChanged;
+        private void Raise(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
     }
+
+    private List<ModEntry> _modEntries = new();
+    private bool _modsBusy;
+    private DispatcherTimer? _modsTimer;
 
     private void ShowMods(object sender, RoutedEventArgs e)
     {
         ShowPage(ModsPage, "Mods (experimental)", "Load a plugin (.asi) into the running game without the plugin loader.", ModsNav);
-        RefreshModList();
+        RefreshModList(true);
+        _modsTimer ??= new DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
+        _modsTimer.Tick -= ModsTimerTick;
+        _modsTimer.Tick += ModsTimerTick;
+        _modsTimer.Start();
     }
 
-    private void RefreshModsClick(object sender, RoutedEventArgs e) => RefreshModList();
-
-    private void RefreshModList()
+    private void ModsTimerTick(object? sender, EventArgs e)
     {
-        var items = new List<ModFile>();
+        if (!ModsPage.IsVisible) { _modsTimer?.Stop(); return; }
+        if (_modsBusy) return;
+        var loaded = GameBridgeClient.LoadedPluginNames();   // live: shows plugins that went in or out of the running game
+        foreach (var entry in _modEntries) entry.Loaded = loaded.Contains(entry.Name);
+    }
+
+    private void RefreshModsClick(object sender, RoutedEventArgs e) => RefreshModList(true);
+
+    private List<ModEntry> ScanMods()
+    {
+        var items = new List<ModEntry>();
+        var loadedNow = GameBridgeClient.LoadedPluginNames();
         var root = _game?.RootDirectory;
-        if (!string.IsNullOrEmpty(root) && Directory.Exists(root))
+        if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) return items;
+        foreach (var sub in new[] { "x64", "compat", "x64/scripts", "compat/scripts" })
         {
-            foreach (var sub in new[] { "x64", "compat", Path.Combine("x64", "scripts"), Path.Combine("compat", "scripts") })
+            var dir = Path.Combine(root, sub);
+            if (!Directory.Exists(dir)) continue;
+            var loader = File.Exists(Path.Combine(dir, "dinput8.dll")) || File.Exists(Path.Combine(dir, "winmm.dll"));
+            foreach (var file in Directory.EnumerateFiles(dir, "*.asi").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
-                var dir = Path.Combine(root, sub);
-                if (!Directory.Exists(dir)) continue;
-                var loader = File.Exists(Path.Combine(dir, "dinput8.dll")) || File.Exists(Path.Combine(dir, "winmm.dll"));
-                foreach (var file in Directory.EnumerateFiles(dir, "*.asi").OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
-                    items.Add(new ModFile(System.IO.Path.GetFileName(file), sub.Replace('\\', '/'), file, new FileInfo(file).Length, loader, GameBridgeClient.IsPluginLoaded(System.IO.Path.GetFileName(file))));
+                var name = Path.GetFileName(file);
+                items.Add(new ModEntry(name, sub, file, new FileInfo(file).Length, loader, loadedNow.Contains(name),
+                    _settings.AutoLoadPlugins.Contains(sub + "/" + name), ModAutoLoadChanged));
             }
         }
-        ModsList.ItemsSource = items;
-        ModsStatusText.Text = items.Count == 0
+        return items;
+    }
+
+    private void ModAutoLoadChanged(ModEntry entry)
+    {
+        var list = _settings.AutoLoadPlugins;
+        if (entry.AutoLoad) { if (!list.Contains(entry.Key)) list.Add(entry.Key); }
+        else list.Remove(entry.Key);
+        _ = _settings.SaveAsync();
+        UpdateModWarnings();
+    }
+
+    private void RefreshModList(bool resetText)
+    {
+        _modEntries = ScanMods();
+        ModsList.ItemsSource = _modEntries;
+        UpdateModWarnings();
+        if (!resetText) return;
+        ModsStatusText.Text = _modEntries.Count == 0
             ? "No .asi files found in the x64 or compat folder of the game. Copy the plugin file (for example uniquetab.asi) into that folder first."
-            : $"{items.Count} plugin file(s) found. Start the game, wait for the main menu, select one and press Load now.";
+            : $"{_modEntries.Count} plugin file(s) found. Select one and press Load now while the game is running, or tick Auto to load it every time the companion connects.";
+    }
+
+    private void UpdateModWarnings()
+    {
+        var withLoader = _modEntries.Where(m => m.LoaderInFolder).Select(m => m.Folder).Distinct().ToList();
+        var auto = _modEntries.Count(m => m.AutoLoad);
+        var text = new List<string>();
+        if (withLoader.Count > 0) text.Add($"A plugin loader (dinput8.dll or winmm.dll) is in: {string.Join(", ", withLoader)}. It loads the plugins of that folder when the game starts. Use either the loader or this page, not both.");
+        if (auto > 0) text.Add($"{auto} plugin(s) load automatically when the companion connects (the game must be running; this happens a few seconds after it started).");
+        ModsWarningText.Text = string.Join("\n", text);
+        ModsWarningText.IsVisible = text.Count > 0;
     }
 
     private async void LoadSelectedMod(object sender, RoutedEventArgs e)
     {
-        if (ModsList.SelectedItem is not ModFile mod) { ModsStatusText.Text = "Select a plugin first."; return; }
+        if (ModsList.SelectedItem is not ModEntry mod) { ModsStatusText.Text = "Select a plugin first."; return; }
+        if (mod.Unsupported) { ModsStatusText.Text = mod.Note; return; }
         if (mod.Loaded) { ModsStatusText.Text = mod.Name + " is already loaded in the running game."; return; }
-        LoadModButton.IsEnabled = false;
+        LoadModButton.IsEnabled = false; _modsBusy = true;
         ModsStatusText.Text = "Loading " + mod.Name + " …";
         try
         {
@@ -55,20 +128,55 @@ public partial class MainWindow
             if (log.Length > 0) text += "\n\nLog of the plugin (last lines):\n" + log;
             else if (result.Loaded) text += "\n\n(The plugin wrote no log file that I could find next to itself.)";
             ModsStatusText.Text = text;
+            mod.Loaded = result.Loaded;
         }
         catch (Exception ex) { ModsStatusText.Text = "Not possible: " + ex.Message + "\n(The game must be running.)"; }
-        finally { LoadModButton.IsEnabled = true; RefreshModListKeepText(); }
+        finally { LoadModButton.IsEnabled = true; _modsBusy = false; }
     }
 
-    private void RefreshModListKeepText()
+    /// <summary>After connecting: loads the ticked plugins that are not in the game yet. A plugin whose last automatic load did not finish (game gone) is skipped once, so a plugin that crashes the game cannot do it on every start.</summary>
+    private async Task AutoLoadPluginsAsync()
     {
-        var text = ModsStatusText.Text;
-        RefreshModList();
-        ModsStatusText.Text = text;
+        var wanted = _settings.AutoLoadPlugins.ToList();
+        if (wanted.Count == 0 && _settings.AutoLoadPending is null) return;
+        var messages = new List<string>();
+        _modsBusy = true;
+        try
+        {
+            var pending = _settings.AutoLoadPending;
+            if (pending is not null)
+            {
+                messages.Add($"{pending} was NOT loaded automatically: the last automatic load of it did not finish (the game may have crashed). Auto is switched off for it; load it by hand once and tick Auto again if it works.");
+                _settings.AutoLoadPlugins.Remove(pending); wanted.Remove(pending);
+                _settings.AutoLoadPending = null; await _settings.SaveAsync();
+            }
+            var entries = ScanMods();
+            foreach (var key in wanted)
+            {
+                var entry = entries.FirstOrDefault(m => m.Key == key);
+                if (entry is null) { messages.Add($"{key}: file not found, skipped."); continue; }
+                if (entry.Unsupported || entry.Loaded) continue;
+                _settings.AutoLoadPending = key; await _settings.SaveAsync();
+                try
+                {
+                    var result = await _bridge.LoadPluginAsync(AppContext.BaseDirectory, entry.Path, _lifetime.Token);
+                    await Task.Delay(4000, _lifetime.Token);   // a plugin that brings the game down does so within seconds
+                    if (_bridge.IsGameProcessRunning) { _settings.AutoLoadPending = null; await _settings.SaveAsync(); }
+                    messages.Add($"{entry.Name}: " + (result.Loaded ? "loaded automatically." : result.Message));
+                }
+                catch (Exception ex) { _settings.AutoLoadPending = null; await _settings.SaveAsync(); messages.Add($"{entry.Name}: {ex.Message}"); }
+            }
+        }
+        finally { _modsBusy = false; }
+        if (messages.Count == 0) return;
+        var summary = string.Join("\n", messages);
+        SetStatus("Plugins", summary.Replace("\n", " "), 100);
+        ModsStatusText.Text = summary;
+        RefreshModList(false);
     }
 
     /// <summary>The newest log file the plugin keeps beside itself (name.log, name*.log, name/*.log), last 25 lines.</summary>
-    private static string ReadPluginLog(ModFile mod)
+    private static string ReadPluginLog(ModEntry mod)
     {
         try
         {

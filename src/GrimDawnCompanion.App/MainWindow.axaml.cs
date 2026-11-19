@@ -256,6 +256,7 @@ public partial class MainWindow : Window
             _viewModel.IsConnected = true;
             StartGameplayAssistUi();
             try { await SyncExtensionSwitchesAsync(); } catch (Exception) { }
+            _ = AutoLoadPluginsAsync();   // optional, only the ticked plugins; reports in the status line and on the Mods page
             _viewModel.NotifyConnectionChanged();
             _viewModel.NavigationAvailable = _bridge.SupportsNavigationOverlay && _navigationCatalog is not null;
             _viewModel.NavigationActive = false;
@@ -1199,6 +1200,10 @@ internal sealed class AppSettings
     public bool ShowActiveQuestMarkers { get; set; } = true;
     public bool ShowPointOfInterestMarkers { get; set; } = true;
     public PoiFilter EnabledPoiTypes { get; set; } = PoiFilter.All;
+    /// <summary>Plugins ("x64/uniquetab.asi") the Mods page loads automatically when the companion connects. Empty = nothing is loaded automatically.</summary>
+    public List<string> AutoLoadPlugins { get; set; } = new();
+    /// <summary>The plugin whose automatic load has started but not finished; still set at the next connect = the game went down while loading it.</summary>
+    public string? AutoLoadPending { get; set; }
 
     public static async Task<AppSettings> LoadAsync()
     {
