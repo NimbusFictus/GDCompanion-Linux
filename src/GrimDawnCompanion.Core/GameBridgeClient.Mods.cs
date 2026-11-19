@@ -40,6 +40,14 @@ public sealed partial class GameBridgeClient
         return new(true, loaded, loaded ? "Loaded." : "The helper reported success, but the plugin is not listed in the game's memory map yet.");
     }
 
+    /// <summary>Unloads a plugin from the running game (FreeLibrary inside the game, done by the game module). Returns the module's answer.</summary>
+    public async Task<string> UnloadPluginAsync(string appDirectory, string fileName, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException("The game module cannot work with this game build: " + ping);
+        return await ExtCommandAsync("FREEPLUGIN " + fileName, cancellationToken, 15);
+    }
+
     /// <summary>True when a plugin file with this name is mapped into the running game (read from the process's memory map).</summary>
     public static bool IsPluginLoaded(string fileName)
     {

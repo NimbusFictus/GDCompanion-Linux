@@ -9,11 +9,11 @@ public sealed partial class GameBridgeClient
     public const int ExtPort = 27632;
     public const string ExtFileName = "GDCompanionExt.dll";
 
-    public static async Task<string> ExtCommandAsync(string command, CancellationToken cancellationToken)
+    public static async Task<string> ExtCommandAsync(string command, CancellationToken cancellationToken, int timeoutSeconds = 4)
     {
         using var client = new TcpClient();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeout.CancelAfter(TimeSpan.FromSeconds(4));
+        timeout.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
         await client.ConnectAsync("127.0.0.1", ExtPort, timeout.Token);
         var stream = client.GetStream();
         await stream.WriteAsync(Encoding.ASCII.GetBytes(command + "\n"), timeout.Token);

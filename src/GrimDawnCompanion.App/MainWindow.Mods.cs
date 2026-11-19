@@ -134,6 +134,42 @@ public partial class MainWindow
         finally { LoadModButton.IsEnabled = true; _modsBusy = false; }
     }
 
+    /// <summary>Removes the selected plugin from the running game again. Only from the main menu, after a warning: the plugin hooks game functions and has to take them out itself when it is unloaded.</summary>
+    private async void UnloadSelectedMod(object sender, RoutedEventArgs e)
+    {
+        if (ModsList.SelectedItem is not ModEntry mod) { ModsStatusText.Text = "Select a plugin first."; return; }
+        if (!mod.Loaded) { ModsStatusText.Text = mod.Name + " is not loaded in the running game."; return; }
+        // a loaded character means a game is running: refuse, the plugin is in use there
+        if (_viewModel.IsConnected && _bridge.SupportsUtilities)
+        {
+            try
+            {
+                await _bridge.GetResourcesAsync(_lifetime.Token);
+                ModsStatusText.Text = "A character is loaded. Go to the MAIN MENU first (leave the game with 'Exit to Main Menu', do not quit Grim Dawn), then press Unload again.";
+                return;
+            }
+            catch (Exception) { /* no character: main menu (or the bridge cannot tell), go on to the warning */ }
+        }
+        var warn = $"Unload {mod.Name} from the running game?\n\n• Do this only in the MAIN MENU, never in a game or on a loading screen.\n• The plugin hooks game functions and has to take them out itself when it is unloaded. Not every plugin does that cleanly. If the game crashes afterwards, this plugin does not support unloading: restart the game instead.\n• Nothing is deleted. You can load it again any time.\n\nContinue?";
+        if (!await ShowConfirmDialogAsync(warn, "Unload plugin")) { ModsStatusText.Text = "Unload cancelled."; return; }
+        UnloadModButton.IsEnabled = false; _modsBusy = true;
+        ModsStatusText.Text = "Unloading " + mod.Name + " …";
+        try
+        {
+            var answer = await _bridge.UnloadPluginAsync(AppContext.BaseDirectory, mod.Name, _lifetime.Token);
+            await Task.Delay(800, _lifetime.Token);
+            var loadedNow = GameBridgeClient.LoadedPluginNames();
+            mod.Loaded = loadedNow.Contains(mod.Name);
+            ModsStatusText.Text = answer.StartsWith("OK FREEPLUGIN unloaded", StringComparison.Ordinal) && !mod.Loaded
+                ? mod.Name + " was unloaded." + (mod.AutoLoad ? "\nAuto is ticked: it will be loaded again the next time the companion connects. Untick Auto to keep it out." : "")
+                : answer.StartsWith("OK FREEPLUGIN still-loaded", StringComparison.Ordinal)
+                    ? mod.Name + " is still loaded: another reference keeps it in the game (a plugin loader in the game folder?)."
+                    : "Not unloaded: " + answer;
+        }
+        catch (Exception ex) { ModsStatusText.Text = "Not possible: " + ex.Message + "\n(The game must be running.)"; }
+        finally { UnloadModButton.IsEnabled = true; _modsBusy = false; }
+    }
+
     /// <summary>After connecting: loads the ticked plugins that are not in the game yet. A plugin whose last automatic load did not finish (game gone) is skipped once, so a plugin that crashes the game cannot do it on every start.</summary>
     private async Task AutoLoadPluginsAsync()
     {

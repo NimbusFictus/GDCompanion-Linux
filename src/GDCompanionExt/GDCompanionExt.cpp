@@ -6,6 +6,7 @@
 // switched off, the original entry is put back. Nothing in the game code is changed, only one table entry.
 //
 // Control: TCP 127.0.0.1:27632, one text line per command:   PING | STATUS | PETS 1 | PETS 0 | PROBE <vtable rva hex> | SHUTDOWN
+//   FREEPLUGIN <name>.asi   (Mods page: unloads a plugin that was loaded into the game)
 //   ROLLS 1 | ROLLS 0 | ROLLS ?   | ROLLSTATS   (Perfect Rolls, see below; ROLLSTATS counts the calls of each patched function)
 //   MAPWATCH <table rva> <render rva> | MAPWATCH 0 | MAPSTATS | MAPDRAW <pins 0/1> <cross 0/1> | MAPPINS <n> x,z,k;x,z,k;...
 //
@@ -665,6 +666,23 @@ static void Handle(SOCKET client, char* line)
         const unsigned long long rva = std::strtoull(line + 6, nullptr, 16);
         if (rva == 0 || rva > 0x10000000ULL) std::snprintf(answer, sizeof(answer), "ERROR BAD_RVA\nEND\n");
         else { Probe(client, static_cast<uintptr_t>(rva)); return; }
+    }
+    else if (!std::strncmp(line, "FREEPLUGIN ", 11))
+    {   // removes a plugin (.asi) that was loaded into the game: FreeLibrary once. Only plain *.asi names, never a path and never another kind of module.
+        const char* name = line + 11; const size_t length = std::strlen(name);
+        if (length < 5 || length > 120 || _stricmp(name + length - 4, ".asi") != 0 || std::strpbrk(name, "\\/:")) std::snprintf(answer, sizeof(answer), "ERROR BAD_NAME\n");
+        else
+        {
+            HMODULE plugin = GetModuleHandleA(name);
+            if (!plugin) std::snprintf(answer, sizeof(answer), "ERROR NOT_LOADED\n");
+            else
+            {
+                Log("freeing plugin %s", name);
+                FreeLibrary(plugin);   // the plugin's own DllMain(DETACH) runs here; whether it removes its hooks cleanly is up to the plugin
+                if (GetModuleHandleA(name)) std::snprintf(answer, sizeof(answer), "OK FREEPLUGIN still-loaded\n");   // another reference keeps it (for example a plugin loader)
+                else std::snprintf(answer, sizeof(answer), "OK FREEPLUGIN unloaded\n");
+            }
+        }
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
