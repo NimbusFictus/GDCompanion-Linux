@@ -25,10 +25,12 @@ public sealed partial class GameBridgeClient
         if (directory.Contains(' '))
         {
             var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(directory)))[..8].ToLowerInvariant();
-            // the link lives in the private runtime directory when there is one (0700, only this user); /tmp is the fallback
-            var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
-            var linkRoot = !string.IsNullOrEmpty(runtime) && Directory.Exists(runtime) && !runtime.Contains(' ') ? runtime : "/tmp";
-            viaPath = $"{linkRoot.TrimEnd('/')}/gdc-plugins-{id}";
+            // The link must be in /tmp: the game runs inside Steam's container, which sees /tmp but NOT the private runtime directory ($XDG_RUNTIME_DIR; test50 used it and
+            // no plugin could be loaded any more). Safety instead comes from the checks below: a pre-existing REAL directory or file is refused, a link that points elsewhere cannot be
+            // replaced by another user (sticky /tmp), and the file name carries our own user id.
+            var linkRoot = "/tmp";
+            var user = new string(Environment.UserName.Select(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());   // no space or special character: the path goes through Wine's command line
+            viaPath = $"{linkRoot}/gdc-plugins-{user}-{id}";
             try
             {
                 var existing = new DirectoryInfo(viaPath);
