@@ -167,6 +167,9 @@ static const JitterTarget kJitterTargets[] = {
     { "CharAttribute::Jitter",   0x0CBF40, 0x0CC070, { 0x48,0x89,0x5c,0x24,0x08,0x0f,0x57,0xc0 }, { 0x0f,0x57,0xc0,0x0f,0x2e,0xc8,0x74,0x44 } },
     { "SkillAttribute::Jitter",  0x51E210, 0x18A930, { 0x0f,0x57,0xc0,0x4d,0x8b,0xd9,0x0f,0x2e }, { 0x0f,0x57,0xc0,0x0f,0x2e,0xc8,0x0f,0x28 } },
     { "DamageAttribute::Jitter", 0x18A810, 0x18A930, { 0x48,0x89,0x5c,0x24,0x08,0x0f,0x57,0xc0 }, { 0x0f,0x57,0xc0,0x0f,0x2e,0xc8,0x0f,0x28 } },
+    // Item conversion store (ConversionAttributeStore, not exported): its Jitter multiplies every per-level value by 1 +- pct/100 (pct is a fixed 20 at all ten call sites,
+    // called while the item is built); its Min/Max twins use the same register layout: this in rcx, pct in xmm1, void result. Entry 13: thunk is ConvThunk (void, one float).
+    { "ConversionStore::Jitter", 0x17C4B0, 0x17C640, { 0x48,0x83,0xec,0x18,0x0f,0x57,0xdb,0x4d }, { 0x0f,0x57,0xd2,0x0f,0x2f,0xca,0x76,0x64 } },
 };
 static const int kJitterCount = sizeof(kJitterTargets) / sizeof(kJitterTargets[0]);
 static const int kTotal = kRollCount + kJitterCount;   // indices >= kRollCount are Jitter targets
@@ -210,10 +213,16 @@ template <int I> static float __fastcall JitterThunk(void* self, float value, fl
     g_rollHits[I].fetch_add(1, std::memory_order_relaxed);
     return reinterpret_cast<JitFn>(g_rollMax[I])(self, value, pct);
 }
+// Conversion thunk: Jitter(this, pct, rng) and its max twin MaxJitter(this, pct) both return nothing; the twin ignores r8 (rng). Counts, then forwards.
+template <int I> static void __fastcall ConvThunk(void* self, float pct)
+{
+    g_rollHits[I].fetch_add(1, std::memory_order_relaxed);
+    reinterpret_cast<MaxFn>(g_rollMax[I])(self, pct);
+}
 static void* const kRollThunks[kTotal] = { (void*)&RollThunk<0>, (void*)&RollThunk<1>, (void*)&RollThunk<2>, (void*)&RollThunk<3>, (void*)&RollThunk<4>,
                                            (void*)&RollThunk<5>, (void*)&RollThunk<6>, (void*)&RollThunk<7>, (void*)&RollThunk<8>, (void*)&RollThunk<9>,
-                                           (void*)&JitterThunk<10>, (void*)&JitterThunk<11>, (void*)&JitterThunk<12> };
-static_assert(kRollCount == 10 && kJitterCount == 3, "the thunk table has thirteen entries");
+                                           (void*)&JitterThunk<10>, (void*)&JitterThunk<11>, (void*)&JitterThunk<12>, (void*)&ConvThunk<13> };
+static_assert(kRollCount == 10 && kJitterCount == 4, "the thunk table has fourteen entries");
 static unsigned char* g_trampolines = nullptr;
 
 static unsigned char* AllocNear(HMODULE module)
