@@ -52,7 +52,8 @@ internal static class AffixAndPoiRegressionTests
             }
             catch(Exception ex){uiFailure=ex;}
         });
-        uiThread.SetApartmentState(ApartmentState.STA);uiThread.Start();uiThread.Join();
+        if(OperatingSystem.IsWindows()) uiThread.SetApartmentState(ApartmentState.STA);   // STA is a Windows concept (COM); Linux threads have no apartments
+        uiThread.Start();uiThread.Join();
         if(uiFailure is not null) throw uiFailure;
 
         var categories=new[]{"Travel Utility","Riftgate","Vendor","Blacksmith","Spirit Guide","Smuggler","Illusionist","Devotion Shrine","Monster Shrine","One-Shot Chest","Lore Note","NPC or Site","Ascension Altar","Unknown"};

@@ -1,13 +1,33 @@
-import struct,hashlib
-src='GDCompanion-Linux-2.3.94-test1/GrimDawnBridge.dll'
-d=bytearray(open(src,'rb').read())
-log=[]
-def p32(off,old,new):
-    assert struct.unpack_from('<I',d,off)[0]==old,(hex(off),hex(old))
-    struct.pack_into('<I',d,off,new); log.append((off,'32',old,new))
-def p64(off,old,new):
-    assert struct.unpack_from('<Q',d,off)[0]==old,(hex(off),hex(old))
-    struct.pack_into('<Q',d,off,new); log.append((off,'64',old,new))
+#!/usr/bin/env python3
+"""Rebuilds the Linux fork's GrimDawnBridge.dll (the one shipped as test19) from the bridge file that came with test1.
+
+  python3 patch-bridge-build-20261113.py <input GrimDawnBridge.dll> [output]   (output default: GrimDawnBridge.patched.dll next to the input)
+  python3 patch-bridge-build-20261113.py <input> <output> --core-only          only the build adaptation (no optional patches)
+
+Every patch checks the bytes it replaces; if one differs the input is not the expected file and nothing is written.
+Result for the test1 bridge: sha256 2caff3abcafdf0fa55500d8e4c9f813b45ca9a8268d4c4d42567275d022fd187 = the shipped test19 bridge (test1 itself is the bridge of the earlier game build; this script adapts it to build 2026-11-13).
+Parts: core (build identification, gameplay assists, mastery UI, minimap) = test1..test10; optional = test11 (resource-limit error), test12 (respec devotion above 100),
+test17 and test19 (bookmarks in mod campaigns, two checks). The optional ones are the 14 bytes that used to live only in comments.
+"""
+import struct, hashlib, sys
+args = [a for a in sys.argv[1:] if not a.startswith("--")]
+core_only = "--core-only" in sys.argv
+if not args:
+    sys.exit(__doc__)
+src = args[0]
+out = args[1] if len(args) > 1 else src.rsplit("/", 1)[0] + "/GrimDawnBridge.patched.dll" if "/" in src else "GrimDawnBridge.patched.dll"
+d = bytearray(open(src, 'rb').read())
+log = []
+def p32(off, old, new):
+    assert struct.unpack_from('<I', d, off)[0] == old, (hex(off), hex(old))
+    struct.pack_into('<I', d, off, new); log.append((off, '32', old, new))
+def p64(off, old, new):
+    assert struct.unpack_from('<Q', d, off)[0] == old, (hex(off), hex(old))
+    struct.pack_into('<Q', d, off, new); log.append((off, '64', old, new))
+def pbytes(off, old, new):
+    old, new = bytes(old), bytes(new)
+    assert bytes(d[off:off + len(old)]) == old, (hex(off), old.hex())
+    d[off:off + len(new)] = new; log.append((off, 'b', old.hex(), new.hex()))
 # build identification (timestamp + size)
 for off in (0x13b56,0x140a8): p32(off,0x6AC7F680,0x6AF77535)
 for off in (0x13b63,0x140b1): p32(off,0x482000,0x485000)
@@ -25,11 +45,15 @@ for off,old,new in ((0x13bcf,0x31A5B0,0x31B668),(0x13bda,0x31D8E8,0x31E990),(0x1
 p32(0x140bd,0x1769A0,0x176C10); p32(0x140f8,0x1769A0,0x176C10); p64(0x140c3,0xD5B40342BE9C44E8,0xE1F7913DBFDD2586)
 p32(0x140da,0x175D00,0x175F70); p64(0x140e0,0x3320F5C2728F21E0,0x34500D8D8917A636)
 p32(0x14103,0x3159E0,0x316A90)
-open('GrimDawnBridge.patched.dll','wb').write(d)
-print(len(log),'patches; sha256',hashlib.sha256(d).hexdigest())
 
-# --- optional, test11: switch off ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED (CharacterResource.h Capture, `cmp [rax+0x10],0 ; je skip`) ---
-# file offset 0xB48F: 74 0C -> EB 0C (always skip the error return). Not applied above; see README of test11.
-# --- optional, test12: Respec check 'devotionLimit > 100' (MasteryRespec.h): file offset 0xB98B, `cmp eax,0x64` imm8 64 -> FF (unsigned compare against 0xFFFFFFFF never fires); needed for GrindlessMax (limit 136) ---
-# --- optional, test17: bookmarks in mod campaigns (PersistentBookmarks.h Capture, 'cmp [rax+0x10],0 ; jne CAMPAIGN_ONLY'): file offset 0xC096, 6 bytes 0F 85 A6 03 00 00 -> 90 x6 ---
-# --- optional, test19: bookmarks, game mode check (mode != 0): file offset 0xC07F, 6 bytes 0F 85 BD 03 00 00 -> 90 x6 ---
+if not core_only:
+    # test11: switch off ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED (CharacterResource.h Capture, `cmp [rax+0x10],0 ; je skip`): 74 0C -> EB 0C (always skip the error return)
+    pbytes(0xB48F, [0x74], [0xEB])
+    # test12: Respec check 'devotionLimit > 100' (MasteryRespec.h): `cmp eax,0x64` imm8 64 -> FF (unsigned compare against 0xFFFFFFFF never fires); needed for GrindlessMax-like mods
+    pbytes(0xB98B, [0x64], [0xFF])
+    # test17: bookmarks in mod campaigns (PersistentBookmarks.h Capture, 'cmp [rax+0x10],0 ; jne CAMPAIGN_ONLY'): 0F 85 A6 03 00 00 -> 6x NOP
+    pbytes(0xC096, [0x0F, 0x85, 0xA6, 0x03, 0x00, 0x00], [0x90] * 6)
+    # test19: bookmarks, game mode check (mode != 0): 0F 85 BD 03 00 00 -> 6x NOP
+    pbytes(0xC07F, [0x0F, 0x85, 0xBD, 0x03, 0x00, 0x00], [0x90] * 6)
+open(out, 'wb').write(d)
+print(len(log), 'patches written to', out, '; sha256', hashlib.sha256(d).hexdigest())

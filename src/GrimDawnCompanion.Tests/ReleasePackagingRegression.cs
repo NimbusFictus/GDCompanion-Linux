@@ -50,7 +50,7 @@ internal static class ReleasePackagingRegression
         foreach(var file in Directory.EnumerateFiles(Path.Combine(root,"src"),"*",SearchOption.AllDirectories))
         {
             var relative = Path.GetRelativePath(root,file).Replace('\\','/');
-            if(relative.Contains("/bin/") || relative.Contains("/obj/") || relative.Contains("/Data/")) continue;
+            if(relative.Contains("/bin/") || relative.Contains("/obj/") || relative.Contains("/Data/") || relative.Contains("/build-test/")) continue;
             require(manifest.Contains(relative), "source release includes " + relative);
         }
         var markup = XDocument.Load(Path.Combine(root,"src","GrimDawnCompanion.App","MainWindow.axaml"));

@@ -469,6 +469,23 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
         return nullptr;
     }
     if (g_renderSlot) return nullptr;
+    {   // the numbers come over the control port: the table must lie in a non-executable section of the exe (all 24 slots), the render function in an executable one. Nothing is read or written otherwise.
+        const unsigned char* base = reinterpret_cast<const unsigned char*>(exe);
+        const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base); const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        const IMAGE_SECTION_HEADER* sec = IMAGE_FIRST_SECTION(nt);
+        auto inSection = [&](uintptr_t rva, uintptr_t size, bool wantCode)
+        {
+            for (int i = 0; i < nt->FileHeader.NumberOfSections; ++i)
+            {
+                const uintptr_t begin = sec[i].VirtualAddress, end = begin + (sec[i].Misc.VirtualSize ? sec[i].Misc.VirtualSize : sec[i].SizeOfRawData);
+                const bool code = (sec[i].Characteristics & IMAGE_SCN_MEM_EXECUTE) != 0;
+                if (rva >= begin && rva + size <= end) return code == wantCode;
+            }
+            return false;
+        };
+        if (tableRva % 8 != 0 || !inSection(tableRva, 24 * 8, false)) return "the table address is not inside a data section of the game executable";
+        if (!inSection(renderRva, 1, true)) return "the render address is not inside the code section of the game executable";
+    }
     HMODULE engine = GetModuleHandleA("Engine.dll");
     if (!engine) return "Engine.dll is not loaded";
     g_project = reinterpret_cast<ProjectFn>(GetProcAddress(engine, "?Project@Camera@GAME@@QEBA?AVVec2@2@AEBVVec3@2@AEBVViewport@2@@Z"));
@@ -704,7 +721,11 @@ static DWORD WINAPI Server(LPVOID)
     int yes = 1; setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, reinterpret_cast<const char*>(&yes), sizeof(yes));
     sockaddr_in address{}; address.sin_family = AF_INET; address.sin_port = htons(kPort); address.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
     if (bind(listener, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0 || listen(listener, 4) != 0)
-    { Log("bind/listen failed: %d", WSAGetLastError()); closesocket(listener); WSACleanup(); return 2; }
+    {   // typically a second copy of the module: the first one already owns the port. Nothing is hooked yet, so this copy can go instead of staying loaded without a server.
+        Log("bind/listen failed: %d (port in use or a second load): unloading this copy", WSAGetLastError()); closesocket(listener); WSACleanup();
+        FreeLibraryAndExitThread(g_self, 2);
+        return 2;
+    }
     Log("listening on 127.0.0.1:%d", kPort);
     for (;;)
     {
@@ -720,6 +741,7 @@ static DWORD WINAPI Server(LPVOID)
         SOCKET client = accept(listener, nullptr, nullptr);
         if (client == INVALID_SOCKET) continue;
         DWORD receiveTimeout = 2000; setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&receiveTimeout), sizeof(receiveTimeout));
+        DWORD sendTimeout = 3000; setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sendTimeout), sizeof(sendTimeout));   // a client that never reads (PROBE) cannot stall the single server thread for long
         static char buffer[65536]; int length = 0;
         while (length < static_cast<int>(sizeof(buffer)) - 1)
         {

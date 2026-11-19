@@ -4,9 +4,9 @@ using System.Text;
 
 namespace GrimDawnCompanion.Core;
 
-// Linux side of the connection. The official, unmodified GrimDawnBridge.dll is loaded into Grim Dawn inside Proton by
+// Linux side of the connection. GrimDawnBridge.dll (the official file with this fork's binary patches, see linux-scripts/patch-bridge-build-20261113.py) is loaded into Grim Dawn inside Proton by
 // GrimDawnWineHelper.exe ("inject"); the same helper ("relay") forwards the bridge's Windows named pipe to a local TCP
-// port, which this client reads. Nothing here touches game memory.
+// port, which this client reads. This client does not touch game memory; the optional GDCompanionExt module does (see GameBridgeClient.Ext.cs).
 public sealed partial class GameBridgeClient
 {
     public const int RelayPort = 27631;

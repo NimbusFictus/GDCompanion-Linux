@@ -4,7 +4,23 @@ namespace GrimDawnCompanion.App;
 
 public static class AppVersion
 {
-    public static string Display { get; } = ForAssembly(typeof(AppVersion).Assembly);
+    /// <summary>"Version 2.3.94 · test42": the upstream number plus the Linux build of this fork (the update number the updater recorded, or the one of the full package).</summary>
+    public static string Display { get; } = ForAssembly(typeof(AppVersion).Assembly) + LinuxBuild(AppContext.BaseDirectory);
+
+    public static string LinuxBuild(string appDirectory)
+    {
+        foreach (var path in new[] { Path.Combine(appDirectory, "updates", "applied.json"), Path.Combine(appDirectory, "RELEASE") })
+        {
+            try
+            {
+                if (!File.Exists(path)) continue;
+                using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path));
+                if (doc.RootElement.TryGetProperty("app", out var app) && app.TryGetInt32(out var number) && number > 0) return $" · test{number}";
+            }
+            catch (Exception) { }
+        }
+        return "";
+    }
 
     public static string ForAssembly(Assembly assembly)
     {

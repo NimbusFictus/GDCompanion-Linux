@@ -43,7 +43,7 @@ with intentionally approved UI changes; do not update them merely to hide a fail
 | O4 | Compatibility explanation | Required game functions are checked by name. Addresses and file checks update automatically when the game files change. |
 | O5 | Game-folder description | Your Steam installation is detected automatically. Choose a folder only if the correct installation was not found. |
 | O6 | Force Refresh Data description | Rebuild the item catalogue and refresh compatibility, quest and navigation data from the installed game files. This may take some time. |
-| O7 | Technical-safety description | Companion does not modify game archives. Catalogue updates only read installed data. The bridge loads on demand, communicates through a local Windows pipe and runs actions on the game's update thread. It has no stealth, persistence, networking or multiplayer support. Character-changing tools can still affect saves. |
+| O7 | Technical-safety description | Companion does not modify game archives. Catalogue updates only read installed data. The bridge loads on demand, communicates through a local TCP socket and runs actions on the game's update thread. It has no stealth, persistence, networking or multiplayer support. Character-changing tools can still affect saves. |
 | O8 | Bridge-unload description | Companion can remove its update-thread hook and unload the bridge when closing, allowing the companion to reconnect without restarting Grim Dawn when unloading succeeds. |
 
 ## Radar bullets

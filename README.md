@@ -1,5 +1,9 @@
 # GDCompanion
 
+> **Linux fork.** This is the Linux (Steam / Proton) port of GDCompanion 2.3.94 by BunniBranch, under the same GPL-3.0 license. To install and use it on Linux, read
+> `linux-scripts/README-LINUX-standalone.txt` (it ships inside every package as `README-LINUX.txt`). The rest of this file describes the original Windows app; where it
+> mentions Windows installers or WPF, the Linux build uses Avalonia and a small Wine helper instead.
+
 A Windows companion for Grim Dawn, made for single-player tinkering: trying out
 gear, rebuilding a character, and finding your way around Cairn.
 

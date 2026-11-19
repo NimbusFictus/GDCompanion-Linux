@@ -1,6 +1,6 @@
 // GrimDawnWineHelper.exe: the only Windows-side piece of the Linux port.
 // Runs inside the same Wine/Proton prefix as Grim Dawn (build: x86_64-w64-mingw32-g++, see build.sh).
-// It does NOT touch any game structure: it loads the unmodified official GrimDawnBridge.dll and forwards bytes.
+// It does NOT touch any game structure: it loads GrimDawnBridge.dll (the official file with this fork's binary patches, see linux-scripts/patch-bridge-build-20261113.py) and forwards bytes.
 //
 //   GrimDawnWineHelper.exe status
 //        prints "PID <n>" of Grim Dawn.exe and "BRIDGE loaded|not loaded"; exit 0 = game found, 2 = game not found.
@@ -101,7 +101,11 @@ static int Inject(const char* dllPathUtf8)
     HANDLE thread = CreateRemoteThread(process, nullptr, 0, reinterpret_cast<LPTHREAD_START_ROUTINE>(loadLibrary), remote, 0, nullptr);
     if (!thread) { std::fprintf(stderr, "CreateRemoteThread failed: %lu\n", GetLastError()); VirtualFreeEx(process, remote, 0, MEM_RELEASE); CloseHandle(process); return 7; }
 
-    WaitForSingleObject(thread, 15000);
+    if (WaitForSingleObject(thread, 15000) != WAIT_OBJECT_0)
+    {   // not finished: GetExitCodeThread would give STILL_ACTIVE (259), which looks like a module handle. The remote string stays allocated on purpose, the thread may still read it.
+        std::fprintf(stderr, "LoadLibraryW did not finish within 15 seconds: the DLL is not confirmed as loaded\n");
+        CloseHandle(thread); CloseHandle(process); return 9;
+    }
     DWORD exitCode = 0;
     GetExitCodeThread(thread, &exitCode);   // low 32 bits of the module handle; 0 = load failed
     CloseHandle(thread);

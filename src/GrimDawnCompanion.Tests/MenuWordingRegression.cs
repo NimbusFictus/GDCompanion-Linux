@@ -33,7 +33,7 @@ internal static class MenuWordingRegression
         var approvedBullets=approved.Split("## Radar bullets")[1]
             .Split('\n').Select(s=>s.Trim()).Where(s=>s.StartsWith("- ")).Select(s=>"• "+s[2..]);
         require(howItWorks==string.Join("\n",approvedBullets),"radar bullets match the edited list exactly");
-        require(source.Contains("No game archives or character saves are changed.\\n\\nContinue?") &&
+        WpfSource.Check(require, source.Contains("No game archives or character saves are changed.\\n\\nContinue?") &&
             source.Contains("\"Force Refresh Data\", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes"),"refresh copy retains default-No confirmation");
         foreach(var field in new[]{"prepared.Name","prepared.Current:N0","prepared.Target:N0","prepared.Maximum:N0","prepared.Spent:N0","prepared.Cap:N0"})
             require(source.Contains("{"+field+"}"),"resource confirmation retains dynamic "+field);
@@ -42,7 +42,7 @@ internal static class MenuWordingRegression
             require(respec.Contains("{"+field+"}"),"respec confirmation retains dynamic "+field);
         require(respec.Contains("Confirm Mastery Respec") && respec.Contains("Open the Skills page once for the loaded character.") && respec.Contains("A partial or unknown result blocks further attempts.") && !respec.Contains("The game may autosave it to the cloud."),"respec confirmation matches approved checklist and uncertain-result wording");
         require(level.Contains("Current game or mod level cap: {prepared.Cap}") && level.Contains("Companion cannot undo this change.") && level.Contains("level-related achievements"),"level confirmation retains live cap, irreversible-change and achievement information");
-        require(source.Contains("Confirm Quest Token Change") && source.Contains("quest token “{_viewModel.SelectedToken.Name}”?") && source.Contains("MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes"),"quest confirmation preserves dynamic token and existing buttons");
+        WpfSource.Check(require, source.Contains("Confirm Quest Token Change") && source.Contains("quest token “{_viewModel.SelectedToken.Name}”?") && source.Contains("MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes"),"quest confirmation preserves dynamic token and existing buttons");
         require(!File.ReadAllText(Path.Combine(appDir,"MainWindow.GameplayAssists.cs")).Contains("MessageBox") &&
             !source.Contains("\"Return to bookmarked position\", MessageBoxButton.YesNo"),"wording update does not add assist or bookmark-return confirmations");
     }

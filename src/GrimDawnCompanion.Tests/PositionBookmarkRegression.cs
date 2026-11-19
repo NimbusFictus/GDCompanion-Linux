@@ -225,7 +225,7 @@ internal static class PositionBookmarkRegression
         require(hotkeyApp.Contains("PollBookmarkReadinessAsync") && hotkeyApp.Contains("_bookmarkReturnGuard.IsReady") &&
             app.Contains("_bookmarkReturnGuard.TryBegin") && app.Contains("_bookmarkReturnGuard.Complete") && app.Contains("BookmarkActivationGuard.MaxReadMs"),
             "UI wiring uses the tested readiness, shared cooldown and delayed-inspection guards");
-        require(hotkeyApp.Contains("ReturnToPositionBookmarkAsync(activate, fromHotkey: true)") &&
+        WpfSource.Check(require, hotkeyApp.Contains("ReturnToPositionBookmarkAsync(activate, fromHotkey: true)") &&
             hotkeyApp.Contains("!_bookmarkBusy") && hotkeyApp.Contains("BookmarkGetWindowThreadProcessId") && app.Contains("StopBookmarkHotkeys();"),
             "hotkeys use foreground process ownership, busy guard, shared return path and shutdown cleanup");
     }

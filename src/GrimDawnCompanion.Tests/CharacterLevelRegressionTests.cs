@@ -23,7 +23,7 @@ internal static class CharacterLevelRegressionTests
         require(button.Ancestors().Any(e => (string?)e.Attribute("Header") == "Character Resources") &&
             (string?)button.Attribute("Click") == "SetCharacterLevel", "level control is under Character Utilities / Character Resources");
         var code = File.ReadAllText(Path.Combine(root, "src/GrimDawnCompanion.App/MainWindow.CharacterLevel.cs"));
-        require(code.IndexOf("PrepareCharacterLevelAsync", StringComparison.Ordinal) < code.IndexOf("MessageBox.Show($", StringComparison.Ordinal) &&
+        WpfSource.Check(require, code.IndexOf("PrepareCharacterLevelAsync", StringComparison.Ordinal) < code.IndexOf("MessageBox.Show($", StringComparison.Ordinal) &&
             code.IndexOf("MessageBoxResult.No", StringComparison.Ordinal) < code.IndexOf("CommitCharacterLevelAsync", StringComparison.Ordinal) &&
             code.Contains("Cloud saving is not a backup", StringComparison.Ordinal), "level setter inspects before its default-No backup confirmation");
         var client = new GameBridgeClient();

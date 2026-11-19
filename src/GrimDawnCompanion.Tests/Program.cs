@@ -1,13 +1,11 @@
 using GrimDawnCompanion.Core;
 using System.Text.Json;
 
-static void Require(bool condition, string message)
+var failures = new List<string>();
+void Require(bool condition, string message)
 {
-    if (!condition)
-    {
-        Console.Error.WriteLine("TEST FAILED: " + message);
-        Environment.Exit(1);
-    }
+    // collects instead of stopping at the first failure, so one run shows everything that is wrong
+    if (!condition) { Console.Error.WriteLine("TEST FAILED: " + message); failures.Add(message); return; }
     Console.WriteLine("PASS  " + message);
 }
 
@@ -39,7 +37,7 @@ Require(refreshButtons.Length == 1 && refreshButtons[0].Ancestors().Contains(set
     "Force Refresh Data appears only in scrollable Settings, not the shared header");
 var mainWindowSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.axaml.cs"));
 var refreshHandler = mainWindowSource.Split("private async void RefreshData", 2)[1].Split("private async void ConnectGame", 2)[0];
-Require(refreshHandler.Contains("This may take some time. No game archives or character saves are changed.\\n\\nContinue?", StringComparison.Ordinal) &&
+WpfSource.Check(Require, refreshHandler.Contains("This may take some time. No game archives or character saves are changed.\\n\\nContinue?", StringComparison.Ordinal) &&
         refreshHandler.Contains("MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;", StringComparison.Ordinal) &&
         refreshHandler.IndexOf("MessageBoxResult.Yes) return;", StringComparison.Ordinal) < refreshHandler.IndexOf("await VerifyCompatibilityAsync()", StringComparison.Ordinal),
     "force refresh warns and defaults to No before any refresh work begins");
@@ -66,7 +64,7 @@ Require(mainWindowMarkup.Descendants(presentation + "TextBlock").Single(text =>
         .Attribute("Foreground")?.Value == "White",
     "sidebar unofficial-tool subtitle uses white text");
 var appMarkup = System.Xml.Linq.XDocument.Load(Path.Combine(root, "src", "GrimDawnCompanion.App", "App.axaml"));
-Require(appMarkup.Descendants(presentation + "FontFamily").Single(font =>
+WpfSource.Check(Require, appMarkup.Descendants(presentation + "FontFamily").Single(font =>
         (string?)font.Attribute(xaml + "Key") == "SidebarBrandFont").Value == "/GDCompanion;component/Assets/Fonts/#Pirata One",
     "sidebar uses the bundled Pirata One font");
 var brandAssets = Path.Combine(root, "src", "GrimDawnCompanion.App", "Assets", "Fonts");
@@ -88,11 +86,11 @@ Require(utilitiesPage.Elements(presentation + "TabItem").Select(tab => (string?)
         .SequenceEqual(new[] { "Gameplay Assists", "Character Resources", "Mastery Respec", "Blueprints", "Quest-Token Inspector" }),
     "Character Utilities retains only character and progression tabs");
 var assistsTab = utilitiesPage.Elements(presentation + "TabItem").Single(tab => (string?)tab.Attribute("Header") == "Gameplay Assists");
-Require(assistsTab.Descendants(presentation + "CheckBox").Count() == 4 &&
+WpfSource.Check(Require, assistsTab.Descendants(presentation + "CheckBox").Count() == 4 &&
         assistsTab.Descendants(presentation + "CheckBox").All(box => (string?)box.Attribute("IsChecked") != "True") &&
         assistsTab.Descendants(presentation + "StackPanel").Single(panel => (string?)panel.Attribute(xaml + "Name") == "AssistOptionsPanel").Attribute("IsEnabled")?.Value == "False",
     "four gameplay assists start unchecked and unavailable until verified");
-Require(!assistsTab.Descendants(presentation + "Button").Any() &&
+WpfSource.Check(Require, !assistsTab.Descendants(presentation + "Button").Any() &&
         assistsTab.Descendants(presentation + "CheckBox").All(box =>
             (string?)box.Attribute("Click") == "ToggleGameplayAssist" && box.Attribute("Checked") is null && box.Attribute("Unchecked") is null) &&
         (string?)assistsTab.Descendants(presentation + "Slider").Single().Attribute("ValueChanged") == "GameplayAssistSpeedChanged" &&
@@ -166,7 +164,7 @@ var masteryResetSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCom
 Require(!masteryResetSource.Contains("Class-dependent stats, equipment, pets, buffs and hotbar references have not been exhaustively validated.", StringComparison.Ordinal) &&
         masteryResetSource.Contains("further attempts.\\n\\nChoose new masteries in the game's skill window.", StringComparison.Ordinal),
     "respec confirmation removes the requested warning sentence and gives new-class instructions their own paragraph");
-Require(!masteryTab.Descendants(presentation + "Button").Any(button =>
+WpfSource.Check(Require, !masteryTab.Descendants(presentation + "Button").Any(button =>
             (string?)button.Attribute("Click") == "InspectMasteryPoints" || (string?)button.Attribute(xaml + "Name") == "MasteryAuditButton") &&
         masteryResetSource.Contains("var audit = await InspectLoadedCharacterAsync();", StringComparison.Ordinal) &&
         masteryResetSource.IndexOf("var audit = await InspectLoadedCharacterAsync();", StringComparison.Ordinal) <
@@ -179,7 +177,7 @@ Require(masteryResetSource.Contains("_bridge.SupportsRepeatableMasteryReset", St
         masteryResetSource.Contains("if (plan.IsVerifiedResponse(result)) _masteryResetAttempted = false;", StringComparison.Ordinal) &&
         !masteryResetSource.Contains("single-use in this bridge session", StringComparison.Ordinal),
     "verified success or recorded verified outcome unlocks the next fresh respec, with repeat-capability gating");
-Require(masteryResetSource.Contains("\"Confirm Mastery Respec\", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes", StringComparison.Ordinal) &&
+WpfSource.Check(Require, masteryResetSource.Contains("\"Confirm Mastery Respec\", MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes", StringComparison.Ordinal) &&
         masteryResetSource.Contains("MasteryResetAcknowledgementBox.IsChecked != true", StringComparison.Ordinal) &&
         masteryTab.ToString().Contains("no guaranteed rollback", StringComparison.Ordinal),
     "reset retains acknowledgement guard and explicit default-No warning confirmation");
@@ -217,10 +215,10 @@ Require(!resetPlan.IsVerifiedResponse("OK FULL_RESPEC_RESET 101 42 55 5 0") && !
 var catalogNav = mainWindowMarkup.Descendants(presentation + "Button")
     .Single(button => (string?)button.Attribute(xaml + "Name") == "CatalogNav");
 var navigationNav = catalogNav.ElementsAfterSelf().First();
-Require((string?)navigationNav.Attribute(xaml + "Name") == "NavigationNav" &&
+WpfSource.Check(Require, (string?)navigationNav.Attribute(xaml + "Name") == "NavigationNav" &&
         (string?)navigationNav.Attribute("Click") == "ShowNavigation",
     "Navigation sidebar entry follows Item Catalog and has a page handler");
-Require((string?)navigationNav.Attribute("Content") == "Navigation" &&
+WpfSource.Check(Require, (string?)navigationNav.Attribute("Content") == "Navigation" &&
         navigationNav.Descendants(presentation + "Viewbox").Any(icon =>
             (string?)icon.Attribute(xaml + "Name") == "NavigationCompassIcon" &&
             icon.Descendants(presentation + "Ellipse").Any() &&
@@ -237,13 +235,12 @@ var blueprintLayout = blueprintTab!.Element(presentation + "Grid")!;
 Require(blueprintLayout.Element(presentation + "Grid.ColumnDefinitions") is null &&
         blueprintLayout.Elements(presentation + "Border").Count() == 1,
     "blueprint browser uses one full-width card");
-Require(blueprintTab.Descendants(presentation + "DataGrid").Single().Attribute("ItemsSource")?.Value == "{Binding BlueprintsView}" &&
+WpfSource.Check(Require, blueprintTab.Descendants(presentation + "DataGrid").Single().Attribute("ItemsSource")?.Value == "{Binding BlueprintsView}" &&
         blueprintTab.Descendants(presentation + "Button").Single().Attribute("Click")?.Value == "SpawnBlueprint",
     "full-width blueprint list retains selection and spawn workflow");
 Require(!mainWindowMarkup.ToString().Contains("Appearance", StringComparison.Ordinal),
     "redundant appearance browser and its bindings are removed");
-GameBridgeClient.ValidateNativeApiBindings();
-Require(true, "native Windows injection API bindings resolve");
+// (Windows build only: the Linux fork injects through the Wine helper, there are no native API bindings to validate)
 await using (var deadGameBridge = new GameBridgeClient())
 {
     typeof(GameBridgeClient).GetProperty(nameof(GameBridgeClient.ProcessId))!.SetValue(deadGameBridge, int.MaxValue);
@@ -251,7 +248,8 @@ await using (var deadGameBridge = new GameBridgeClient())
     Require(deadGameBridge.ProcessId is null && !deadGameBridge.IsConnected, "stale bridge state is cleared without a pipe handshake");
 }
 var detectedGame = GameLocator.Locate(args.Length > 1 ? args[1] : null);
-Require(detectedGame is not null, "Steam Grim Dawn installation is detected");
+if (detectedGame is null) throw new NoGameInstalled();   // everything below reads the installed game files
+Require(true, "Steam Grim Dawn installation is detected");
 var game = detectedGame!;
 Require(GameLocator.GetInstalledArchives(game).Count >= 4, "base game and installed expansions are enumerated");
 
@@ -526,8 +524,20 @@ Require(string.Equals(fingerprint, catalog.SourceFingerprint, StringComparison.O
 
 Console.WriteLine($"ALL TESTS PASSED — {catalog.Items.Count:N0} items, {tokens.Count:N0} tokens, {worldMarkers.Markers.Count:N0} world markers, {compatibility.Symbols.Count(x => x.Found)} verified symbols.");
 }
+catch (NoGameInstalled)
+{
+    Console.WriteLine("STOPPED HERE: no Grim Dawn installation found. The checks that read the game files were NOT run (give the game folder as the second argument, or run this on the PC that has the game).");
+}
 catch (Exception exception)
 {
-    Console.Error.WriteLine("TEST FAILED: " + exception);
+    Console.Error.WriteLine("TEST FAILED (stopped by an exception): " + exception.GetType().Name + ": " + exception.Message);
+    failures.Add("exception: " + exception.Message);
+}
+if (failures.Count > 0)
+{
+    Console.Error.WriteLine($"{failures.Count} CHECK(S) FAILED:");
+    foreach (var f in failures) Console.Error.WriteLine("  - " + f);
     Environment.ExitCode = 1;
 }
+
+class NoGameInstalled : Exception { }
