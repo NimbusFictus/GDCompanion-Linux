@@ -123,17 +123,28 @@ struct Bridge
     SOCKET client = INVALID_SOCKET;
     HANDLE pipe = INVALID_HANDLE_VALUE;
     std::atomic<bool> closing{false};
+    std::atomic<bool> abandoned{false};   // Serve gave up waiting for the reader: the reader then closes the socket itself, nothing else touches this object
+    std::atomic<int> refs{2};             // Serve and the reader thread; the last one to leave deletes the object (no shared_ptr: it would pull the C++ exception runtime into this small exe)
 };
+static Bridge* NewBridge()   // calloc, not new: operator new would pull the C++ exception runtime into this small exe
+{
+    Bridge* b = static_cast<Bridge*>(std::calloc(1, sizeof(Bridge)));
+    if (!b) return nullptr;
+    b->client = INVALID_SOCKET; b->pipe = INVALID_HANDLE_VALUE; b->closing.store(false); b->abandoned.store(false); b->refs.store(2);
+    return b;
+}
+static void ReleaseBridge(Bridge* b) { if (b->refs.fetch_sub(1) == 1) std::free(b); }
 
 static HANDLE OpenBridgePipe(DWORD pid)
 {
     wchar_t name[96];
     _snwprintf(name, 96, L"\\\\.\\pipe\\GrimDawnCompanion.%lu", pid);
-    for (int attempt = 0; attempt < 20; ++attempt)
+    // at most about 1.5 s: this runs inside the single accept loop, and the client gives up after 0.5 s anyway
+    for (int attempt = 0; attempt < 4; ++attempt)
     {
         HANDLE pipe = CreateFileW(name, GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, 0, nullptr);
         if (pipe != INVALID_HANDLE_VALUE) return pipe;
-        if (GetLastError() == ERROR_PIPE_BUSY) WaitNamedPipeW(name, 500); else Sleep(250);
+        if (GetLastError() == ERROR_PIPE_BUSY) WaitNamedPipeW(name, 250); else Sleep(250);
     }
     return INVALID_HANDLE_VALUE;
 }
@@ -141,7 +152,7 @@ static HANDLE OpenBridgePipe(DWORD pid)
 // pipe -> socket
 static DWORD WINAPI PipeToSocket(LPVOID param)
 {
-    Bridge* b = static_cast<Bridge*>(param);
+    Bridge* b = static_cast<Bridge*>(param);   // the object lives as long as this thread runs, even when Serve has long returned
     char buffer[8192];
     for (;;)
     {
@@ -158,17 +169,27 @@ static DWORD WINAPI PipeToSocket(LPVOID param)
     }
     b->closing = true;
     shutdown(b->client, SD_BOTH);   // wakes the socket->pipe loop
+    if (b->abandoned) closesocket(b->client);
+    ReleaseBridge(b);
     return 0;
 }
 
 static void Serve(SOCKET client, DWORD pid)
 {
-    Bridge b;
+    Bridge* bridge = NewBridge();
+    if (!bridge) { closesocket(client); return; }
+    Bridge& b = *bridge;
     b.client = client;
     b.pipe = OpenBridgePipe(pid);
-    if (b.pipe == INVALID_HANDLE_VALUE) { std::fprintf(stderr, "bridge pipe not available (bridge not loaded or still starting)\n"); closesocket(client); return; }
+    if (b.pipe == INVALID_HANDLE_VALUE)
+    {   // tell the client at once (it can tell "relay without bridge" from "no relay") instead of letting it time out
+        std::fprintf(stderr, "bridge pipe not available (bridge not loaded or still starting)\n");
+        static const char kNoBridge[] = "ERROR NO_BRIDGE\n"; send(client, kNoBridge, sizeof(kNoBridge) - 1, 0);
+        closesocket(client); std::free(bridge); return;
+    }
 
-    HANDLE reader = CreateThread(nullptr, 0, PipeToSocket, &b, 0, nullptr);
+    HANDLE reader = CreateThread(nullptr, 0, PipeToSocket, bridge, 0, nullptr);
+    if (!reader) ReleaseBridge(bridge);   // no reader thread: drop its reference
     char buffer[8192];
     for (;;)
     {
@@ -180,8 +201,16 @@ static void Serve(SOCKET client, DWORD pid)
     b.closing = true;
     if (reader) { CancelSynchronousIo(reader); }
     CloseHandle(b.pipe);               // the bridge sees the disconnect and waits for the next client
-    if (reader) { WaitForSingleObject(reader, 3000); CloseHandle(reader); }
-    closesocket(client);
+    if (reader)
+    {
+        if (WaitForSingleObject(reader, 3000) == WAIT_OBJECT_0) { CloseHandle(reader); closesocket(client); }
+        else
+        {   // the blocking pipe read did not end (Wine cancels synchronous pipe reads only in some versions): the reader keeps the object and closes the socket when it finally ends
+            b.abandoned = true; shutdown(client, SD_BOTH); CloseHandle(reader);
+        }
+    }
+    else closesocket(client);
+    ReleaseBridge(bridge);
 }
 
 static int Relay(int port)

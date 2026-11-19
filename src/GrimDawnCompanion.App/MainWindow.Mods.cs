@@ -38,7 +38,8 @@ public partial class MainWindow
     }
 
     private List<ModEntry> _modEntries = new();
-    private bool _modsBusy;
+    // one gate for manual Load, manual Unload and the automatic run: they must never inject at the same time
+    private readonly SemaphoreSlim _modsGate = new(1, 1);
     private DispatcherTimer? _modsTimer;
 
     private void ShowMods(object sender, RoutedEventArgs e)
@@ -54,9 +55,9 @@ public partial class MainWindow
     private void ModsTimerTick(object? sender, EventArgs e)
     {
         if (!ModsPage.IsVisible) { _modsTimer?.Stop(); return; }
-        if (_modsBusy) return;
-        var loaded = GameBridgeClient.LoadedPluginNames();   // live: shows plugins that went in or out of the running game
-        foreach (var entry in _modEntries) entry.Loaded = loaded.Contains(entry.Name);
+        if (_modsGate.CurrentCount == 0) return;
+        var loaded = GameBridgeClient.LoadedPluginPaths();   // live: shows plugins that went in or out of the running game (by real path, so two copies of one name stay apart)
+        foreach (var entry in _modEntries) entry.Loaded = loaded.Contains(RealPath(entry.Path));
     }
 
     private void RefreshModsClick(object sender, RoutedEventArgs e) => RefreshModList(true);
@@ -109,8 +110,14 @@ public partial class MainWindow
         var list = _settings.AutoLoadPlugins;
         if (entry.AutoLoad) { if (!list.Contains(entry.Key)) list.Add(entry.Key); }
         else list.Remove(entry.Key);
-        _ = _settings.SaveAsync();
+        _ = SaveSettingsObservedAsync();
         UpdateModWarnings();
+    }
+
+    private async Task SaveSettingsObservedAsync()
+    {
+        try { await _settings.SaveAsync(); }
+        catch (Exception ex) { ModsStatusText.Text = "The setting could not be saved (it is lost when the app closes): " + ex.Message; }
     }
 
     private void RefreshModList(bool resetText)
@@ -140,7 +147,8 @@ public partial class MainWindow
         if (ModsList.SelectedItem is not ModEntry mod) { ModsStatusText.Text = "Select a plugin first."; return; }
         if (mod.Unsupported) { ModsStatusText.Text = mod.Note; return; }
         if (mod.Loaded) { ModsStatusText.Text = mod.Name + " is already loaded in the running game."; return; }
-        LoadModButton.IsEnabled = false; _modsBusy = true;
+        if (!_modsGate.Wait(0)) { ModsStatusText.Text = "Another plugin action is running (possibly the automatic load after connecting). Try again in a moment."; return; }
+        LoadModButton.IsEnabled = false;
         ModsStatusText.Text = "Loading " + mod.Name + " …";
         try
         {
@@ -153,7 +161,7 @@ public partial class MainWindow
             mod.Loaded = result.Loaded;
         }
         catch (Exception ex) { ModsStatusText.Text = "Not possible: " + ex.Message + "\n(The game must be running.)"; }
-        finally { LoadModButton.IsEnabled = true; _modsBusy = false; }
+        finally { LoadModButton.IsEnabled = true; _modsGate.Release(); }
     }
 
     /// <summary>Removes the selected plugin from the running game again. Only from the main menu, after a warning: the plugin hooks game functions and has to take them out itself when it is unloaded.</summary>
@@ -162,34 +170,41 @@ public partial class MainWindow
         if (ModsList.SelectedItem is not ModEntry mod) { ModsStatusText.Text = "Select a plugin first."; return; }
         if (!mod.Loaded) { ModsStatusText.Text = mod.Name + " is not loaded in the running game."; return; }
         // a loaded character means a game is running: refuse, the plugin is in use there
-        if (_viewModel.IsConnected && _bridge.SupportsUtilities)
+        if (!_viewModel.IsConnected || !_bridge.SupportsUtilities)
         {
-            try
-            {
-                await _bridge.GetResourcesAsync(_lifetime.Token);
-                ModsStatusText.Text = "A character is loaded. Go to the MAIN MENU first (leave the game with 'Exit to Main Menu', do not quit Grim Dawn), then press Unload again.";
-                return;
-            }
-            catch (Exception) { /* no character: main menu (or the bridge cannot tell), go on to the warning */ }
+            ModsStatusText.Text = "I cannot tell whether a character is loaded (the companion is not connected to the game bridge). Connect first, go to the MAIN MENU, then press Unload again.";
+            return;
+        }
+        try
+        {
+            await _bridge.GetResourcesAsync(_lifetime.Token);
+            ModsStatusText.Text = "A character is loaded. Go to the MAIN MENU first (leave the game with 'Exit to Main Menu', do not quit Grim Dawn), then press Unload again.";
+            return;
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("NO_LOCAL_PLAYER", StringComparison.Ordinal)) { /* the bridge says: no character, main menu, go on to the warning */ }
+        catch (Exception ex)
+        {   // timeout, disconnected bridge or an answer I do not understand: the game may be busy or loading, exactly when unloading is most dangerous
+            ModsStatusText.Text = "I cannot tell whether a character is loaded (" + ex.Message + "). Wait until the game is idle in the MAIN MENU and try again.";
+            return;
         }
         var warn = $"Unload {mod.Name} from the running game?\n\n• Do this only in the MAIN MENU, never in a game or on a loading screen.\n• The plugin hooks game functions and has to take them out itself when it is unloaded. Not every plugin does that cleanly. If the game crashes afterwards, this plugin does not support unloading: restart the game instead.\n• Nothing is deleted. You can load it again any time.\n\nContinue?";
         if (!await ShowConfirmDialogAsync(warn, "Unload plugin")) { ModsStatusText.Text = "Unload cancelled."; return; }
-        UnloadModButton.IsEnabled = false; _modsBusy = true;
+        if (!_modsGate.Wait(0)) { ModsStatusText.Text = "Another plugin action is running (possibly the automatic load after connecting). Try again in a moment."; return; }
+        UnloadModButton.IsEnabled = false;
         ModsStatusText.Text = "Unloading " + mod.Name + " …";
         try
         {
             var answer = await _bridge.UnloadPluginAsync(AppContext.BaseDirectory, mod.Name, _lifetime.Token);
             await Task.Delay(800, _lifetime.Token);
-            var loadedNow = GameBridgeClient.LoadedPluginNames();
-            mod.Loaded = loadedNow.Contains(mod.Name);
+            mod.Loaded = GameBridgeClient.LoadedPluginPaths().Contains(RealPath(mod.Path));
             ModsStatusText.Text = answer.StartsWith("OK FREEPLUGIN unloaded", StringComparison.Ordinal) && !mod.Loaded
                 ? mod.Name + " was unloaded." + (mod.AutoLoad ? "\nAuto is ticked: it will be loaded again the next time the companion connects. Untick Auto to keep it out." : "")
                 : answer.StartsWith("OK FREEPLUGIN still-loaded", StringComparison.Ordinal)
-                    ? mod.Name + " is still loaded: another reference keeps it in the game (a plugin loader in the game folder?)."
+                    ? mod.Name + " is still loaded: it keeps itself pinned in the game (GrimCompare does this) or a plugin loader holds it. It cannot be removed while the game runs: restart Grim Dawn to get rid of it."
                     : "Not unloaded: " + answer;
         }
         catch (Exception ex) { ModsStatusText.Text = "Not possible: " + ex.Message + "\n(The game must be running.)"; }
-        finally { UnloadModButton.IsEnabled = true; _modsBusy = false; }
+        finally { UnloadModButton.IsEnabled = true; _modsGate.Release(); }
     }
 
     /// <summary>After connecting: loads the ticked plugins that are not in the game yet. A plugin whose last automatic load did not finish (game gone) is skipped once, so a plugin that crashes the game cannot do it on every start.</summary>
@@ -211,7 +226,7 @@ public partial class MainWindow
         var wanted = _settings.AutoLoadPlugins.ToList();
         if (wanted.Count == 0 && _settings.AutoLoadPending is null) return;
         var messages = new List<string>();
-        _modsBusy = true;
+        await _modsGate.WaitAsync(_lifetime.Token);
         try
         {
             var pending = _settings.AutoLoadPending;
@@ -246,10 +261,15 @@ public partial class MainWindow
                     if (_bridge.IsGameProcessRunning) { _settings.AutoLoadPending = null; try { await _settings.SaveAsync(); } catch (Exception) { } }
                     throw;
                 }
-                catch (Exception ex) { _settings.AutoLoadPending = null; await _settings.SaveAsync(); messages.Add($"{entry.Name}: {ex.Message}"); }
+                catch (Exception ex)
+                {
+                    // clear the marker only when the game is demonstrably up and the helper did not time out: a hung game (or a crash dialog behind Wine) must not count as a harmless failure
+                    if (ex is not TimeoutException && GameBridgeClient.IsAnyGameRunning()) { _settings.AutoLoadPending = null; await _settings.SaveAsync(); messages.Add($"{entry.Name}: {ex.Message}"); }
+                    else { messages.Add($"{entry.Name}: {ex.Message}\nThe game may have hung or ended while loading it. Nothing more is loaded; at the next connect this plugin is switched off."); break; }
+                }
             }
         }
-        finally { _modsBusy = false; }
+        finally { _modsGate.Release(); }
         if (messages.Count == 0) return;
         var summary = string.Join("\n", messages);
         SetStatus("Plugins", summary.Replace("\n", " "), 100);

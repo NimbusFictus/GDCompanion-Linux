@@ -30,9 +30,18 @@ internal sealed class AppSettings
             {
                 var loaded = JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(PathName)) ?? new();
                 loaded.AutoLoadPlugins ??= new();   // "AutoLoadPlugins": null in the file must not crash later
+                loaded.AutoLoadPlugins.RemoveAll(x => x is null);
                 loaded.TableLayouts ??= new();
+                foreach (var key in loaded.TableLayouts.Where(kv => kv.Value is null).Select(kv => kv.Key).ToList()) loaded.TableLayouts.Remove(key);   // {"Items": null}
+                foreach (var list in loaded.TableLayouts.Values) list.RemoveAll(x => x is null);
+                try { File.Delete(PathName + ".tmp"); } catch { }   // the fixed temp name older builds used
                 return loaded;
             }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // a read error is not a damaged file: start from the defaults for this run but never save over the good file that could not be read
+            return new AppSettings { SaveBlocked = true };
         }
         catch
         {
@@ -44,8 +53,12 @@ internal sealed class AppSettings
 
     private static readonly SemaphoreSlim SaveLock = new(1, 1);
 
+    /// <summary>Set when settings.json existed but could not be read (permissions, I/O): nothing is written, so the good file survives.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool SaveBlocked { get; private set; }
+
     public async Task SaveAsync()
     {
+        if (SaveBlocked) return;
         await SaveLock.WaitAsync();   // saves run one after the other: two at once would write the same temp file
         try
         {

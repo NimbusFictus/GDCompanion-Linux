@@ -86,7 +86,8 @@ public sealed partial class CatalogService
             progress?.Report(new("Reading localized item names", i + 1, archives.Count, archive.DisplayName));
         }
 
-        var workRoot = GetArchiveToolSafeWorkDirectory(_workDirectory);
+        // one private folder per run (no period in the name): two rebuilds at once or a leftover of a crashed run never touch each other's files
+        var workRoot = Path.Combine(GetArchiveToolSafeWorkDirectory(_workDirectory), "run" + Guid.NewGuid().ToString("N")[..8]);
         Directory.CreateDirectory(workRoot);
         var records = new Dictionary<string, ItemRecord>(StringComparer.OrdinalIgnoreCase);
         var affixRecords = new Dictionary<string, AffixCatalogRecord>(StringComparer.OrdinalIgnoreCase);
@@ -213,18 +214,30 @@ public sealed partial class CatalogService
         // On Linux, ArchiveTool.exe must run through Wine (Proton)
         if (!OperatingSystem.IsWindows())
         {
-            // Find Proton wine64 binary
-            var steamDirs = new[] {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/common"),
-                "/mnt/data/SteamLibrary/steamapps/common",
-            }.Where(Directory.Exists).ToArray();
+            // Everything is derived from where THIS game is installed (<library>/steamapps/common/Grim Dawn): its library holds the Proton
+            // folders and the game's prefix. Which Proton the game really uses is recorded in compatdata/219990/config_info.
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            var steamapps = new List<string>();
+            for (var dir = game.RootDirectory; !string.IsNullOrEmpty(dir); dir = Path.GetDirectoryName(dir))
+                if (Path.GetFileName(dir).Equals("steamapps", StringComparison.OrdinalIgnoreCase)) { steamapps.Add(dir); break; }
+            foreach (var root in new[] { ".local/share/Steam", ".steam/steam" }) steamapps.Add(Path.Combine(home, root, "steamapps"));
+            steamapps = steamapps.Where(Directory.Exists).Distinct().ToList();
 
             string? protonDir = null;
-            foreach (var steamDir in steamDirs)
+            foreach (var apps in steamapps)
             {
-                var found = Directory.GetDirectories(steamDir, "Proton*").FirstOrDefault();
-                if (found is not null) { protonDir = found; break; }
+                var info = Path.Combine(apps, "compatdata", "219990", "config_info");
+                if (!File.Exists(info)) continue;
+                foreach (var line in File.ReadLines(info))
+                {
+                    var marker = line.IndexOf("/files/", StringComparison.Ordinal);
+                    if (marker > 0 && Directory.Exists(line[..marker])) { protonDir = line[..marker]; break; }
+                }
+                if (protonDir is not null) break;
             }
+            // no record: the newest Proton by name (a fixed order instead of whatever the file system lists first)
+            protonDir ??= steamapps.Select(a => Path.Combine(a, "common")).Where(Directory.Exists)
+                .SelectMany(c => Directory.GetDirectories(c, "Proton*")).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
 
             var wineBin = protonDir is not null
                 ? Path.Combine(protonDir, "files", "lib", "wine", "x86_64-unix", "wine64")
@@ -235,11 +248,7 @@ public sealed partial class CatalogService
             start.ArgumentList.Add(game.ArchiveToolPath);
 
             // Set WINEPREFIX to Grim Dawn's compatdata
-            var prefixCandidates = new[] {
-                Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local/share/Steam/steamapps/compatdata/219990/pfx"),
-                "/mnt/data/SteamLibrary/steamapps/compatdata/219990/pfx",
-            };
-            var winePrefix = prefixCandidates.FirstOrDefault(Directory.Exists);
+            var winePrefix = steamapps.Select(a => Path.Combine(a, "compatdata", "219990", "pfx")).FirstOrDefault(Directory.Exists);
             if (winePrefix is not null)
             {
                 start.EnvironmentVariables["WINEPREFIX"] = winePrefix;
@@ -259,6 +268,8 @@ public sealed partial class CatalogService
         start.ArgumentList.Add(wineOutputDir);
         using var process = new Process { StartInfo = start };
         process.Start();
+        try
+        {
         var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
         var maximumObserved = 0;
         var lastReported = 0;
@@ -278,6 +289,12 @@ public sealed partial class CatalogService
         await process.WaitForExitAsync(cancellationToken);
         var stderr = await stderrTask;
         if (process.ExitCode != 0) throw new InvalidOperationException($"ArchiveTool failed for {archive.DisplayName} (exit {process.ExitCode}). {stderr}".Trim());
+        }
+        catch
+        {   // a cancelled or failed rebuild must not leave ArchiveTool writing into a folder that is about to be deleted
+            try { if (!process.HasExited) process.Kill(true); } catch (Exception) { }
+            throw;
+        }
     }
 
     private static ItemRecord? TryParseItem(string file, string extractionRoot, string source, IReadOnlyDictionary<string, string> tags)
@@ -667,7 +684,11 @@ public sealed partial class CatalogService
         {
             path = "/tmp/gdcompanion-work";
         }
-        Directory.CreateDirectory(path);
+        if (!Directory.Exists(path))
+        {
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
+            else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // 0700: other local users cannot read or plant files
+        }
         if (path.Contains('.'))
             throw new InvalidOperationException("ArchiveTool cannot extract to a path containing a period. Move the application cache to a path without periods.");
         return path;

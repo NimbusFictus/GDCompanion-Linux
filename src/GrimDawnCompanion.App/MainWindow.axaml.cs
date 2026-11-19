@@ -484,7 +484,12 @@ public partial class MainWindow : Window
         try
         {
             string? tokenCharacter = null; try { tokenCharacter = CharacterBackup.NewestCharacter(_bridge.WinePrefix); } catch (Exception) { }   // best guess: the character played last
-            if (tokenCharacter is not null && !await BackupBeforeChangeAsync(tokenCharacter, "token")) return;
+            if (tokenCharacter is null)
+            {   // never skip the backup silently: the dialog above said "back up first"
+                if (!await ShowConfirmDialogAsync("I could not find out which character to back up (no save folder found).\n\nContinue WITHOUT a backup?", "No backup possible")) return;
+            }
+            else if (!await ShowConfirmDialogAsync($"The token change affects the character loaded in the game. I will back up '{tokenCharacter}' (the character played most recently). If that is not the character you are playing, cancel and back up the right one by hand first.\n\nBack up '{tokenCharacter}' and continue?", "Back up before the token change")) return;
+            else if (!await BackupBeforeChangeAsync(tokenCharacter, "token")) return;
             var state = await _bridge.SetTokenAsync(_viewModel.SelectedToken.Name, present, _lifetime.Token);
             _viewModel.TokenState = state ? "Present" : "Absent";
             SetStatus("Token repaired", $"{_viewModel.SelectedToken.Name} is now {_viewModel.TokenState.ToLowerInvariant()}.", 100);

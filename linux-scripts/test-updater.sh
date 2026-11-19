@@ -49,6 +49,7 @@ elif cmd == "nonpe": w(zipbytes({"pkg/GDCompanion.dll": b"this is not a dll\n" *
 elif cmd == "x86": w(zipbytes({"pkg/GDCompanion.dll": pe("x86", machine=0x14C), "pkg/GrimDawnCompanion.Core.dll": pe("core 47")}))
 elif cmd == "badpy": w(zipbytes(dict(app_files("47", updater=False), **{"pkg/gdcompanion-update.py": b"def broken(:\n"})))
 elif cmd == "tar-list": w(tarbytes({"x/RELEASE": b"[1, 2]", "x/GDCompanion.dll": pe("app t"), "x/GrimDawnCompanion.Core.dll": pe("core t")}))
+elif cmd == "appext": w(zipbytes(dict(app_files(arg), **{"pkg/GDCompanionExt.dll": pe("ext " + arg)})))
 elif cmd == "bundle": w(zipbytes({"X-test47-update.zip": zipbytes(app_files("47")), "X-test48-update.zip": zipbytes(app_files("48"))}))
 EOF
 MK() { python3 -I "$T/bin/mk.py" "$@"; }
@@ -133,6 +134,28 @@ python3 -I -c "
 import importlib.util,sys; s=importlib.util.spec_from_file_location('u',sys.argv[1]); m=importlib.util.module_from_spec(s); s.loader.exec_module(m)
 a=m.new_backup_dir(sys.argv[2],'x-app-20261119-000000'); b=m.new_backup_dir(sys.argv[2],'x-app-20261119-000000'); sys.exit(a==b)" "$UPD" "$U" > "$T/last.out" 2>&1
 check "two backups with the same second get different folders" '[ $? = 0 ] && [ -d "$U/backup/x-app-20261119-000000-1" ] && [ -d "$U/backup/x-app-20261119-000000-2" ]'
+
+# 12 Ctrl-C (KeyboardInterrupt) in the middle of an install: everything put back, the interrupt still goes on
+fresh; MK app 47 "$U/X-test47-update.zip"; before=$(snap "$A" | grep -v -e updates -e '^\. ')
+sed 's/raise OSError(28, "No space left on device (test)")/raise KeyboardInterrupt()/' "$T/bin/fail.py" > "$T/bin/intr.py"
+python3 -I "$T/bin/intr.py" "$UPD" --no-official --dir "$A" --apply > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
+after=$(snap "$A" | grep -v -e updates -e '^\. ')
+check "Ctrl-C mid-install: old files restored, no .new left, interrupt not swallowed" '[ "$(rc)" != 0 ] && has "KeyboardInterrupt" && has "GDCompanion.dll restored" && [ "$before" = "$after" ] && [ -z "$(find "$A" -name "*.new")" ]'
+
+# 13 rollback keeps the CURRENT updater (the one in the backup may be older and have no --rollback) and takes out files the update added
+fresh; echo 'print("old updater")' > "$A/gdcompanion-update.py"; MK appext 47 "$U/X-test47-update.zip"; RUN --dir "$A" --apply
+B=$(ls "$U/backup" | grep '^test47-app-')
+check "install with an added GDCompanionExt.dll" '[ "$(rc)" = 0 ] && [ -e "$A/GDCompanionExt.dll" ] && grep -q "updater 47" "$A/gdcompanion-update.py"'
+RUN --dir "$A" --rollback "$B" --apply
+check "rollback: current updater kept, added GDCompanionExt.dll removed (copy in the safety folder)" '[ "$(rc)" = 0 ] && has "NOT put back" && grep -q "updater 47" "$A/gdcompanion-update.py" && [ ! -e "$A/GDCompanionExt.dll" ] && find "$U/backup" -path "*before-rollback*" -name GDCompanionExt.dll | grep -q .'
+RUN --dir "$A" --rollback "$B" --apply --with-updater
+check "rollback --with-updater puts the old updater back" '[ "$(rc)" = 0 ] && grep -q "old updater" "$A/gdcompanion-update.py"'
+
+# 14 a look at a wrong folder creates nothing and is refused
+mkdir -p "$T/empty"; RUN --dir "$T/empty"
+check "--dir without GDCompanion files: refused, nothing created" '[ "$(rc)" = 2 ] && has "does not look like a GDCompanion folder" && [ ! -e "$T/empty/updates" ]'
+fresh; rm -rf "$U"; RUN --dir "$A"
+check "dry run does not create updates/" '[ "$(rc)" = 0 ] && [ ! -e "$A/updates" ]'
 
 echo; echo "passed $PASS, failed $FAIL"
 [ "$FAIL" = 0 ]

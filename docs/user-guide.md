@@ -34,7 +34,7 @@ item is internal. Record paths remain available for identifying variants.
 
 Blueprints has a separate searchable recipe list. Spawn a blueprint, then use
 it in the character's inventory to learn it. Equipment stays in Item Catalog.
-Affix spawning still needs broader live inventory and save/reload validation.
+Affix spawning (prefix and suffix) is confirmed in the game on the Linux fork (GrindlessMax campaign); other campaigns are untested.
 After an uncertain delivery, do not retry blindly: check the game first.
 
 ## Item filters
@@ -90,7 +90,7 @@ Selected Position. Bookmarks persist across sessions and are shared across
 characters. Saved character, difficulty, and hardcore mode are informational;
 returns still require compatible installed map data and the same campaign world.
 A game/map update may invalidate a destination; revisit it and save a new one.
-Dungeons, custom campaigns, and challenge maps are not supported.
+Dungeons and challenge maps are not supported. In mod campaigns bookmarks work with the Linux fork's bridge (confirmed in GrindlessMax); other custom campaigns are untested.
 
 Loaded destinations use precise saved coordinates. Unloaded numbered surface
 regions use the game's own loading/travel activity and rounded coordinates.
@@ -241,12 +241,12 @@ continue without a backup).
 2. Open **Settings > Character Backups** and press **Refresh**.
 3. Select the backup (date, character, reason, size) and press **Restore Selected**.
 4. Confirm. The backup is copied next to the save and checked first. Only then is
-   the current character folder **renamed** to `_<Name>.before-restore-<date>-…`
+   the current character folder **renamed** to the hidden folder `._<Name>.before-restore-<date>-…` (it starts with a dot, so Grim Dawn does not list it as a character)
    (never deleted) and the copy put in its place. If a step fails, the previous
    state is put back.
 5. Start Grim Dawn and load the character.
 
-The `.before-restore-…` folder stays next to your save until you remove it yourself.
+The `._<Name>.before-restore-…` folder stays next to your save until you remove it yourself.
 
 ## Mods page (experimental, Linux fork)
 
@@ -291,9 +291,25 @@ Unload a plugin:
    does that cleanly. If the game crashes afterwards, that plugin does not
    support unloading: restart the game instead.
 
+Status of this page (what was tried in the game):
+
+- Tested: **Load now** with GrimCompare and with Unique Tab (after vcrun2022).
+- Tested once: **Unload** with GrimCompare: it stays loaded (see below).
+- Not yet tested in the game: automatic loading (**Auto**), unloading Unique Tab, and the
+  crash guard. Treat them as experimental and keep a backup of your characters.
+
 **GrimCompare cannot be unloaded**: it pins itself in the game, so the app
 reports it as still loaded. Restart the game to remove it. If Auto is ticked, an
 unloaded plugin is loaded again at the next connect; untick Auto to keep it out.
+
+## More pages and functions
+
+- **Set items:** the details of an item that belongs to a set show the set.
+- **Blueprints:** the blueprint list shows what a blueprint needs and costs.
+- **Weapon DPS:** weapons show a DPS value in the list and its breakdown in the details.
+- **Spawn Profiles** (left menu): save a combination of items as a profile and spawn it at once.
+- **Settings > Automation:** *Connect automatically* when Grim Dawn runs, and *Start together with Grim Dawn*
+  (needs one Steam launch option, shown and copyable on that page).
 
 ## Troubleshooting
 

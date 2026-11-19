@@ -138,8 +138,9 @@ check the installation and file permissions, then use **Force Refresh Data**.
 There is no bundled fallback catalog.
 
 Releases are currently unsigned. The app loads a local DLL bridge into the game
-when you connect, which may prompt antivirus warnings. Matching source is
-provided for inspection; do not disable your security software just to run it.
+when you connect, which may prompt antivirus warnings. The source of the parts
+added for Linux (Wine helper, game module, scripts, the recipe that patches the bridge)
+ships with the package; there is no public repository of this fork yet. Do not disable your security software just to run it.
 The bridge has no network access or anti-cheat bypass behavior. On Linux the
 bridge is the official `GrimDawnBridge.dll` with small binary patches of this
 fork (game build adaptation, mod campaigns, respec with devotion above 100,
@@ -182,15 +183,17 @@ Data** to rebuild catalog data instead.
 
 ## Current limits
 
-- Bookmark returns support outdoor campaign areas, not dungeons or custom/challenge
-  maps. Travel to unloaded numbered surface regions is implemented, but broader
-  live validation is still pending. Once native travel starts, disconnecting or
+- Bookmark returns support outdoor campaign areas, not dungeons or challenge maps.
+  In mod campaigns they work with this fork's bridge (confirmed in the game in the
+  GrindlessMax campaign); other custom campaigns are untested. Travel to unloaded
+  numbered surface regions is implemented, but broader live validation is still pending. Once native travel starts, disconnecting or
   a timeout does not cancel it; check the game before trying again.
 - Radar targets belong to the current connected map region. Possible spawn
   locations are not a guarantee that an enemy is there, and some scripted quest
   placements can only be resolved from live game data.
-- Equipment-affix spawning and above-cap resource save/reload behavior still
-  need live validation. Natural Cap Bypass is off by default; above-cap values
+- Equipment-affix spawning (prefix and suffix) is confirmed in the game on this Linux fork
+  (GrindlessMax campaign); more testing in other campaigns is welcome. Above-cap resource
+  save/reload behavior still needs live validation. Natural Cap Bypass is off by default; above-cap values
   may not survive saves or work with every mod.
 - After a Grim Dawn update, the bridge features stop working until a bridge for
   the new game build is installed (Linux: `python3 gdcompanion-update.py` shows

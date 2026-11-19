@@ -39,6 +39,7 @@ def safe_id(s, fallback="package"):
 
 def atomic_write(path, blob):
     """Write next to the target, flush to disk, then swap it in: the target is always either the old or the new file."""
+    path = os.path.realpath(path)   # an app file that is a symbolic link stays a link: the real file behind it is replaced
     tmp = path + ".new"
     try:
         with open(tmp, "wb") as f:
@@ -92,10 +93,11 @@ def pe_info(path):
 def find_game(arg):
     home = os.path.expanduser("~")
     cands = [arg] if arg else []
-    cands += [home + "/.local/share/Steam/steamapps/common/Grim Dawn", home + "/.steam/steam/steamapps/common/Grim Dawn", "/mnt/data/SteamLibrary/steamapps/common/Grim Dawn"]
-    vdf = home + "/.local/share/Steam/steamapps/libraryfolders.vdf"
-    if os.path.exists(vdf):
-        cands += [m + "/steamapps/common/Grim Dawn" for m in re.findall(r'"path"\s+"([^"]+)"', open(vdf, errors="replace").read())]
+    cands += [home + "/.local/share/Steam/steamapps/common/Grim Dawn", home + "/.steam/steam/steamapps/common/Grim Dawn"]
+    if os.environ.get("GDC_STEAM_LIBRARY"): cands.append(os.environ["GDC_STEAM_LIBRARY"] + "/steamapps/common/Grim Dawn")
+    for vdf in (home + "/.local/share/Steam/steamapps/libraryfolders.vdf", home + "/.steam/steam/steamapps/libraryfolders.vdf"):   # other drives: Steam's own list
+        if os.path.exists(vdf):
+            cands += [m + "/steamapps/common/Grim Dawn" for m in re.findall(r'"path"\s+"([^"]+)"', open(vdf, errors="replace").read())]
     return next((c for c in cands if c and os.path.exists(os.path.join(c, "x64", "Game.dll"))), None)
 
 def game_build(game):
@@ -229,7 +231,7 @@ def write_files(writes):
         for target, blob, old, label in writes:
             atomic_write(target, blob); done.append((target, old)); print(f"  {label}")
         return True
-    except Exception as e:
+    except BaseException as e:   # also Ctrl-C: a half-installed app (new GDCompanion.dll next to an old Core.dll) must never stay
         print(f"  FAILED while writing {os.path.basename(writes[len(done)][0])}: {e.__class__.__name__}: {e}")
         print("  putting the old files back:")
         for target, old in reversed(done):
@@ -238,6 +240,7 @@ def write_files(writes):
                 else: os.remove(target); print(f"    {os.path.basename(target)} removed (it was not there before)")
             except Exception as e2:
                 print(f"    COULD NOT RESTORE {os.path.basename(target)} ({e2}); copy it by hand from {os.path.dirname(old) if old else 'a backup folder'}")
+        if not isinstance(e, Exception): raise   # Ctrl-C and the like go on after the files are back
         return False
 
 def backup_files(appdir, backup, names, meta):
@@ -259,6 +262,8 @@ def do_rollback(a, appdir, updates, record, record_path):
     if not os.path.isdir(d): d = os.path.join(updates, "backup", a.rollback)
     if not os.path.isdir(d): print(f"no backup folder {a.rollback!r} (give the path, or the folder name inside updates/backup/)"); return 2
     names = sorted(f for f in os.listdir(d) if f in KNOWN and os.path.isfile(os.path.join(d, f)))
+    if UPDATER in names and not a.with_updater:
+        names.remove(UPDATER); print(f"  ({UPDATER} in the backup is NOT put back: that may be an older updater without --rollback. Use --with-updater to restore it too.)")
     print(f"== rollback from {d}")
     if not names: print("nothing in there that this updater installs."); return 1
     meta = load_json(os.path.join(d, "BACKUP.json"), {})
@@ -281,6 +286,12 @@ def do_rollback(a, appdir, updates, record, record_path):
         print(f"  could not make a backup of the current files ({e}); nothing changed."); return 1
     ok = write_files(updater_last([(os.path.join(appdir, fn), blobs[fn], olds[fn], f"{fn} restored from {os.path.basename(d)}") for fn in names]))
     if not ok: print("rollback failed; your files are as they were."); return 1
+    for fn in meta.get("new_files", []) if isinstance(meta.get("new_files"), list) else []:
+        # files that update ADDED (not there before it): a full revert takes them out again, a copy stays in the safety folder
+        tp = os.path.join(appdir, fn) if isinstance(fn, str) and fn in KNOWN and fn != UPDATER and fn not in names else None
+        if tp and os.path.isfile(tp):
+            try: shutil.copy2(tp, os.path.join(safety, fn)); os.remove(tp); print(f"  {fn} removed (the update had added it; a copy is in the safety folder)")
+            except OSError as e3: print(f"  could not remove {fn}: {e3}")
     print(f"  the files replaced by the rollback are kept in updates/backup/{os.path.basename(safety)}/")
     if part and isinstance(level, int) and 0 <= level <= SEQ_MAX:
         record[part] = level; print(f"  {part} level set back to {level}")
@@ -299,9 +310,12 @@ def main():
     ap.add_argument("--no-official", action="store_true", help="skip the look at the official release")
     ap.add_argument("--package", action="append", metavar="NAME", help="only consider this package (file name or id); can be repeated")
     ap.add_argument("--rollback", metavar="BACKUP_DIR", help="put back the files of a backup folder (with --apply)")
+    ap.add_argument("--with-updater", action="store_true", help="with --rollback: also put back the updater that is in the backup (default: keep the current one)")
     a = ap.parse_args()
     appdir = a.dir; updates = a.updates or os.path.join(appdir, "updates"); applied_dir = os.path.join(updates, "applied")
-    os.makedirs(updates, exist_ok=True)
+    if not any(os.path.exists(os.path.join(appdir, f)) for f in KNOWN) and not a.force:
+        print(f"{appdir} does not look like a GDCompanion folder (none of its files is there). Check --dir, or use --force."); return 2
+    if a.apply: os.makedirs(updates, exist_ok=True)   # a look at the folder creates nothing
     # backups used to be written into the app folder: tidy them into updates/backup/ (only with --apply: a look changes nothing)
     old = [d for d in sorted(os.listdir(appdir)) if d.startswith("backup-") and os.path.isdir(os.path.join(appdir, d))]
     if old and a.apply:
@@ -327,6 +341,13 @@ def main():
             print("(no record of installed updates and an unknown package: only checksums can tell what is installed; older packages are never installed over newer ones, only the newest of each part; --apply needs --force or --package)")
     if not isinstance(record.get("history"), list): record["history"] = []
     print(f"GDCompanion folder: {appdir}\nupdate folder:      {updates}")
+    lock = None
+    if a.apply:
+        try:
+            import fcntl
+            lock = open(os.path.join(updates, ".lock"), "w"); fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)   # held until the process ends
+        except ImportError: lock = None
+        except OSError: print("another run of the updater is installing right now; try again when it is done."); return 2
     if a.rollback: return do_rollback(a, appdir, updates, record, record_path)
 
     build = None
@@ -362,7 +383,8 @@ def main():
         print("\n== bundles (zips that contain several packages)" + ("" if a.apply else ": read in memory, --apply takes them out"))
         for b in bundles:
             inner = dict(b.inner)
-            merged = dict(sums or {}); merged.update(parse_sums(inner["SHA256SUMS"].decode("utf-8", "replace")) if "SHA256SUMS" in inner else {})
+            merged = parse_sums(inner["SHA256SUMS"].decode("utf-8", "replace")) if "SHA256SUMS" in inner else {}
+            merged.update(sums or {})   # the list next to the bundle wins: a bundle must not vouch for itself
             use_sums = merged if (sums is not None or "SHA256SUMS" in inner) else None
             found = []; raw = {}
             for orig, blob in b.inner:
@@ -409,6 +431,9 @@ def main():
                 if not baseline_unknown and p.seq_for(part) - record[part] > MAX_JUMP:
                     print(f"           its number ({p.seq_for(part)}) is more than {MAX_JUMP} above what you have ({record[part]})")
                     if not a.force: print("           -> not installed (use --force to override)"); continue
+                if part == "bridge" and not build:
+                    print("           your game build could not be read, so it cannot be checked that this bridge knows it")
+                    if not a.force: print("           -> not installed (use --game <folder> so the game can be found, or --force to override)"); continue
                 if part == "bridge" and build:
                     knows = all(bridge_knows(p.files["GrimDawnBridge.dll"][1], build).values())
                     print(f"           this bridge knows your game build: {'YES' if knows else 'NO'}")

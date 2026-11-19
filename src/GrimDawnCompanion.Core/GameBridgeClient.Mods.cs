@@ -25,12 +25,17 @@ public sealed partial class GameBridgeClient
         if (directory.Contains(' '))
         {
             var id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(directory)))[..8].ToLowerInvariant();
-            viaPath = $"/tmp/gdc-plugins-{id}";
+            // the link lives in the private runtime directory when there is one (0700, only this user); /tmp is the fallback
+            var runtime = Environment.GetEnvironmentVariable("XDG_RUNTIME_DIR");
+            var linkRoot = !string.IsNullOrEmpty(runtime) && Directory.Exists(runtime) && !runtime.Contains(' ') ? runtime : "/tmp";
+            viaPath = $"{linkRoot.TrimEnd('/')}/gdc-plugins-{id}";
             try
             {
                 var existing = new DirectoryInfo(viaPath);
-                if (!existing.Exists && existing.LinkTarget is null) Directory.CreateSymbolicLink(viaPath, directory);
-                else if (existing.LinkTarget is not null && Path.GetFullPath(existing.LinkTarget) != directory) { File.Delete(viaPath); Directory.CreateSymbolicLink(viaPath, directory); }
+                if (existing.LinkTarget is null && (existing.Exists || File.Exists(viaPath)))
+                    return new(false, false, $"{viaPath} already exists and is not a link made by the companion. Remove it (rm -r) and try again; it could have been made by another user to get a different plugin loaded.");
+                if (existing.LinkTarget is null) Directory.CreateSymbolicLink(viaPath, directory);
+                else if (Path.GetFullPath(existing.LinkTarget, linkRoot) != directory) { File.Delete(viaPath); Directory.CreateSymbolicLink(viaPath, directory); }
             }
             catch (Exception ex) { return new(false, false, "Could not create the helper link for a folder with spaces: " + ex.Message); }
         }
@@ -84,6 +89,15 @@ public sealed partial class GameBridgeClient
         var path = parts[5].Trim();
         if (path.EndsWith(" (deleted)", StringComparison.Ordinal)) path = path[..^10];
         return path.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) ? path : null;
+    }
+
+    /// <summary>Puts a copy of a module where Wine can load it (a spaceless path). Not rewritten when that file is already in the game, and never truncated in place: it is written under a temporary name and renamed.</summary>
+    private static void PlaceLoadableCopy(string source, string destination, int pid)
+    {
+        if (IsPluginMapped(pid, Path.GetFileName(destination)) && File.Exists(destination)) return;
+        var temporary = destination + ".new";
+        File.Copy(source, temporary, overwrite: true);
+        File.Move(temporary, destination, overwrite: true);
     }
 
     private static bool IsPluginMapped(int pid, string fileName)

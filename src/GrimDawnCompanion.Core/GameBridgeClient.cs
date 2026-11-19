@@ -5,6 +5,9 @@ using System.Text;
 
 namespace GrimDawnCompanion.Core;
 
+/// <summary>No Grim Dawn process exists (as opposed to one that could not be read).</summary>
+public sealed class GameNotRunningException : InvalidOperationException { public GameNotRunningException(string message) : base(message) { } }
+
 public sealed partial class GameBridgeClient : IAsyncDisposable
 {
     private TcpClient? _tcp;
@@ -65,7 +68,13 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
             var response = await SendAsync("SHUTDOWN", timeout.Token);
             var accepted = string.Equals(response, "OK UNLOADING", StringComparison.Ordinal);
             AbortConnection();
-            if (accepted && processId is int id) await WaitForBridgeUnloadAsync(id, timeout.Token);
+            if (accepted && processId is int id)
+            {   // its own budget: the bridge waits for its game-thread hook, and every probe takes up to 1.5 s
+                using var wait = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                wait.CancelAfter(TimeSpan.FromSeconds(13));
+                try { await WaitForBridgeUnloadAsync(id, wait.Token); }
+                catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { /* accepted, only slow to disappear */ }
+            }
             ResetConnectionState();
             return accepted;
         }
@@ -75,8 +84,8 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
             DisconnectLocally();
             return gameExited;
         }
-        catch (IOException)
-        {
+        catch (Exception ex) when (ex is IOException or ObjectDisposedException)
+        {   // ObjectDisposed: another thread closed the connection under the running command
             var gameExited = processId is int id && !IsProcessRunning(id);
             DisconnectLocally();
             return gameExited;
@@ -87,7 +96,11 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
     {
         try
         {
-            return File.Exists($"/proc/{processId}/stat");
+            // the process must still be the game: a reused process id (the game ended, another program got the number) is not the game
+            if (!File.Exists($"/proc/{processId}/stat")) return false;
+            var comm = File.ReadAllText($"/proc/{processId}/comm").Trim();
+            return comm.StartsWith("Grim Dawn", StringComparison.OrdinalIgnoreCase) || comm.StartsWith("GrimDawn", StringComparison.OrdinalIgnoreCase)
+                || File.ReadAllText($"/proc/{processId}/cmdline").Contains("Grim Dawn.exe", StringComparison.OrdinalIgnoreCase);
         }
         catch { return false; }
     }
@@ -336,16 +349,16 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
                 {
                     return true; // This is the bridge
                 }
-                // Not the bridge — close and continue scanning
-                DisconnectLocally();
+                // Not the bridge — close and continue scanning (only the socket: ProcessId and capabilities belong to the caller's session)
+                AbortConnection();
             }
             catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
             {
-                DisconnectLocally();
+                AbortConnection();
             }
             catch (IOException)
             {
-                DisconnectLocally();
+                AbortConnection();
             }
             return false;
         }
@@ -353,6 +366,8 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         catch (IOException) { tcp.Dispose(); return false; }
         catch (SocketException) { tcp.Dispose(); return false; }
     }
+
+    private static readonly bool DebugLogEnabled = Environment.GetEnvironmentVariable("GDC_BRIDGE_LOG") == "1";
 
     private async Task<string> SendAsync(string command, CancellationToken cancellationToken)
     {
@@ -364,10 +379,28 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
             var writer = _writer;
             var reader = _reader;
             if (writer is null || reader is null) throw new InvalidOperationException("The game bridge is disconnected.");
-            await writer.WriteLineAsync(command.AsMemory(), timeout.Token);
-            var response = await reader.ReadLineAsync(timeout.Token) ?? throw new IOException("The game bridge disconnected.");
-            // Debug logging
-            try { File.AppendAllText("/tmp/gdc-bridge.log", $"{DateTime.Now:HH:mm:ss.fff} >> {command}\n{DateTime.Now:HH:mm:ss.fff} << {response}\n"); } catch { }
+            string response;
+            try
+            {
+                await writer.WriteLineAsync(command.AsMemory(), timeout.Token);
+                response = await reader.ReadLineAsync(timeout.Token) ?? throw new IOException("The game bridge disconnected.");
+            }
+            catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException)
+            {   // the command may have reached the bridge: its late reply must never be read as the answer to the next command
+                if (ReferenceEquals(reader, _reader)) AbortConnection();
+                throw;
+            }
+            // Debug log only on request (GDC_BRIDGE_LOG=1), size-capped: it used to grow without bound in /tmp
+            if (DebugLogEnabled)
+            {
+                try
+                {
+                    var log = "/tmp/gdc-bridge.log";
+                    if (File.Exists(log) && new FileInfo(log).Length > 2_000_000) File.Delete(log);
+                    File.AppendAllText(log, $"{DateTime.Now:HH:mm:ss.fff} >> {command}\n{DateTime.Now:HH:mm:ss.fff} << {response}\n");
+                }
+                catch { }
+            }
             return response;
         }
         finally { _sendLock.Release(); }

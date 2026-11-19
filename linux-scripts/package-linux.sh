@@ -22,7 +22,7 @@ if [ ! -f "$EXT_SRC/GDCompanionExt.dll" ]; then
 fi
 cp "$HELPER_SRC/GrimDawnWineHelper.exe" "$STAGE/"; cp "$BRIDGE" "$STAGE/GrimDawnBridge.dll"; cp "$EXT_SRC/GDCompanionExt.dll" "$STAGE/"; mkdir -p "$STAGE/ext-source"; cp "$EXT_SRC/GDCompanionExt.cpp" "$EXT_SRC/build.sh" "$STAGE/ext-source/"
 for f in gdcompanion.sh install-launcher.sh uninstall-launcher.sh gdcompanion-update.py dump-exe.py export-catalog.sh export-campaign.sh dump-dbr.sh; do cp "$ROOT/linux-scripts/$f" "$STAGE/"; done
-cp "$ROOT/linux-scripts/README-LINUX-standalone.txt" "$STAGE/README-LINUX.txt"
+cp "$ROOT/linux-scripts/README-LINUX-standalone.txt" "$STAGE/README-LINUX.txt"; cp "$ROOT/docs/user-guide.md" "$STAGE/user-guide.md"; cp "$ROOT/linux-scripts/patch-bridge-build-20261113.py" "$STAGE/"
 chmod +x "$STAGE"/*.sh "$STAGE"/*.py "$STAGE/GDCompanion"
 mkdir -p "$STAGE/helper-source"; cp "$HELPER_SRC/GrimDawnWineHelper.cpp" "$HELPER_SRC/build.sh" "$STAGE/helper-source/"
 echo "$LABEL" > "$STAGE/VERSION"

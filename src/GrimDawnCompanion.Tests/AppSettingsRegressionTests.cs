@@ -26,6 +26,11 @@ internal static class AppSettingsRegressionTests
         require(repaired.AutoLoadPlugins is not null && repaired.TableLayouts is not null && repaired.GameDirectory == "/g",
             "settings: null lists in the file are repaired to empty lists, other values kept");
 
+        await File.WriteAllTextAsync(file, "{\"AutoLoadPlugins\": [\"x64/a.asi\", null], \"TableLayouts\": {\"Items\": null, \"Quests\": [null]}}");
+        var cleaned = await AppSettings.LoadAsync();
+        require(cleaned.AutoLoadPlugins.SequenceEqual(new[] { "x64/a.asi" }) && !cleaned.TableLayouts.ContainsKey("Items") && cleaned.TableLayouts["Quests"].Count == 0,
+            "settings: null entries inside lists and null layout lists are removed (they used to crash the start)");
+
         const string damaged = "{ this is not json";
         await File.WriteAllTextAsync(file, damaged);
         var fallback = await AppSettings.LoadAsync();

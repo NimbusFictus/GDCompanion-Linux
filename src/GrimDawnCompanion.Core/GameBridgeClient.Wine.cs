@@ -33,7 +33,7 @@ public sealed partial class GameBridgeClient
 
             // Spaces in the Steam path break LoadLibraryW inside Wine: load a copy from a spaceless path.
             var loadable = $"/tmp/GrimDawnBridge_{target.Pid}.dll";
-            File.Copy(bridgeDllPath, loadable, overwrite: true);
+            PlaceLoadableCopy(bridgeDllPath, loadable, target.Pid);
             var inject = await RunHelperAsync(target, helper, new[] { "inject", "Z:" + loadable.Replace('/', '\\') }, TimeSpan.FromSeconds(25), cancellationToken);
             if (inject.ExitCode != 0)
                 throw new InvalidOperationException($"Loading the bridge failed (helper exit {inject.ExitCode}): {inject.Output.Trim()}");
@@ -140,7 +140,7 @@ public sealed partial class GameBridgeClient
     public static bool IsAnyGameRunning()
     {
         try { LocateGame(); return true; }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("not running", StringComparison.Ordinal)) { return false; }
+        catch (GameNotRunningException) { return false; }
         catch (Exception) { return true; }   // a game process exists but could not be read: assume it runs
     }
 
@@ -161,7 +161,7 @@ public sealed partial class GameBridgeClient
             catch { /* process ended */ }
         }
         if (candidates.Count == 0)
-            throw new InvalidOperationException("Grim Dawn is not running (no process named \"Grim Dawn.exe\"). Start the game through Steam first.");
+            throw new GameNotRunningException("Grim Dawn is not running (no process named \"Grim Dawn.exe\"). Start the game through Steam first.");
 
         var game = candidates.FirstOrDefault(c => c.Comm.StartsWith("Grim Dawn", StringComparison.OrdinalIgnoreCase));
         if (game.Dir is null)

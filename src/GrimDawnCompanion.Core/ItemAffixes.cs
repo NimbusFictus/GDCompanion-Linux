@@ -55,19 +55,24 @@ public sealed partial class ItemAffixIndex
         if(Applicable(item) && _items.TryGetValue(item!.RecordPath,out var rules))
             foreach(var (table,itemField) in rules.OrderBy(r=>r.Table.RecordPath,StringComparer.Ordinal))
                 foreach(var link in table.Links.Where(l=>RootField(l.Key,prefix)))
-                    Visit(link.Value,$"{table.RecordPath}|{itemField}|{link.Key}",new HashSet<string>(StringComparer.OrdinalIgnoreCase),0);
+                    Visit(link.Value,$"{table.RecordPath}|{itemField}|{link.Key}",new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase),0);
         var choices=result.Values.OrderBy(a=>a.Name,StringComparer.CurrentCultureIgnoreCase).ThenBy(a=>a.Level).ThenBy(a=>a.RecordPath,StringComparer.Ordinal).ToArray();
         var duplicates=choices.GroupBy(a=>(a.Name,a.Level,a.Classification)).Where(g=>g.Count()>1)
             .SelectMany(g=>g.Select((a,i)=>(a.RecordPath,Ordinal:i+1))).ToDictionary(a=>a.RecordPath,a=>a.Ordinal);
         return new[]{AffixChoice.None}.Concat(choices.Select(a=>duplicates.TryGetValue(a.RecordPath,out var ordinal) ? a with{Variant=ordinal} : a)).ToArray();
-        void Visit(string path,string proof,HashSet<string> seen,int depth)
+        // one memo per root link: a table reached again (a diamond of shared sub-tables) is only walked again when it is reached at a SHALLOWER depth,
+        // so the work is bounded by the number of tables instead of the number of paths (a modded database used to be able to freeze the UI here)
+        void Visit(string path,string proof,Dictionary<string,int> seen,int depth)
         {
-            if(depth>12 || proof.Length>1400 || !seen.Add(path) || !_records.TryGetValue(path,out var record)) return;
+            if(depth>12 || proof.Length>1400) return;
+            if(seen.TryGetValue(path,out var best) && best<=depth) return;
+            seen[path]=depth;
+            if(!_records.TryGetValue(path,out var record)) return;
             if(record.Class=="LootRandomizer")
                 result.TryAdd(path,new(path,proof,record.Name,record.Level,record.Classification){Description=record.Description});
             else if(record.Class=="LootRandomizerTable")
                 foreach(var link in record.Links.Where(l=>l.Key.StartsWith("randomizerName",StringComparison.Ordinal)))
-                    Visit(link.Value,proof+"|"+link.Key,new(seen,StringComparer.OrdinalIgnoreCase),depth+1);
+                    Visit(link.Value,proof+"|"+link.Key,seen,depth+1);
         }
     }
     private readonly Dictionary<(string Path,bool Prefix),bool> _can=new();
@@ -83,19 +88,22 @@ public sealed partial class ItemAffixIndex
                 foreach(var (table,_) in rules)
                 {
                     foreach(var link in table.Links.Where(l=>RootField(l.Key,prefix)))
-                        if(Reaches(link.Value,new HashSet<string>(StringComparer.OrdinalIgnoreCase),0)) { found=true; break; }
+                        if(Reaches(link.Value,new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase),0)) { found=true; break; }
                     if(found) break;
                 }
             _can[(item.RecordPath,prefix)]=found;
             return found;
         }
-        bool Reaches(string path,HashSet<string> seen,int depth)
+        bool Reaches(string path,Dictionary<string,int> seen,int depth)
         {
-            if(depth>12 || !seen.Add(path) || !_records.TryGetValue(path,out var record)) return false;
+            if(depth>12) return false;
+            if(seen.TryGetValue(path,out var best) && best<=depth) return false;
+            seen[path]=depth;
+            if(!_records.TryGetValue(path,out var record)) return false;
             if(record.Class=="LootRandomizer") return true;
             if(record.Class!="LootRandomizerTable") return false;
             foreach(var link in record.Links.Where(l=>l.Key.StartsWith("randomizerName",StringComparison.Ordinal)))
-                if(Reaches(link.Value,new HashSet<string>(seen,StringComparer.OrdinalIgnoreCase),depth+1)) return true;
+                if(Reaches(link.Value,seen,depth+1)) return true;
             return false;
         }
     }
@@ -128,7 +136,7 @@ public sealed partial class ItemAffixIndex
         var tag=fields.GetValueOrDefault("lootRandomizerName","");
         var name=tags.GetValueOrDefault(tag,"");
         name=Regex.Replace(name,@"\{[^}]*\}","");
-        int.TryParse(fields.GetValueOrDefault("levelRequirement","0"),out var level);
+        int.TryParse(fields.GetValueOrDefault("levelRequirement","0").Split('.')[0],out var level);   // "20.000000" is level 20 (it used to read as 0)
         return new(path,cls,name,level,fields.GetValueOrDefault("itemClassification",""),links){Fields=cls=="LootRandomizer" ? fields : []};
     }
     [GeneratedRegex(@"^(lootName|randomizerName|prefixTableName|suffixTableName|rarePrefixTableName|rareSuffixTableName)([1-9][0-9]{0,3})$")]

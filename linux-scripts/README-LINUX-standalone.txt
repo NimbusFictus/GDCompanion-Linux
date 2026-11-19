@@ -3,7 +3,7 @@ Based on the official GDCompanion v2.3.94 (GPL-3.0). Runs Grim Dawn's companion 
 the .NET runtime is inside this folder. Only the normal 64-bit game is supported (not Steam's "x86 Legacy" launch option).
 The bridge (GrimDawnBridge.dll) is the official file with small binary patches of this fork (adapted to the game build named in VERSION, mod campaigns, respec with devotion above 100,
 bookmarks in mod campaigns); it is NOT the unmodified official file (see "Game patches").
-More detail on every feature: docs/user-guide.md in the source.
+More detail on every feature: user-guide.md in this folder.
 
 INSTALL (once)
   1. tar xzf GDCompanion-Linux-standalone-*.tar.gz, put the folder anywhere (e.g. ~/Games/GDCompanion).
@@ -50,6 +50,8 @@ MODS PAGE (experimental)
        (if the game ends during an automatic load, Auto is switched off for that plugin at the next connect).
     4. Unload: only from the MAIN MENU (Exit to Main Menu, do not quit). Select, press Unload, confirm. If the game crashes afterwards, that plugin
        does not support unloading: restart the game instead.
+  Status: tested in the game: Load now (GrimCompare, Unique Tab after vcrun2022). Unload tested once (GrimCompare: stays loaded). NOT yet tested in the game:
+  Auto (automatic loading), unloading Unique Tab, the crash guard. Treat them as experimental.
   Notes:
     - Use the Mods page OR a plugin loader, never both (every plugin would load twice). The page warns when it finds a loader.
     - GrimCompare cannot be unloaded: it pins itself in the game. Restart the game to remove it.
@@ -74,6 +76,8 @@ FILES
   GrimDawnBridge.dll           loaded into the game by the helper (patched official file)
   GrimDawnWineHelper.exe       runs in Proton, loads the bridge and relays it to 127.0.0.1:27631 (source in helper-source/)
   GDCompanionExt.dll           extension module in the game, 127.0.0.1:27632 (source in ext-source/)
+  user-guide.md                the full user guide (every page and function)
+  patch-bridge-build-20261113.py   the recipe that turns the official bridge into this fork's bridge (for game updates)
   gdcompanion.sh, install-launcher.sh, uninstall-launcher.sh   start / menu entry
   gdcompanion-update.py, dump-exe.py                            updates / bridge adaptation
   export-catalog.sh, export-campaign.sh, dump-dbr.sh            data exports for bug reports

@@ -6,7 +6,12 @@
 set -u
 cd "$(dirname "$(readlink -f "$0")")"
 HERE="$(pwd)"
-STEAMS=("$HOME/.local/share/Steam" "/mnt/data/SteamLibrary")
+STEAMS=("$HOME/.local/share/Steam" "$HOME/.steam/steam")
+# further Steam libraries (other drives): read from Steam's own list, or name one yourself:  GDC_STEAM_LIBRARY=/path/to/library ./script
+[ -n "${GDC_STEAM_LIBRARY:-}" ] && STEAMS+=("$GDC_STEAM_LIBRARY")
+for vdf in "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf" "$HOME/.steam/steam/steamapps/libraryfolders.vdf"; do
+  [ -f "$vdf" ] && while IFS= read -r lib; do STEAMS+=("$lib"); done < <(sed -n 's/.*"path"[[:space:]]*"\([^"]*\)".*/\1/p' "$vdf")
+done
 GAME=""; PFX=""; WINE=""
 for s in "${STEAMS[@]}"; do
   [ -z "$GAME" ] && [ -f "$s/steamapps/common/Grim Dawn/ArchiveTool.exe" ] && GAME="$s/steamapps/common/Grim Dawn"

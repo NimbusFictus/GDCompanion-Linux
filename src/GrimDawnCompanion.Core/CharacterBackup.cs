@@ -124,7 +124,7 @@ public static class CharacterBackup
             File.WriteAllText(Path.Combine(staging, "origin.txt"), source + "\n");
             Directory.Move(staging, target);
         }
-        finally { try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch (IOException) { } }
+        finally { try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         Prune(safeName);
         return new CharacterBackupEntry(characterName, reason, stamp, target, DirectorySize(target));
     }
@@ -145,7 +145,12 @@ public static class CharacterBackup
     {
         try
         {
-            var free = new DriveInfo(Path.GetPathRoot(Path.GetFullPath(path)) ?? "/").AvailableFreeSpace;
+            // the volume that really holds the folder (longest mount point that is a prefix), not always "/"
+            var full = Path.GetFullPath(path);
+            var drive = DriveInfo.GetDrives().Where(d => full == d.Name.TrimEnd('/') || full.StartsWith(d.Name.EndsWith('/') ? d.Name : d.Name + "/", StringComparison.Ordinal))
+                .OrderByDescending(d => d.Name.Length).FirstOrDefault();
+            if (drive is null) return;
+            var free = drive.AvailableFreeSpace;
             if (free < needed * 2 + 16 * 1024 * 1024) throw new IOException($"Not enough free disk space ({free / 1048576} MB free, about {needed * 2 / 1048576 + 16} MB needed).");
         }
         catch (ArgumentException) { /* drive not resolvable: skip the check */ }
@@ -199,17 +204,24 @@ public static class CharacterBackup
             if (Snapshot(incoming) != Snapshot(data)) throw new IOException("The copy of the backup does not match the backup (disk problem?). Nothing was changed.");
             if (Directory.Exists(origin))
             {
-                moved = origin + ".before-restore-" + stamp + "-" + Guid.NewGuid().ToString("N")[..4];
+                moved = Path.Combine(Path.GetDirectoryName(origin)!, "." + Path.GetFileName(origin) + ".before-restore-" + stamp + "-" + Guid.NewGuid().ToString("N")[..4]);   // starts with "." so the game and NewestCharacter never take it for a character
                 Directory.Move(origin, moved);
             }
             try { Directory.Move(incoming, origin); }
-            catch
+            catch (Exception ex)
             {
-                if (moved is not null && !Directory.Exists(origin)) Directory.Move(moved, origin);   // roll back
+                if (moved is not null && !Directory.Exists(origin))
+                {
+                    try { Directory.Move(moved, origin); }   // roll back
+                    catch (Exception rollback)
+                    {   // never let the second error hide the first, and say where the character is
+                        throw new IOException($"Restoring failed ({ex.Message}) and the previous character could not be put back ({rollback.Message}). It is safe in this folder: {moved}", ex);
+                    }
+                }
                 throw;
             }
         }
-        finally { try { if (Directory.Exists(incoming)) Directory.Delete(incoming, true); } catch (IOException) { } }
+        finally { try { if (Directory.Exists(incoming)) Directory.Delete(incoming, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
         return moved ?? "(there was no current folder)";
     }
 

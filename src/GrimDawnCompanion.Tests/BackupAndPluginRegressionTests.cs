@@ -30,6 +30,7 @@ internal static class BackupAndPluginRegressionTests
             var moved = CharacterBackup.Restore(first);
             require(File.ReadAllText(Path.Combine(save, "player.gdc")) == "version-one", "restore: old state is back");
             require(moved.Contains("before-restore") && File.ReadAllText(Path.Combine(moved, "player.gdc")) == "version-two", "restore: previous state kept aside");
+            require(Path.GetFileName(moved).StartsWith("._", StringComparison.Ordinal) && CharacterBackup.NewestCharacter(prefix) == tag, "restore: the moved-aside folder is hidden (starts with a dot) and is never taken for a character");
             require(!Directory.Exists(save + ".restoring-x") && !Directory.EnumerateDirectories(Path.GetDirectoryName(save)!).Any(d => d.Contains(".restoring-")), "restore: staging copy removed");
 
             // origin.txt pointing elsewhere is refused and nothing is touched

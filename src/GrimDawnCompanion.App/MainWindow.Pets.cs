@@ -42,6 +42,21 @@ public partial class MainWindow
         if (PerfectRollsStatusText is not null) PerfectRollsStatusText.Text = "";
         if (MapCrossBox is not null) MapCrossBox.IsChecked = false;
         if (MapPinsBox is not null) MapPinsBox.IsChecked = false;
-        try { await GameBridgeClient.ShutdownExtensionAsync(CancellationToken.None); } catch (Exception) { }
+        string? answer = null;
+        try { answer = await GameBridgeClient.ShutdownExtensionAsync(CancellationToken.None); } catch (Exception) { }
+        if (answer is not null && answer.StartsWith("ERROR", StringComparison.Ordinal))
+        {   // the module stays loaded and the game may still have the patches: show the truth instead of "off"
+            try
+            {
+                var state = await GameBridgeClient.ExtSwitchesAsync(CancellationToken.None);
+                if (state is not null)
+                {
+                    if (PetsInvincibleBox is not null) PetsInvincibleBox.IsChecked = state.Value.Pets;
+                    if (PerfectRollsBox is not null) PerfectRollsBox.IsChecked = state.Value.Rolls;
+                }
+            }
+            catch (Exception) { }
+            if (PerfectRollsStatusText is not null) PerfectRollsStatusText.Text = "The module could not restore the game and stays loaded: " + answer;
+        }
     }
 }

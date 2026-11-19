@@ -39,6 +39,7 @@ static void* g_original = nullptr;     // Character::IsInvincible
 static int g_slotIndex = -1;
 static char g_initError[256] = "not initialised";
 static bool g_ready = false;
+static bool ReadMem(const void* from, void* to, size_t size);
 
 static void Log(const char* format, ...)
 {
@@ -50,10 +51,19 @@ static void Log(const char* format, ...)
     std::fputc('\n', file); std::fclose(file);
 }
 
+// Threads currently running inside one of our hooks (counted on entry, uncounted on exit). The unload waits until this is 0: a thread that is blocked deep inside the game's
+// own render or roll code (and will return into the module) is invisible to an instruction-pointer check, the counter sees it.
+static std::atomic<int> g_inflight{0};
+// Manual enter/leave on purpose (no destructor): RAII would add exception-unwinding tables and pull the C++ exception runtime into this small module.
+static inline void InFlightEnter() { g_inflight.fetch_add(1, std::memory_order_acq_rel); }
+static inline void InFlightLeave() { g_inflight.fetch_sub(1, std::memory_order_acq_rel); }
+
 static bool __fastcall PetIsInvincible(const void* self)
 {
-    if (g_enabled.load(std::memory_order_relaxed)) return true;
-    return reinterpret_cast<IsInvincibleFn>(g_original)(self);
+    InFlightEnter();
+    const bool result = g_enabled.load(std::memory_order_relaxed) ? true : reinterpret_cast<IsInvincibleFn>(g_original)(self);
+    InFlightLeave();
+    return result;
 }
 
 static bool InImage(HMODULE module, const void* pointer)
@@ -78,11 +88,14 @@ static bool Init()
     int found = -1, count = 0;
     for (int i = 0; i < 700; ++i)
     {
-        if (!InImage(game, petTable[i])) break;
-        if (petTable[i] == characterInvincible) { found = i; ++count; }
+        void* entry = nullptr;
+        if (!ReadMem(&petTable[i], &entry, sizeof(entry))) break;   // never read past the end of the mapped table
+        if (!InImage(game, entry)) break;
+        if (entry == characterInvincible) { found = i; ++count; }
     }
     if (count != 1) { std::snprintf(g_initError, sizeof(g_initError), "Pet table: Character::IsInvincible found %d times", count); return false; }
-    if (playerTable[found] != playerInvincible) { std::snprintf(g_initError, sizeof(g_initError), "Player table slot %d does not hold Player::IsInvincible", found); return false; }
+    void* playerEntry = nullptr;
+    if (!ReadMem(&playerTable[found], &playerEntry, sizeof(playerEntry)) || playerEntry != playerInvincible) { std::snprintf(g_initError, sizeof(g_initError), "Player table slot %d does not hold Player::IsInvincible", found); return false; }
     g_slot = &petTable[found]; g_slotIndex = found; g_original = characterInvincible;
     std::snprintf(g_initError, sizeof(g_initError), "ok");
     Log("init ok: Pet table %p, slot %d, original %p", (void*)petTable, found, characterInvincible);
@@ -98,9 +111,16 @@ static bool WriteSlot(void* value)
     return true;
 }
 
+static const char* g_petsFail = "";
 static bool SetPets(bool on)
 {
     if (!g_ready) return false;
+    g_petsFail = "";
+    if (!on && g_enabled && *reinterpret_cast<void* volatile*>(g_slot) != reinterpret_cast<void*>(&PetIsInvincible))
+    {   // something else replaced the entry after us: putting ours back would remove its hook, and its chain still points into this module
+        g_petsFail = "the Pet table entry was hooked by something else after us; the module stays loaded";
+        return false;
+    }
     if (!WriteSlot(on ? reinterpret_cast<void*>(&PetIsInvincible) : g_original)) return false;
     g_enabled = on;
     Log("pets invincible: %s", on ? "ON" : "OFF");
@@ -178,6 +198,7 @@ static const unsigned kGameSizeOfImage = 0xAE5000, kGameTimeStamp = 0x6AF774A6;
 static const unsigned char* TargetBytes(int i) { return i < kRollCount ? kRollTargets[i].expected : kJitterTargets[i - kRollCount].expected; }
 static const char* TargetLabel(int i) { return i < kRollCount ? kRollTargets[i].label : kJitterTargets[i - kRollCount].label; }
 static unsigned char* g_rollAddress[kTotal];
+static unsigned char g_patch[kTotal][8];   // the bytes we wrote (or tried to write) at each target: a restore only touches a target that still holds exactly these
 static bool g_rollsOn = false;
 
 // Every patched function jumps to a small trampoline (allocated within +-2 GB of Game.dll so a 5-byte jump reaches it), which loads the address of our counting thunk
@@ -200,25 +221,33 @@ static bool FirstValue(void* self, int target, float* out)
 }
 template <int I> static void __fastcall RollThunk(void* self, float amount)
 {
+    InFlightEnter();
     g_rollHits[I].fetch_add(1, std::memory_order_relaxed);
-    const unsigned slot = g_rollLogCount.fetch_add(1, std::memory_order_relaxed) % 24;
+    const unsigned slot = g_rollLogCount.fetch_add(1, std::memory_order_relaxed);
+    if (slot >= 24) { reinterpret_cast<MaxFn>(g_rollMax[I])(self, amount); InFlightLeave(); return; }   // only the first 24 rolls after switching on are logged: no extra reads (Wine server calls) on loader threads afterwards
     RollEntry e{ I, amount, 0, 0, 0 };
     float before = 0; const bool had = FirstValue(self, I, &before);
     reinterpret_cast<MaxFn>(g_rollMax[I])(self, amount);
     float after = 0; if (had && FirstValue(self, I, &after)) { e.before = before; e.after = after; e.has = 1; }
     g_rollLog[slot] = e;
+    InFlightLeave();
 }
 // Jitter thunk: counts, then returns the game's own max twin (same ABI; r9 is dropped on purpose). No log, no ReadMem: this runs on loader threads for every table entry.
 template <int I> static float __fastcall JitterThunk(void* self, float value, float pct)
 {
+    InFlightEnter();
     g_rollHits[I].fetch_add(1, std::memory_order_relaxed);
-    return reinterpret_cast<JitFn>(g_rollMax[I])(self, value, pct);
+    const float result = reinterpret_cast<JitFn>(g_rollMax[I])(self, value, pct);
+    InFlightLeave();
+    return result;
 }
 // Conversion thunk: Jitter(this, pct, rng) and its max twin MaxJitter(this, pct) both return nothing; the twin ignores r8 (rng). Counts, then forwards.
 template <int I> static void __fastcall ConvThunk(void* self, float pct)
 {
+    InFlightEnter();
     g_rollHits[I].fetch_add(1, std::memory_order_relaxed);
     reinterpret_cast<MaxFn>(g_rollMax[I])(self, pct);
+    InFlightLeave();
 }
 static void* const kRollThunks[kTotal] = { (void*)&RollThunk<0>, (void*)&RollThunk<1>, (void*)&RollThunk<2>, (void*)&RollThunk<3>, (void*)&RollThunk<4>,
                                            (void*)&RollThunk<5>, (void*)&RollThunk<6>, (void*)&RollThunk<7>, (void*)&RollThunk<8>, (void*)&RollThunk<9>,
@@ -313,7 +342,16 @@ static const char* SetRolls(bool on, char* detail, size_t detailSize)
     if (!on)
     {
         unsigned char* w[kTotal]; unsigned char b[kTotal][8]; int n = 0;
-        for (int i = 0; i < kTotal; ++i) if (g_rollAddress[i]) { w[n] = g_rollAddress[i]; std::memcpy(b[n], TargetBytes(i), 8); ++n; }
+        for (int i = 0; i < kTotal; ++i)
+        {
+            if (!g_rollAddress[i]) continue;
+            if (std::memcmp(g_rollAddress[i], TargetBytes(i), 8) == 0) continue;   // already the original (an earlier partial restore got this one)
+            if (std::memcmp(g_rollAddress[i], g_patch[i], 8) != 0)
+            {   // neither ours nor the original: another tool hooked this function after us. Writing the original back would cut its hook, and its chain jumps into our trampoline.
+                std::snprintf(detail, detailSize, "%s: hooked by something else after us; the module stays loaded", TargetLabel(i)); return "HOOKED_BY_OTHER";
+            }
+            w[n] = g_rollAddress[i]; std::memcpy(b[n], TargetBytes(i), 8); ++n;
+        }
         int written = 0;
         if (n && !WriteAll(w, b, n, &written)) { std::snprintf(detail, detailSize, "could not restore (%d of %d)", written, n); return "RESTORE_FAILED"; }
         for (int i = 0; i < kTotal; ++i) g_rollAddress[i] = nullptr;
@@ -358,17 +396,23 @@ static const char* SetRolls(bool on, char* detail, size_t detailSize)
     FlushInstructionCache(GetCurrentProcess(), g_trampolines, 16 * kTotal);
     for (int i = 0; i < kTotal; ++i) g_rollHits[i] = 0;
     g_rollLogCount = 0;
-    static unsigned char patch[kTotal][8];
     for (int i = 0; i < kTotal; ++i)
     {
-        std::memcpy(patch[i], TargetBytes(i), 8);
-        patch[i][0] = 0xE9; const int rel = static_cast<int>((g_trampolines + 16 * i) - (add[i] + 5)); std::memcpy(patch[i] + 1, &rel, 4);   // jmp rel32 to the trampoline + the 3 unchanged bytes
+        std::memcpy(g_patch[i], TargetBytes(i), 8);
+        g_patch[i][0] = 0xE9; const int rel = static_cast<int>((g_trampolines + 16 * i) - (add[i] + 5)); std::memcpy(g_patch[i] + 1, &rel, 4);   // jmp rel32 to the trampoline + the 3 unchanged bytes
     }
     int done = 0;
-    if (!WriteAll(add, patch, kTotal, &done))
+    if (!WriteAll(add, g_patch, kTotal, &done))
     {
         static unsigned char orig[kTotal][8]; for (int i = 0; i < done; ++i) std::memcpy(orig[i], TargetBytes(i), 8);
-        int ignore = 0; if (done) WriteAll(add, orig, done, &ignore);   // undo the ones already written
+        int undone = 0;
+        if (done && !WriteAll(add, orig, done, &undone))
+        {   // jumps stay live: remember them so ROLLS 0 / SHUTDOWN retry the restore and the trampolines are never freed under them
+            for (int i = 0; i < done; ++i) g_rollAddress[i] = add[i];
+            g_rollsOn = true;
+            std::snprintf(detail, detailSize, "patch failed after %d of %d and the undo failed too; restore pending, module stays loaded", done, kTotal);
+            return "PATCH_FAILED_PARTIAL";
+        }
         std::snprintf(detail, detailSize, "patch failed (a game thread stayed inside a target, or %d of %d written)", done, kTotal); return "PATCH_FAILED";
     }
     for (int i = 0; i < kTotal; ++i) g_rollAddress[i] = add[i];
@@ -424,7 +468,14 @@ static void DrawMarker(void* canvas, float x, float y, int kind)
     g_rect(canvas, outer, outline); g_rect(canvas, inner, colors[kind < 0 || kind > 7 ? 1 : kind]);
 }
 
+static void MapRenderBody(void* map, void* canvas, const float* offset);
 static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* offset)
+{
+    InFlightEnter();
+    MapRenderBody(map, canvas, offset);
+    InFlightLeave();
+}
+static void MapRenderBody(void* map, void* canvas, const float* offset)
 {
     g_renderOriginal(map, canvas, offset);   // the game's own drawing (and the official radar's hook behind it) first
     Record(map, offset);
@@ -609,7 +660,7 @@ static void Handle(SOCKET client, char* line)
     {
         if (!g_ready) g_ready = Init();
         if (!g_ready) std::snprintf(answer, sizeof(answer), "ERROR %s\n", g_initError);
-        else if (!SetPets(line[5] == '1')) std::snprintf(answer, sizeof(answer), "ERROR PATCH_FAILED\n");
+        else if (!SetPets(line[5] == '1')) std::snprintf(answer, sizeof(answer), "ERROR PATCH_FAILED %s\n", g_petsFail);
         else std::snprintf(answer, sizeof(answer), "OK PETS %c\n", line[5]);
     }
     else if (!std::strcmp(line, "ROLLS 1") || !std::strcmp(line, "ROLLS 0"))
@@ -650,16 +701,20 @@ static void Handle(SOCKET client, char* line)
     }
     else if (!std::strncmp(line, "MAPPINS ", 8))
     {
+        // parse into a local list first (sscanf as before: msvcrt's, so no large float parser is linked in), then take the lock only for the copy:
+        // the render thread must never wait for the parsing
         int n = 0; const char* p = line + 8; n = static_cast<int>(std::strtol(p, const_cast<char**>(&p), 10));
-        AcquireSRWLockExclusive(&g_pinLock);
-        g_pinCount = 0;
-        while (*p && g_pinCount < 800 && g_pinCount < n)
+        static Pin tmp[800]; int count = 0;
+        while (*p && count < 800 && count < n)
         {
             while (*p == ' ' || *p == ';') ++p;
             float x = 0, z = 0; int k = 1; int used = 0;
             if (std::sscanf(p, "%f,%f,%d%n", &x, &z, &k, &used) < 3 || used <= 0) break;
-            g_pins[g_pinCount++] = { x, z, k }; p += used;
+            tmp[count++] = { x, z, k }; p += used;
         }
+        AcquireSRWLockExclusive(&g_pinLock);
+        std::memcpy(g_pins, tmp, sizeof(Pin) * count);
+        g_pinCount = count;
         ReleaseSRWLockExclusive(&g_pinLock);
         std::snprintf(answer, sizeof(answer), "OK MAPPINS %d\n", g_pinCount);
     }
@@ -719,6 +774,7 @@ static void Handle(SOCKET client, char* line)
 // (A thread that is deeper in a call that returns into the module later is covered by the wait before the check.)
 static bool ModuleIdle()
 {
+    if (g_inflight.load(std::memory_order_acquire) != 0) return false;   // a thread is inside one of our hooks (possibly blocked in the game's code that returns here)
     const unsigned char* base = reinterpret_cast<const unsigned char*>(g_self);
     const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base); const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
     const DWORD64 lo = reinterpret_cast<DWORD64>(base), hi = lo + nt->OptionalHeader.SizeOfImage;
