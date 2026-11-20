@@ -242,6 +242,39 @@ public sealed class WorldMarkerCatalogService
         return hits;
     }
 
+    /// <summary>Writes the raw index part of the compiled world map of every Levels.arc (index-resources.bin, index-gdx1.bin ...): the tables of shrines, chests and other map objects with their ids are in there. For the checklist (goal 1.20).</summary>
+    public static async Task<int> DumpMapIndexAsync(GameInstallation game, string outputDirectory, Action<string>? log = null)
+    {
+        Directory.CreateDirectory(outputDirectory);
+        var count = 0;
+        foreach (var relative in new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" })
+        {
+            var archive = Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc");
+            if (!File.Exists(archive)) continue;
+            var name = relative == "resources" ? "resources" : relative.Split('/')[0];
+            log?.Invoke($"reading {relative} ...");
+            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-index-{Guid.NewGuid():N}.map");
+            try
+            {
+                await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
+                    ArcReader.CopyFirstEntryToStream(archive, entry => entry.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), temporary);
+                await using var map = new FileStream(temporaryPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+                var head = new byte[8];
+                if (map.Read(head, 0, 8) != 8 || head[0] != (byte)'M') { log?.Invoke("  not a compiled world map, skipped"); continue; }
+                var indexEnd = checked(8 + (int)ReadU32(head, 4));
+                var index = new byte[indexEnd];
+                map.Position = 0;
+                map.ReadExactly(index, 0, indexEnd);
+                var target = Path.Combine(outputDirectory, $"index-{name}.bin");
+                await File.WriteAllBytesAsync(target, index);
+                log?.Invoke($"  {indexEnd:N0} bytes -> {target}");
+                count++;
+            }
+            finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+        }
+        return count;
+    }
+
     private static List<LevelEntry> ReadLevelTable(FileStream map)
     {
         var head = new byte[8];

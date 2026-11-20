@@ -47,6 +47,20 @@ class Program
             catch (Exception ex) { Console.Error.WriteLine("Failed: " + ex.Message); Environment.ExitCode = 1; }
             return;
         }
+        var mapIndex = Array.IndexOf(args, "--dump-map-index");
+        if (mapIndex >= 0)
+        {
+            try
+            {
+                var game = GameLocator.Locate(AppSettings.LoadAsync().GetAwaiter().GetResult().GameDirectory);
+                if (game is null) { Console.Error.WriteLine("Grim Dawn was not found."); Environment.ExitCode = 2; return; }
+                var folder = mapIndex + 1 < args.Length ? args[mapIndex + 1] : "map-index";
+                var n = WorldMarkerCatalogService.DumpMapIndexAsync(game, folder, Console.WriteLine).GetAwaiter().GetResult();
+                Console.WriteLine($"Done: {n} index file(s) written to {Path.GetFullPath(folder)}");
+            }
+            catch (Exception ex) { Console.Error.WriteLine("Failed: " + ex.Message); Environment.ExitCode = 1; }
+            return;
+        }
         var collectibles = Array.IndexOf(args, "--dump-collectibles");
         if (collectibles >= 0)
         {
