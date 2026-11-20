@@ -68,6 +68,7 @@ await Section("source and unit checks", async () =>
     ReleasePackagingRegression.Run(root, Require);
     CatalogFilterUiRegression.Run(root, Require);
     MenuWordingRegression.Run(root, Require);
+    ModsConflictRegression.Run(root, Require);
     await InternalGearLabelRegression.Run(root, Require);
     RadarPillUiRegression.Run(root, Require);
     await PositionBookmarkRegression.Run(root, Require);

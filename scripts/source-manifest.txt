@@ -118,6 +118,7 @@ src/GrimDawnCompanion.Tests/InternalGearLabelRegression.cs
 src/GrimDawnCompanion.Tests/MapIndexRegressionTests.cs
 src/GrimDawnCompanion.Tests/MasteryAuditRegression.cs
 src/GrimDawnCompanion.Tests/MenuWordingRegression.cs
+src/GrimDawnCompanion.Tests/ModsConflictRegression.cs
 src/GrimDawnCompanion.Tests/Fixtures/approved-menu-wording.md
 src/GrimDawnCompanion.Tests/MinimapGeometryRegressionTests.cs
 src/GrimDawnCompanion.Tests/NativeRadarFrameRegressionTests.cs

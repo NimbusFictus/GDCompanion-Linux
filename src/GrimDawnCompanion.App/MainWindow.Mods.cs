@@ -40,6 +40,8 @@ public partial class MainWindow
     private List<ModEntry> _modEntries = new();
     // one gate for manual Load, manual Unload and the automatic run: they must never inject at the same time
     private readonly SemaphoreSlim _modsGate = new(1, 1);
+    /// <summary>Plugins that answered 'still loaded' to an unload: a second FreeLibrary would drop the last reference and run the plugin's detach code with its hooks still in the game (GrimCompare closed the game that way, 2026-11-20). Cleared when the plugin is gone from the game.</summary>
+    private readonly HashSet<string> _unloadRefused = new(StringComparer.OrdinalIgnoreCase);
     private DispatcherTimer? _modsTimer;
 
     private void ShowMods(object sender, RoutedEventArgs e)
@@ -138,8 +140,29 @@ public partial class MainWindow
         var text = new List<string>();
         if (withLoader.Count > 0) text.Add($"A plugin loader (dinput8.dll or winmm.dll) is in: {string.Join(", ", withLoader)}. It loads the plugins of that folder when the game starts. Use either the loader or this page, not both.");
         if (auto > 0) text.Add($"{auto} plugin(s) load automatically when the companion connects (the game must be running; this happens a few seconds after it started).");
+        text.AddRange(ModConflictWarnings(_modEntries));
         ModsWarningText.Text = string.Join("\n", text);
         ModsWarningText.IsVisible = text.Count > 0;
+    }
+
+    /// <summary>Plugins that were run together in the real game and worked (the maintainer's tests 2026-11-19). Everything else is reported as untested: the app cannot see which engine functions a plugin hooks, so this is a table of what was tried, not a detection.</summary>
+    private static readonly string[] TestedTogether = { "uniquetab.asi", "gdcompare.asi" };
+
+    /// <summary>Warnings for plugins that are loaded or ticked Auto at the same time. Pure function of the list (unit tested).</summary>
+    private static List<string> ModConflictWarnings(IReadOnlyList<ModEntry> entries)
+    {
+        var warnings = new List<string>();
+        var active = entries.Where(m => !m.Unsupported && (m.Loaded || m.AutoLoad)).ToList();
+        foreach (var group in active.GroupBy(m => m.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            warnings.Add($"{group.Key} exists in {string.Join(" and ", group.Select(m => m.Folder))} and more than one copy is loaded or ticked Auto: the game can hold only one module of that name, so the second copy would not start or would clash with the first. Keep one copy.");
+        var names = active.Select(m => m.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (names.Count >= 2)
+        {
+            var untested = names.Where(n => !TestedTogether.Contains(n, StringComparer.OrdinalIgnoreCase)).ToList();
+            if (untested.Count == 0) warnings.Add("Unique Tab and GrimCompare were run together in the real game and worked.");
+            else warnings.Add($"Untested combination: {string.Join(", ", names)} are loaded or ticked Auto together. The app cannot tell whether two plugins hook the same game function; if the game crashes or a plugin misbehaves, untick Auto for the newest one and restart the game.");
+        }
+        return warnings;
     }
 
     private async void LoadSelectedMod(object sender, RoutedEventArgs e)
@@ -168,7 +191,8 @@ public partial class MainWindow
     private async void UnloadSelectedMod(object sender, RoutedEventArgs e)
     {
         if (ModsList.SelectedItem is not ModEntry mod) { ModsStatusText.Text = "Select a plugin first."; return; }
-        if (!mod.Loaded) { ModsStatusText.Text = mod.Name + " is not loaded in the running game."; return; }
+        if (!mod.Loaded) { _unloadRefused.Remove(mod.Name); ModsStatusText.Text = mod.Name + " is not loaded in the running game."; return; }
+        if (_unloadRefused.Contains(mod.Name)) { ModsStatusText.Text = mod.Name + " cannot be unloaded while the game runs (it already answered 'still loaded' once; pressing Unload again would close the game). Restart Grim Dawn to get rid of it."; return; }
         // a loaded character means a game is running: refuse, the plugin is in use there
         if (!_viewModel.IsConnected || !_bridge.SupportsUtilities)
         {
@@ -200,12 +224,14 @@ public partial class MainWindow
             ModsStatusText.Text = answer.StartsWith("OK FREEPLUGIN unloaded", StringComparison.Ordinal) && !mod.Loaded
                 ? mod.Name + " was unloaded." + (mod.AutoLoad ? "\nAuto is ticked: it will be loaded again the next time the companion connects. Untick Auto to keep it out." : "")
                 : answer.StartsWith("OK FREEPLUGIN still-loaded", StringComparison.Ordinal)
-                    ? mod.Name + " is still loaded: it keeps itself pinned in the game (GrimCompare does this) or a plugin loader holds it. It cannot be removed while the game runs: restart Grim Dawn to get rid of it."
+                    ? MarkRefused(mod.Name) + " is still loaded: it keeps itself pinned in the game (GrimCompare does this) or a plugin loader holds it. It cannot be removed while the game runs: restart Grim Dawn to get rid of it."
                     : "Not unloaded: " + answer;
         }
         catch (Exception ex) { ModsStatusText.Text = "Not possible: " + ex.Message + "\n(The game must be running.)"; }
         finally { UnloadModButton.IsEnabled = true; _modsGate.Release(); }
     }
+
+    private string MarkRefused(string name) { _unloadRefused.Add(name); return name; }
 
     /// <summary>After connecting: loads the ticked plugins that are not in the game yet. A plugin whose last automatic load did not finish (game gone) is skipped once, so a plugin that crashes the game cannot do it on every start.</summary>
     private int _autoLoadRunning;
