@@ -34,6 +34,19 @@ class Program
             Environment.ExitCode = DumpLevels(levels + 1 < args.Length ? args[levels + 1] : "levels.tsv");
             return;
         }
+        var findIds = Array.IndexOf(args, "--find-ids");
+        if (findIds >= 0 && findIds + 2 < args.Length)
+        {
+            try
+            {
+                var game = GameLocator.Locate(AppSettings.LoadAsync().GetAwaiter().GetResult().GameDirectory);
+                if (game is null) { Console.Error.WriteLine("Grim Dawn was not found."); Environment.ExitCode = 2; return; }
+                var n = WorldMarkerCatalogService.FindIdsAsync(game, args[findIds + 1].Split(',', StringSplitOptions.RemoveEmptyEntries), args[findIds + 2], Console.WriteLine).GetAwaiter().GetResult();
+                Console.WriteLine($"Done: {n} hits written to {Path.GetFullPath(args[findIds + 2])}");
+            }
+            catch (Exception ex) { Console.Error.WriteLine("Failed: " + ex.Message); Environment.ExitCode = 1; }
+            return;
+        }
         var collectibles = Array.IndexOf(args, "--dump-collectibles");
         if (collectibles >= 0)
         {

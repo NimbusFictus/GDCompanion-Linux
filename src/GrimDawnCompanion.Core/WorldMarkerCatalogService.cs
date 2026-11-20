@@ -189,6 +189,66 @@ public sealed class WorldMarkerCatalogService
         return count;
     }
 
+    private static List<LevelEntry> ReadLevelTable(byte[] all)
+    {
+        var header = all.AsSpan(0, 8);
+        if (!header[..4].SequenceEqual("MAP\t"u8)) return new List<LevelEntry>();
+        return FindLevels(all.AsSpan(0, checked(8 + (int)ReadU32(header, 4))));
+    }
+
+    /// <summary>Searches the compiled world maps for 16-byte ids (hex) and writes where they occur (level, offset, bytes around). To find out how the ids of a save file are formed (goal 1.20).</summary>
+    public static async Task<int> FindIdsAsync(GameInstallation game, IReadOnlyList<string> hexIds, string outputPath, Action<string>? log = null)
+    {
+        var patterns = new List<(string Label, byte[] Bytes)>();
+        foreach (var hex in hexIds)
+        {
+            var bytes = Convert.FromHexString(hex);
+            if (bytes.Length != 16) throw new ArgumentException("An id must be 16 bytes (32 hex digits): " + hex);
+            patterns.Add((hex + " as is", bytes));
+            var swapped = (byte[])bytes.Clone();
+            for (var g = 0; g < 16; g += 4) Array.Reverse(swapped, g, 4);
+            patterns.Add((hex + " per 4 bytes reversed", swapped));
+            var reversed = (byte[])bytes.Clone(); Array.Reverse(reversed);
+            patterns.Add((hex + " fully reversed", reversed));
+        }
+        var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
+            .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
+        var hits = 0;
+        await using var output = File.Create(outputPath);
+        await using var writer = new StreamWriter(output, new UTF8Encoding(false));
+        foreach (var archive in archives)
+        {
+            var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
+            log?.Invoke($"searching {label} ...");
+            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-find-{Guid.NewGuid():N}.map");
+            try
+            {
+                await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
+                    ArcReader.CopyFirstEntryToStream(archive, name => name.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), temporary);
+                var all = await File.ReadAllBytesAsync(temporaryPath);
+                var levels = ReadLevelTable(all);
+                foreach (var (name, bytes) in patterns)
+                {
+                    var from = 0;
+                    while (from < all.Length - 16)
+                    {
+                        var at = all.AsSpan(from).IndexOf(bytes);
+                        if (at < 0) break;
+                        var position = from + at;
+                        var level = levels.FirstOrDefault(l => position >= l.DataOffset && position < l.DataOffset + l.DataLength);
+                        var start = Math.Max(0, position - 24); var length = Math.Min(all.Length - start, 64);
+                        await writer.WriteLineAsync($"{label}\t{name}\t{(level is null ? "(not inside a level: index or other)" : level.Name + " +" + (position - level.DataOffset))}\tcontext {Convert.ToHexString(all, start, length).ToLowerInvariant()} (id starts at byte {position - start})");
+                        hits++; from = position + 1;
+                    }
+                }
+                log?.Invoke($"  hits so far: {hits}");
+            }
+            finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+        }
+        await writer.WriteLineAsync($"# {hits} hits");
+        return hits;
+    }
+
     /// <summary>Writes the level table of every Levels.arc (level path, 16-byte level id, map location record, shrine map record, optional record): the save file refers to levels by this id. For the checklist (goal 1.20).</summary>
     public static async Task<int> DumpLevelIndexAsync(GameInstallation game, string outputPath, Action<string>? log = null)
     {
