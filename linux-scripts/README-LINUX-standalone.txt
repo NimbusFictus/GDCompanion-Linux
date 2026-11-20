@@ -42,7 +42,7 @@ PERFECT ROLLS (experimental)
     3. To switch it off: untick, then re-load the character the same way.
   After a game update it reports "build differs" and changes nothing until a new package comes.
 
-CHECKLIST (lore notes, devotion shrines, one-shot chests, blueprints)
+CHECKLIST (lore notes, devotion shrines, one-shot chests, blueprints, rift gates)
   Compares the lore notes of the game with those a saved character has found (read from the character file, nothing is written). Open Item Catalog once first.
   Shrines: choose the difficulty; the two shrine lists of the save are restored and found (confirmed on one character). Blueprints and chests follow later. Only compared with one save so far.
 

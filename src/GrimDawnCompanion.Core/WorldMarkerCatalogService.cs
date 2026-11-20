@@ -274,9 +274,14 @@ public sealed class WorldMarkerCatalogService
     }
 
     /// <summary>Reads the devotion shrines of the game from the index of the compiled world maps (Levels.arc of the base game and the expansions). Every archive repeats the shrines of the ones before it; the result is merged by entity id.</summary>
-    public static IReadOnlyList<DevotionShrine> ReadDevotionShrines(string gameRoot)
+    public static IReadOnlyList<MapObject> ReadDevotionShrines(string gameRoot) => ReadMapObjects(gameRoot, "Devotion Shrines");
+
+    /// <summary>The rift gates of the game (group "Riftgates" of the same table).</summary>
+    public static IReadOnlyList<MapObject> ReadRiftGates(string gameRoot) => ReadMapObjects(gameRoot, "Riftgates");
+
+    private static IReadOnlyList<MapObject> ReadMapObjects(string gameRoot, string groupName)
     {
-        var merged = new Dictionary<string, DevotionShrine>();
+        var merged = new Dictionary<string, MapObject>();
         foreach (var relative in new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" })
         {
             var archive = Path.Combine(gameRoot, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc");
@@ -287,14 +292,14 @@ public sealed class WorldMarkerCatalogService
             var index = sink.Index;
             if (sink.Needed < 0 || index.Length < sink.Needed) continue;
             var source = relative == "resources" ? "Base Game" : relative.Split('/')[0];
-            foreach (var shrine in ParseDevotionShrines(index.AsSpan(0, sink.Needed).ToArray(), source)) merged[shrine.IdHex] = shrine;
+            foreach (var shrine in ParseObjectGroup(index.AsSpan(0, sink.Needed).ToArray(), source, groupName)) merged[shrine.IdHex] = shrine;
         }
         return merged.Values.OrderBy(s => s.LevelName, StringComparer.Ordinal).ThenBy(s => s.RecordPath, StringComparer.Ordinal).ToList();
     }
 
-    internal static List<DevotionShrine> ParseDevotionShrines(byte[] index, string source)
+    internal static List<MapObject> ParseObjectGroup(byte[] index, string source, string groupName)
     {
-        var result = new List<DevotionShrine>();
+        var result = new List<MapObject>();
         var levels = FindLevels(index).Where(l => l.LevelId.Length == 32).GroupBy(l => l.LevelId).ToDictionary(g => g.Key, g => g.First().Name);
         // chunk 17 holds the tables of map objects; the group "Devotion Shrines": u32 16, the name, u32 count, then per shrine: 16-byte id, record path, 16-byte level id, three floats
         var cursor = 8;
@@ -306,7 +311,7 @@ public sealed class WorldMarkerCatalogService
             if (type == 17)
             {
                 var data = new ReadOnlySpan<byte>(index, start, size);
-                var needle = "Devotion Shrines"u8;
+                var needle = Encoding.UTF8.GetBytes(groupName);
                 var from = 0;
                 while (from < data.Length - 40)
                 {
@@ -314,11 +319,11 @@ public sealed class WorldMarkerCatalogService
                     if (at < 0) break;
                     var p = from + at;
                     from = p + 1;
-                    if (p < 4 || ReadU32(data, p - 4) != 16) continue;
-                    var o = p + 16;
+                    if (p < 4 || ReadU32(data, p - 4) != (uint)needle.Length) continue;
+                    var o = p + needle.Length;
                     var count = ReadU32(data, o); o += 4;
                     if (count is 0 or > 2000) continue;
-                    var group = new List<DevotionShrine>();
+                    var group = new List<MapObject>();
                     var ok = true;
                     for (var i = 0; i < count && ok; i++)
                     {
@@ -330,7 +335,7 @@ public sealed class WorldMarkerCatalogService
                         if (!record.StartsWith("records/", StringComparison.OrdinalIgnoreCase)) { ok = false; break; }
                         var levelId = Convert.ToHexString(data.Slice(o, 16)).ToLowerInvariant();
                         var x = ReadF32(data, o + 16); var y = ReadF32(data, o + 20); var z = ReadF32(data, o + 24); o += 28;
-                        group.Add(new DevotionShrine(id, record, levelId, levels.GetValueOrDefault(levelId, ""), x, y, z, source));
+                        group.Add(new MapObject(id, record, levelId, levels.GetValueOrDefault(levelId, ""), x, y, z, source));
                     }
                     if (ok) result.AddRange(group);
                 }

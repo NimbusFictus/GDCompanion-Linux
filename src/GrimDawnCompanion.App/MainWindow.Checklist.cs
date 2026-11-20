@@ -12,10 +12,11 @@ public partial class MainWindow
 
     private List<(string Name, string Folder)> _checklistCharacters = new();
     private List<ChecklistRow> _checklistRows = new();
-    private IReadOnlyList<DevotionShrine>? _shrines;
+    private IReadOnlyList<MapObject>? _shrines;
+    private IReadOnlyList<MapObject>? _riftGates;
     private bool _checklistLoading;
     private IReadOnlyList<QuestTokenRecord>? _chestTokens;
-    private static readonly string[] ChecklistTypes = { "Lore notes", "Devotion shrines", "One-shot chests", "Blueprints" };
+    private static readonly string[] ChecklistTypes = { "Lore notes", "Devotion shrines", "One-shot chests", "Blueprints", "Rift gates" };
     private static readonly string[] ChecklistDifficulties = { "Normal", "Elite", "Ultimate" };
 
     private async void ShowChecklist(object sender, RoutedEventArgs e)
@@ -106,6 +107,18 @@ public partial class MainWindow
                 var unknown = save.LoreNotes.Count(f => !notes.Any(n => string.Equals(n.RecordPath.Replace('\\', '/'), f, StringComparison.OrdinalIgnoreCase)));
                 ChecklistStatusText.Text = $"Read {file}" + (unknown > 0 ? $"\n{unknown} lore note(s) of the character are not in the catalog (another game version or a mod)." : "");
             }
+            else if (ChecklistTypeBox.SelectedIndex == 4)
+            {
+                var root = _game?.RootDirectory;
+                if (string.IsNullOrEmpty(root)) { ChecklistStatusText.Text = "The game folder is not known yet. Select it in Settings."; return; }
+                ChecklistStatusText.Text = "Reading the rift gates of the game maps …";
+                _riftGates ??= await Task.Run(() => WorldMarkerCatalogService.ReadRiftGates(root));
+                _checklistRows = _riftGates.Select(g => new ChecklistRow(
+                    Tail(g.RecordPath).Replace("riftgate", "").Replace(".dbr", "").Replace('_', ' ').Trim().ToUpperInvariant(),
+                    g.LevelName.Length > 0 ? Tail(g.LevelName).Replace(".lvl", "") : g.Source,
+                    save.HasRiftGate(g.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
+                ChecklistStatusText.Text = $"Read {file}. A rift gate counts as found when its id is in the rift gate list of the character file (the list covers all difficulties).";
+            }
             else if (ChecklistTypeBox.SelectedIndex == 3)
             {
                 var header = PlayerSaveReader.ReadHeader(file);
@@ -172,8 +185,11 @@ public partial class MainWindow
         var all = _checklistRows;
         var shrines = ChecklistTypeBox.SelectedIndex == 1;
         var chests = ChecklistTypeBox.SelectedIndex == 2;
+        var gates = ChecklistTypeBox.SelectedIndex == 4;
         var done = all.Count(r => r.State != CheckState.Missing);
-        ChecklistSummaryText.Text = chests
+        ChecklistSummaryText.Text = gates
+            ? $"Rift gates: {done} of {all.Count} found."
+            : chests
             ? $"One-shot chests ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {done} of {all.Count} opened."
             : shrines
             ? $"Devotion shrines ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {all.Count(r => r.State == CheckState.Restored)} restored or cleansed and {all.Count(r => r.State == CheckState.Found)} more found only, of {all.Count} in the game. (A ruined shrine is restored, a desecrated one is cleansed.)"

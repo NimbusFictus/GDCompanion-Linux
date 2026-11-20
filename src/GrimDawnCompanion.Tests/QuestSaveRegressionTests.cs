@@ -106,6 +106,14 @@ internal static class QuestSaveRegressionTests
         var shrineLists = PlayerSaveReader.Parse(sh.ToArray()).ShrineLists;
         require(shrineLists.Count == 6 && shrineLists.Select(l => l.Count).SequenceEqual(new[] { 0, 0, 0, 0, 1, 2 }), "player save: the six shrine lists are read");
         require(shrineLists[4][0] == Convert.ToHexString(Id(10)).ToLowerInvariant() && shrineLists[5][1] == Convert.ToHexString(Id(21)).ToLowerInvariant(), "player save: shrine ids are read byte by byte");
+        // rift gates: block 6 holds the ids of the gates found (searched, whatever the layout around them)
+        var gates = new Writer(0x0BADF00Du);
+        gates.U32(0x58434447u); gates.U32(2); gates.U32(4); foreach (var c in "Test") { gates.U8((byte)c); gates.U8(0); }
+        gates.Block(2, () => { gates.U32(1); gates.U32(7); });
+        gates.Block(6, () => { gates.U32(1); gates.U32(2); foreach (var b in Id(3)) gates.U8(b); gates.U32(0); foreach (var b in Id(90)) gates.U8(b); gates.U32(3); });
+        gates.Block(10, () => { gates.U32(2); gates.U32(0); gates.U32(0); gates.U32(0); }, bareState: false);
+        var gateSave = PlayerSaveReader.Parse(gates.ToArray());
+        require(gateSave.HasRiftGate(Convert.ToHexString(Id(3))) && gateSave.HasRiftGate(Convert.ToHexString(Id(90))) && !gateSave.HasRiftGate(Convert.ToHexString(Id(50))), "player save: found rift gates are recognised by id");
         var none = new Writer(0x0BADF00Du); none.U32(0x58434447u); none.U32(2); none.U32(4); foreach (var c in "Test") { none.U8((byte)c); none.U8(0); }
         none.Block(2, () => { none.U32(1); none.U32(7); }, bareState: false);
         require(PlayerSaveReader.Parse(none.ToArray()).LoreNotes.Count == 0, "player save: a file without lore notes gives an empty list");
