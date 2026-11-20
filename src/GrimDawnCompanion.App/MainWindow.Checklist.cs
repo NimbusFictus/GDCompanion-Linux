@@ -14,7 +14,8 @@ public partial class MainWindow
     private List<ChecklistRow> _checklistRows = new();
     private IReadOnlyList<DevotionShrine>? _shrines;
     private bool _checklistLoading;
-    private static readonly string[] ChecklistTypes = { "Lore notes", "Devotion shrines" };
+    private IReadOnlyList<QuestTokenRecord>? _chestTokens;
+    private static readonly string[] ChecklistTypes = { "Lore notes", "Devotion shrines", "One-shot chests" };
     private static readonly string[] ChecklistDifficulties = { "Normal", "Elite", "Ultimate" };
 
     private async void ShowChecklist(object sender, RoutedEventArgs e)
@@ -63,12 +64,34 @@ public partial class MainWindow
 
     private void ChecklistSearchChanged(object? sender, TextChangedEventArgs e) { if (_checklistRows.Count > 0) ApplyChecklistFilter(); }
 
+    private static readonly string[] ChestWords = { "aurora", "springs", "bastion", "of", "chaos", "beronath", "bucket", "burning", "depths", "burrwitch", "rat", "den", "village", "cave", "foothills", "cultist", "summoner", "darius", "depraved", "sanctuary", "dermapteran", "desert", "dranghoul", "roguelike", "dread", "wastes", "factory", "final", "boss", "fleshshaper", "frozen", "gloomwald", "stash", "hallowed", "hill", "hidden", "wealth", "homestead", "conflagration", "hot", "jagged", "waste", "korvaak", "kraken", "lab", "spider", "lower", "crossing", "malmouth", "mine", "rover", "necropolis", "obsidian", "throne", "port", "valbury", "riggs", "ruins", "broken", "hills", "flooded", "passage", "sacrifice", "side", "area", "temple", "tomb", "heretic", "ugden", "bog", "verdant", "valley", "void", "edge", "volcanic", "warden", "wasp", "nest", "the", "gdx" };
+
+    /// <summary>DUNGEONCHESTGDX2_TOMBOFHERETIC -> "Tomb of Heretic": the token has no spaces, so the name is cut into known words (greedy); what does not fit stays as it is.</summary>
+    private static string ChestName(string token)
+    {
+        var tail = token.Contains('_') ? token[(token.IndexOf('_') + 1)..] : token;
+        var word = tail.ToLowerInvariant();
+        var parts = new List<string>();
+        var i = 0;
+        while (i < word.Length)
+        {
+            var best = ChestWords.Where(w => string.CompareOrdinal(word, i, w, 0, w.Length) == 0).OrderByDescending(w => w.Length).FirstOrDefault();
+            if (best is null) { parts.Add(word[i].ToString()); i++; continue; }
+            parts.Add(best); i += best.Length;
+        }
+        var merged = new List<string>();
+        foreach (var p in parts)
+            if (merged.Count > 0 && (p.Length == 1 && merged[^1].Length < 3 || p.All(char.IsDigit) && merged[^1].All(char.IsDigit))) merged[^1] += p; else merged.Add(p);
+        var text = string.Join(" ", merged);
+        return System.Globalization.CultureInfo.InvariantCulture.TextInfo.ToTitleCase(text).Replace(" Of ", " of ");
+    }
+
     private static string Tail(string path) => path.Replace('\\', '/').Split('/').Last();
 
     private async Task ReadChecklistAsync()
     {
         _checklistRows = new();
-        ChecklistDifficultyBox.IsVisible = ChecklistTypeBox.SelectedIndex == 1;
+        ChecklistDifficultyBox.IsVisible = ChecklistTypeBox.SelectedIndex >= 1;
         var index = ChecklistCharacterBox.SelectedIndex;
         if (index < 0 || index >= _checklistCharacters.Count) return;
         var file = Path.Combine(_checklistCharacters[index].Folder, "player.gdc");
@@ -82,6 +105,22 @@ public partial class MainWindow
                 _checklistRows = notes.Select(n => new ChecklistRow(n.Name, n.Source, save.LoreNotes.Contains(n.RecordPath.Replace('\\', '/').ToLowerInvariant()) ? CheckState.Found : CheckState.Missing, "")).ToList();
                 var unknown = save.LoreNotes.Count(f => !notes.Any(n => string.Equals(n.RecordPath.Replace('\\', '/'), f, StringComparison.OrdinalIgnoreCase)));
                 ChecklistStatusText.Text = $"Read {file}" + (unknown > 0 ? $"\n{unknown} lore note(s) of the character are not in the catalog (another game version or a mod)." : "");
+            }
+            else if (ChecklistTypeBox.SelectedIndex == 2)
+            {
+                // a one-shot chest sets a quest token DUNGEONCHEST... when it is opened; the tokens are in the quest file of the difficulty
+                var root = _game?.RootDirectory;
+                if (string.IsNullOrEmpty(root) || _game is null) { ChecklistStatusText.Text = "The game folder is not known yet. Select it in Settings."; return; }
+                ChecklistStatusText.Text = "Reading the chest tokens from the game scripts …";
+                _chestTokens ??= await new QuestTokenCatalogService().BuildAsync(_game);
+                var difficulty = ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)];
+                var questFile = Path.Combine(_checklistCharacters[index].Folder, "levels_world001.map", difficulty, "quests.gdd");
+                var opened = File.Exists(questFile) ? (await Task.Run(() => QuestSaveReader.Read(questFile))).Tokens.ToHashSet(StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                _checklistRows = _chestTokens.Where(t => t.Name.StartsWith("DUNGEONCHEST", StringComparison.OrdinalIgnoreCase))
+                    .Select(t => new ChecklistRow(ChestName(t.Name), t.Name + "  —  " + t.Source, opened.Contains(t.Name) ? CheckState.Restored : CheckState.Missing, "")).ToList();
+                ChecklistStatusText.Text = File.Exists(questFile)
+                    ? $"Read {questFile}. A chest counts as opened when its token DUNGEONCHEST… is set. The names are made from the token names (the game has no readable chest names); the list may include chests that are not on Grimtools' list."
+                    : $"This character has no quest file for {difficulty} yet.";
             }
             else
             {
@@ -113,8 +152,11 @@ public partial class MainWindow
     {
         var all = _checklistRows;
         var shrines = ChecklistTypeBox.SelectedIndex == 1;
+        var chests = ChecklistTypeBox.SelectedIndex == 2;
         var done = all.Count(r => r.State != CheckState.Missing);
-        ChecklistSummaryText.Text = shrines
+        ChecklistSummaryText.Text = chests
+            ? $"One-shot chests ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {done} of {all.Count} opened."
+            : shrines
             ? $"Devotion shrines ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {all.Count(r => r.State == CheckState.Restored)} restored or cleansed and {all.Count(r => r.State == CheckState.Found)} more found only, of {all.Count} in the game. (A ruined shrine is restored, a desecrated one is cleansed.)"
             : $"Lore notes: {done} of {all.Count} found ({(all.Count == 0 ? 0 : done * 100 / all.Count)} %). The game has {all.Count} lore note records; some may not be collectible in a normal playthrough.";
         var state = ChecklistStateBox.SelectedIndex;

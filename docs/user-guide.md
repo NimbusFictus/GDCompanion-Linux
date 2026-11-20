@@ -308,7 +308,7 @@ The **Checklist** page compares the lore notes of the game (from the item catalo
 character has found (read from `player.gdc`). It shows "found X of Y", and a list you can filter by Found or Missing and search.
 Nothing is written to the save; press **Refresh** after playing. Open **Item Catalog** once first so that the catalog is loaded.
 
-- **Lore notes** and **Devotion shrines** (choose the type; for shrines also the difficulty). Shrines come from the index of the game
+- **Lore notes**, **Devotion shrines** and **One-shot chests** (choose the type; for shrines and chests also the difficulty). A one-shot chest counts as opened when its quest token `DUNGEONCHEST…` is set in the quest file of the difficulty; the chest names are made from the token names (the game has no readable names for them), so they differ from the names on other sites and the list may contain chests that other lists do not count. Shrines come from the index of the game
   maps (67 in the game) and are compared with the shrine lists of the character file.
 - Status: lore notes were checked against one real save (the 7 notes of that character matched). Shrines: the ids in the save were found
   in the game data; the first of the two lists in the save is the shrines that are done (a ruined shrine is restored, a desecrated one is cleansed) and the
