@@ -238,6 +238,8 @@
                 <Button Classes="secondary" Content="New" Click="NewProfile" Margin="0,0,8,6"/>
                 <Button Classes="secondary" Content="Rename" Click="RenameProfile" Margin="0,0,8,6"/>
                 <Button Classes="secondary" Content="Delete" Click="DeleteProfile" Margin="0,0,8,6"/>
+                <Button Classes="secondary" Content="Import…" Click="ImportProfiles" Margin="0,0,8,6" ToolTip.Tip="Read profiles from a file (for example one that somebody sent you)."/>
+                <Button Classes="secondary" Content="Export…" Click="ExportProfile" Margin="0,0,8,6" ToolTip.Tip="Write the selected profile to a file you can share."/>
               </WrapPanel>
             </Grid>
           </Border>

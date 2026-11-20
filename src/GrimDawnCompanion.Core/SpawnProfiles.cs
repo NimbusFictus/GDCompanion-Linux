@@ -39,6 +39,66 @@ public static class SpawnProfileStore
         return [];
     }
 
+    private sealed class ExportFile
+    {
+        public string Format { get; set; } = "GDCompanion spawn profiles";
+        public int Version { get; set; } = 1;
+        public List<SpawnProfile> Profiles { get; set; } = [];
+    }
+
+    /// <summary>Writes profiles to a file that can be given to someone else (or kept as a backup) and read back with <see cref="Import"/>.</summary>
+    public static void Export(IEnumerable<SpawnProfile> profiles, string path)
+    {
+        var file = new ExportFile { Profiles = profiles.ToList() };
+        var temporary = path + ".new";
+        File.WriteAllText(temporary, JsonSerializer.Serialize(file, Options));
+        File.Move(temporary, path, true);
+    }
+
+    /// <summary>Reads profiles from a file written by Export, or from a plain list as in spawn-profiles.json. The content is checked: size, number of entries, record paths, names, quantities. Throws InvalidDataException with a plain message when the file cannot be used.</summary>
+    public static List<SpawnProfile> Import(string path)
+    {
+        var info = new FileInfo(path);
+        if (!info.Exists) throw new InvalidDataException("The file does not exist.");
+        if (info.Length > 4_000_000) throw new InvalidDataException("The file is larger than 4 MB: it is not a spawn profile file.");
+        List<SpawnProfile>? profiles;
+        try
+        {
+            var text = File.ReadAllText(path);
+            using var document = JsonDocument.Parse(text);
+            profiles = document.RootElement.ValueKind == JsonValueKind.Array
+                ? JsonSerializer.Deserialize<List<SpawnProfile>>(text, Options)
+                : JsonSerializer.Deserialize<ExportFile>(text, Options)?.Profiles;
+        }
+        catch (Exception ex) when (ex is JsonException or IOException) { throw new InvalidDataException("This is not a readable spawn profile file (" + ex.Message + ")."); }
+        if (profiles is null || profiles.Count == 0) throw new InvalidDataException("The file contains no profiles.");
+        if (profiles.Count > 200) throw new InvalidDataException("The file contains more than 200 profiles.");
+        foreach (var profile in profiles)
+        {
+            profile.Name = Clean(profile.Name, 80);
+            if (profile.Name.Length == 0) profile.Name = "Imported profile";
+            if (profile.Entries is null) profile.Entries = [];
+            if (profile.Entries.Count > 500) throw new InvalidDataException($"The profile '{profile.Name}' has more than 500 entries.");
+            for (var i = 0; i < profile.Entries.Count; i++)
+            {
+                var entry = profile.Entries[i];
+                if (entry is null || entry.RecordPath is null || !entry.RecordPath.StartsWith("records/", StringComparison.OrdinalIgnoreCase) || entry.RecordPath.Length > 300 || entry.RecordPath.Any(char.IsControl))
+                    throw new InvalidDataException($"The profile '{profile.Name}' has an entry without a valid record path (entry {i + 1}).");
+                var prefix = entry.Prefix ?? AffixChoice.None; var suffix = entry.Suffix ?? AffixChoice.None;
+                var affixed = prefix.RecordPath.Length > 0 || suffix.RecordPath.Length > 0;
+                if (entry.Quantity < 1 || entry.Quantity > (affixed ? 100 : 1000)) throw new InvalidDataException($"The profile '{profile.Name}': quantity of entry {i + 1} is outside the allowed range.");
+                profile.Entries[i] = entry with { Name = Clean(entry.Name ?? "", 120), Prefix = prefix, Suffix = suffix };
+            }
+        }
+        return profiles;
+    }
+
+    private static string Clean(string value, int max)
+    {
+        var text = new string((value ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        return text.Length > max ? text[..max] : text;
+    }
+
     public static void Save(IEnumerable<SpawnProfile> profiles)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);

@@ -141,6 +141,27 @@ internal static class QuestSaveRegressionTests
         try { FormulasReader.Parse(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }); } catch (InvalidDataException) { notFormulas = true; }
         require(notFormulas, "formulas: a foreign file is refused");
 
+        // spawn profiles: export and import
+        var tmp = Path.Combine(Path.GetTempPath(), "gdc-profile-test-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(tmp);
+        try
+        {
+            var pre = new AffixChoice("records/items/lootaffixes/prefix/x.dbr", "proof|a", "Subjugator's", 35, "Magical");
+            var original = new SpawnProfile { Name = "Pet damage", Entries = { new SpawnEntry("records/items/gearhead/a.dbr", "Hood", pre, AffixChoice.None, 1, false), new SpawnEntry("records/items/gearfeet/b.dbr", "Boots", AffixChoice.None, AffixChoice.None, 5, true) } };
+            var file = Path.Combine(tmp, "p.json");
+            SpawnProfileStore.Export(new[] { original }, file);
+            var back = SpawnProfileStore.Import(file);
+            require(back.Count == 1 && back[0].Name == "Pet damage" && back[0].Entries.Count == 2 && back[0].Entries[0].Prefix.Proof == "proof|a" && back[0].Entries[1].Quantity == 5 && back[0].Entries[1].CompleteComponent, "profiles: export and import keep names, entries, affix proofs and quantities");
+            var plain = Path.Combine(tmp, "list.json");
+            File.WriteAllText(plain, System.Text.Json.JsonSerializer.Serialize(new List<SpawnProfile> { original }));
+            require(SpawnProfileStore.Import(plain).Count == 1, "profiles: a plain list as in spawn-profiles.json is accepted");
+            bool Rejects(string json) { var f = Path.Combine(tmp, Guid.NewGuid().ToString("N") + ".json"); File.WriteAllText(f, json); try { SpawnProfileStore.Import(f); return false; } catch (InvalidDataException) { return true; } }
+            require(Rejects("not json at all"), "profiles: a file that is not JSON is refused");
+            require(Rejects("{\"Profiles\":[{\"Name\":\"x\",\"Entries\":[{\"RecordPath\":\"../../etc/passwd\",\"Name\":\"a\",\"Quantity\":1}]}]}"), "profiles: an entry with a record path outside records/ is refused");
+            require(Rejects("{\"Profiles\":[{\"Name\":\"x\",\"Entries\":[{\"RecordPath\":\"records/items/a.dbr\",\"Name\":\"a\",\"Quantity\":99999}]}]}"), "profiles: an implausible quantity is refused");
+        }
+        finally { try { Directory.Delete(tmp, true); } catch (IOException) { } }
+
         var texts = new[] { "Name one", new string('a', 100), "Objective one", "Name two", new string('b', 100), "Objective two" };
         var tasks = QuestDefinitionReader.SplitTasks(texts, 2);
         require(tasks.Count == 2 && tasks[0].Name == "Name one" && tasks[1].Name == "Name two", "quest definitions: task names are cut out of the text list");

@@ -44,6 +44,52 @@ public partial class MainWindow
         await SaveProfilesAsync();
     }
 
+    private async void ExportProfile(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.SelectedProfile is not { } profile) { await ShowDialogAsync("Select a profile first."); return; }
+        var safe = new string(profile.Name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+        var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Export spawn profile",
+            SuggestedFileName = safe + ".gdc-profile.json",
+            DefaultExtension = "json",
+            FileTypeChoices = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Spawn profile") { Patterns = new[] { "*.json" } } },
+        });
+        if (file is null) return;
+        var path = file.Path.LocalPath;
+        try { SpawnProfileStore.Export(new[] { profile }, path); SetStatus("Profile exported", $"{profile.Name} → {path}", 100); }
+        catch (Exception ex) { await ShowDialogAsync("The profile could not be written: " + ex.Message, "Export profile"); }
+    }
+
+    private async void ImportProfiles(object sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Import spawn profiles",
+            AllowMultiple = false,
+            FileTypeFilter = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Spawn profile") { Patterns = new[] { "*.json" } } },
+        });
+        if (files.Count == 0) return;
+        var path = files[0].Path.LocalPath;
+        List<SpawnProfile> imported;
+        try { imported = SpawnProfileStore.Import(path); }
+        catch (InvalidDataException ex) { await ShowDialogAsync(ex.Message, "Import profiles"); return; }
+        var known = _viewModel.Items.Select(i => i.RecordPath.Replace('\\', '/').ToLowerInvariant()).ToHashSet();
+        var unknown = known.Count == 0 ? 0 : imported.SelectMany(p => p.Entries).Count(x => !known.Contains(x.RecordPath.Replace('\\', '/').ToLowerInvariant()));
+        if (!await ShowConfirmDialogAsync($"Import {imported.Count} profile(s) with {imported.Sum(p => p.Entries.Count)} entries from\n{path}?" +
+            (unknown > 0 ? $"\n\n{unknown} entries are not in your item catalog (another game version or a mod); spawning them will fail." : "") +
+            "\n\nExisting profiles are kept; a profile with the same name gets a number.", "Import profiles")) return;
+        foreach (var profile in imported)
+        {
+            var baseName = profile.Name; var n = 2;
+            while (_viewModel.Profiles.Any(p => string.Equals(p.Name, profile.Name, StringComparison.OrdinalIgnoreCase))) profile.Name = $"{baseName} ({n++})";
+            _viewModel.Profiles.Add(profile);
+        }
+        RefreshProfilesUi(imported[0]);
+        await SaveProfilesAsync();
+        SetStatus("Profiles imported", $"{imported.Count} profile(s) from {Path.GetFileName(path)}", 100);
+    }
+
     private async void RenameProfile(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedProfile is not { } profile) return;

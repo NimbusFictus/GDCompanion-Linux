@@ -302,6 +302,14 @@ Status of this page (what was tried in the game):
 reports it as still loaded. Restart the game to remove it. If Auto is ticked, an
 unloaded plugin is loaded again at the next connect; untick Auto to keep it out.
 
+## Spawn profiles: import and export (new, Linux fork)
+
+On the **Spawn Profiles** page, **Export…** writes the selected profile to a file (`*.gdc-profile.json`) that you can keep or give to
+someone else, and **Import…** reads such a file. Imported profiles are added next to your own (a profile with the same name gets a number).
+The file is checked before it is used (size, record paths, quantities). Entries whose items are not in your catalog (another game version
+or a mod) are reported before the import. A file made by the app has affix proofs for your game build; after a game update, check the
+affixed entries before you spawn them.
+
 ## Collection checklist (new, Linux fork)
 
 The **Checklist** page compares the lore notes of the game (from the item catalog) with the lore notes a saved
