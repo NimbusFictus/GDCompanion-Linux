@@ -189,14 +189,7 @@ public sealed class WorldMarkerCatalogService
         return count;
     }
 
-    private static List<LevelEntry> ReadLevelTable(byte[] all)
-    {
-        var header = all.AsSpan(0, 8);
-        if (!header[..4].SequenceEqual("MAP\t"u8)) return new List<LevelEntry>();
-        return FindLevels(all.AsSpan(0, checked(8 + (int)ReadU32(header, 4))));
-    }
-
-    /// <summary>Searches the compiled world maps for 16-byte ids (hex) and writes where they occur (level, offset, bytes around). To find out how the ids of a save file are formed (goal 1.20).</summary>
+    /// <summary>Searches the compiled world maps for 16-byte ids (hex) and writes where they occur (level, offset, bytes around). To find out how the ids of a save file are formed (goal 1.20). The maps of the expansions are larger than 2 GB, so they are read in blocks.</summary>
     public static async Task<int> FindIdsAsync(GameInstallation game, IReadOnlyList<string> hexIds, string outputPath, Action<string>? log = null)
     {
         var patterns = new List<(string Label, byte[] Bytes)>();
@@ -225,21 +218,21 @@ public sealed class WorldMarkerCatalogService
             {
                 await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
                     ArcReader.CopyFirstEntryToStream(archive, name => name.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), temporary);
-                var all = await File.ReadAllBytesAsync(temporaryPath);
-                var levels = ReadLevelTable(all);
-                foreach (var (name, bytes) in patterns)
+                await using var map = new FileStream(temporaryPath, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20, FileOptions.SequentialScan);
+                var levels = ReadLevelTable(map);
+                const int Block = 8 << 20;
+                var buffer = new byte[Block + 15];
+                long baseOffset = 0; var carry = 0;
+                map.Position = 0;
+                while (true)
                 {
-                    var from = 0;
-                    while (from < all.Length - 16)
-                    {
-                        var at = all.AsSpan(from).IndexOf(bytes);
-                        if (at < 0) break;
-                        var position = from + at;
-                        var level = levels.FirstOrDefault(l => position >= l.DataOffset && position < l.DataOffset + l.DataLength);
-                        var start = Math.Max(0, position - 24); var length = Math.Min(all.Length - start, 64);
-                        await writer.WriteLineAsync($"{label}\t{name}\t{(level is null ? "(not inside a level: index or other)" : level.Name + " +" + (position - level.DataOffset))}\tcontext {Convert.ToHexString(all, start, length).ToLowerInvariant()} (id starts at byte {position - start})");
-                        hits++; from = position + 1;
-                    }
+                    var read = await map.ReadAsync(buffer.AsMemory(carry, Block));
+                    if (read == 0) break;
+                    var total = carry + read;
+                    foreach (var line in SearchBlock(buffer, total, carry, baseOffset, patterns, levels, label)) { await writer.WriteLineAsync(line); hits++; }
+                    var keep = Math.Min(15, total);
+                    Buffer.BlockCopy(buffer, total - keep, buffer, 0, keep);
+                    baseOffset += total - keep; carry = keep;
                 }
                 log?.Invoke($"  hits so far: {hits}");
             }
@@ -247,6 +240,43 @@ public sealed class WorldMarkerCatalogService
         }
         await writer.WriteLineAsync($"# {hits} hits");
         return hits;
+    }
+
+    private static List<LevelEntry> ReadLevelTable(FileStream map)
+    {
+        var head = new byte[8];
+        map.Position = 0;
+        if (map.Read(head, 0, 8) != 8 || head[0] != (byte)'M' || head[1] != (byte)'A' || head[2] != (byte)'P' || head[3] != (byte)'\t') return new List<LevelEntry>();
+        var indexEnd = checked(8 + (int)ReadU32(head, 4));
+        var index = new byte[indexEnd];
+        map.Position = 0;
+        map.ReadExactly(index, 0, indexEnd);
+        return FindLevels(index);
+    }
+
+    private static List<string> SearchBlock(byte[] buffer, int total, int carry, long baseOffset, List<(string Label, byte[] Bytes)> patterns, List<LevelEntry> levels, string label)
+    {
+        var lines = new List<string>();
+        var span = buffer.AsSpan(0, total);
+        foreach (var (name, bytes) in patterns)
+        {
+            var from = 0;
+            while (from <= total - 16)
+            {
+                var at = span[from..].IndexOf(bytes);
+                if (at < 0) break;
+                var index = from + at;
+                if (index + 16 > carry)   // a hit completely inside the carried-over bytes was reported by the previous block
+                {
+                    var position = baseOffset + index;
+                    var level = levels.FirstOrDefault(l => position >= l.DataOffset && position < l.DataOffset + l.DataLength);
+                    var start = Math.Max(0, index - 24); var length = Math.Min(total - start, 64);
+                    lines.Add($"{label}\t{name}\t{(level is null ? "(not inside a level: index or other)" : level.Name + " +" + (position - level.DataOffset))}\tcontext {Convert.ToHexString(span.Slice(start, length)).ToLowerInvariant()} (id starts at byte {index - start})");
+                }
+                from = index + 1;
+            }
+        }
+        return lines;
     }
 
     /// <summary>Writes the level table of every Levels.arc (level path, 16-byte level id, map location record, shrine map record, optional record): the save file refers to levels by this id. For the checklist (goal 1.20).</summary>
