@@ -113,6 +113,20 @@ internal static class QuestSaveRegressionTests
         try { PlayerSaveReader.Parse(data); } catch (InvalidDataException) { wrongPlayer = true; }
         require(wrongPlayer, "player save: a quest file is refused as a character file");
 
+        // formulas file: plain key/value format (not encrypted)
+        var ms = new MemoryStream();
+        void Str(string v) { ms.Write(BitConverter.GetBytes((uint)v.Length)); ms.Write(System.Text.Encoding.Latin1.GetBytes(v)); }
+        void U32(uint v) => ms.Write(BitConverter.GetBytes(v));
+        Str("begin_block"); U32(0xB01DFACE); Str("formulasVersion"); U32(3); Str("numEntries"); U32(2); Str("expansionStatus"); ms.WriteByte(7);
+        Str("itemName"); Str("records/items/crafting/blueprints/relic/Craft_Relic_B010.dbr"); Str("formulaRead"); U32(0);
+        Str("itemName"); Str("records/items/crafting/blueprints/other/craft_x.dbr"); Str("formulaRead"); U32(1);
+        Str("end_block"); U32(0xDEADBEEF);
+        var formulas = FormulasReader.Parse(ms.ToArray());
+        require(formulas.Count == 2 && formulas.Contains("records/items/crafting/blueprints/relic/craft_relic_b010.dbr"), "formulas: the learned blueprints are read (paths lower-cased)");
+        var notFormulas = false;
+        try { FormulasReader.Parse(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 }); } catch (InvalidDataException) { notFormulas = true; }
+        require(notFormulas, "formulas: a foreign file is refused");
+
         var texts = new[] { "Name one", new string('a', 100), "Objective one", "Name two", new string('b', 100), "Objective two" };
         var tasks = QuestDefinitionReader.SplitTasks(texts, 2);
         require(tasks.Count == 2 && tasks[0].Name == "Name one" && tasks[1].Name == "Name two", "quest definitions: task names are cut out of the text list");

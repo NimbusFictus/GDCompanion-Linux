@@ -15,7 +15,7 @@ public partial class MainWindow
     private IReadOnlyList<DevotionShrine>? _shrines;
     private bool _checklistLoading;
     private IReadOnlyList<QuestTokenRecord>? _chestTokens;
-    private static readonly string[] ChecklistTypes = { "Lore notes", "Devotion shrines", "One-shot chests" };
+    private static readonly string[] ChecklistTypes = { "Lore notes", "Devotion shrines", "One-shot chests", "Blueprints" };
     private static readonly string[] ChecklistDifficulties = { "Normal", "Elite", "Ultimate" };
 
     private async void ShowChecklist(object sender, RoutedEventArgs e)
@@ -91,7 +91,7 @@ public partial class MainWindow
     private async Task ReadChecklistAsync()
     {
         _checklistRows = new();
-        ChecklistDifficultyBox.IsVisible = ChecklistTypeBox.SelectedIndex >= 1;
+        ChecklistDifficultyBox.IsVisible = ChecklistTypeBox.SelectedIndex is 1 or 2;
         var index = ChecklistCharacterBox.SelectedIndex;
         if (index < 0 || index >= _checklistCharacters.Count) return;
         var file = Path.Combine(_checklistCharacters[index].Folder, "player.gdc");
@@ -105,6 +105,25 @@ public partial class MainWindow
                 _checklistRows = notes.Select(n => new ChecklistRow(n.Name, n.Source, save.LoreNotes.Contains(n.RecordPath.Replace('\\', '/').ToLowerInvariant()) ? CheckState.Found : CheckState.Missing, "")).ToList();
                 var unknown = save.LoreNotes.Count(f => !notes.Any(n => string.Equals(n.RecordPath.Replace('\\', '/'), f, StringComparison.OrdinalIgnoreCase)));
                 ChecklistStatusText.Text = $"Read {file}" + (unknown > 0 ? $"\n{unknown} lore note(s) of the character are not in the catalog (another game version or a mod)." : "");
+            }
+            else if (ChecklistTypeBox.SelectedIndex == 3)
+            {
+                var header = PlayerSaveReader.ReadHeader(file);
+                var formulasFile = FormulasReader.Locate(_checklistCharacters[index].Folder, header.Hardcore);
+                var blueprints = _viewModel.Items.Where(i => i.RecordPath.Contains("/crafting/blueprints/", StringComparison.OrdinalIgnoreCase)).ToList();
+                if (blueprints.Count == 0) { ChecklistStatusText.Text = "The item catalog is not loaded yet (or has no blueprints). Open Item Catalog once and try again."; ChecklistList.ItemsSource = null; ChecklistSummaryText.Text = ""; return; }
+                if (formulasFile is null) { ChecklistStatusText.Text = $"No formulas file (formulas.gst / formulas.gsh) next to the folders main and user of this character's save. The game writes it when a formula is learned and saved ({(header.Hardcore ? "hardcore: formulas.gsh" : "softcore: formulas.gst")})."; ChecklistList.ItemsSource = null; ChecklistSummaryText.Text = ""; return; }
+                var known = await Task.Run(() => FormulasReader.Read(formulasFile));
+                _checklistRows = blueprints.Select(b =>
+                {
+                    var parts = b.RecordPath.Replace('\\', '/').Split('/');
+                    var group = parts.Length > 5 ? parts[4] : "other";
+                    return new ChecklistRow(b.Name, $"{group}, {b.Source}", known.Contains(b.RecordPath.Replace('\\', '/').ToLowerInvariant()) ? CheckState.Found : CheckState.Missing, "");
+                }).ToList();
+                var unknown = known.Count(k => !blueprints.Any(b => string.Equals(b.RecordPath.Replace('\\', '/'), k, StringComparison.OrdinalIgnoreCase)));
+                ChecklistStatusText.Text = $"Read {formulasFile} ({(header.Hardcore ? "hardcore" : "softcore")}; the formulas are shared by all characters of that kind)." +
+                    $"\nThe game has {blueprints.Count} blueprint records here (including randomised and special ones), other sites count fewer." +
+                    (unknown > 0 ? $"\n{unknown} learned formula(s) are not in the catalog (another game version or a mod)." : "");
             }
             else if (ChecklistTypeBox.SelectedIndex == 2)
             {

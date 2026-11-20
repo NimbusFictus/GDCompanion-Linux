@@ -10,6 +10,27 @@ public static class PlayerSaveReader
     /// <summary>LoreNotes: record paths (lower case). ShrineLists: block 17, six lists of 16-byte entity ids (hex), two per difficulty (Normal, Elite, Ultimate): the first list is the restored shrines, the second the shrines found (a superset); confirmed on one character (a restored shrine in Wightmire, a found but not restored one in the Burial Cave).</summary>
     public sealed record PlayerCollections(IReadOnlySet<string> LoreNotes, IReadOnlyList<IReadOnlyList<string>> ShrineLists);
 
+    public sealed record PlayerHeader(string Name, string ClassTag, uint Level, bool Hardcore);
+
+    /// <summary>The header of the character file: name, class tag, level and the hardcore flag (hardcore characters use formulas.gsh).</summary>
+    public static PlayerHeader ReadHeader(string path)
+    {
+        var data = File.ReadAllBytes(path);
+        var r = new GdSaveReader(data);
+        if (r.ReadUInt32() != 0x58434447u) throw new InvalidDataException("This is not a Grim Dawn character file (wrong magic).");
+        r.ReadUInt32();                                   // file version
+        var length = r.ReadUInt32();
+        if (length > 200) throw new InvalidDataException("Implausible character name length.");
+        var chars = new byte[length * 2];
+        for (var i = 0; i < chars.Length; i++) chars[i] = r.ReadByte();
+        var name = System.Text.Encoding.Unicode.GetString(chars);
+        r.ReadByte();                                     // sex
+        var classTag = r.ReadString();
+        var level = r.ReadUInt32();
+        var hardcore = r.ReadByte() != 0;
+        return new PlayerHeader(name, classTag, level, hardcore);
+    }
+
     public static PlayerCollections Read(string path) => Parse(File.ReadAllBytes(path));
 
     public static PlayerCollections Parse(byte[] data)
