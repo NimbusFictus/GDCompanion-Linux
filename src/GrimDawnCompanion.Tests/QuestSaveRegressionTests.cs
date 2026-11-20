@@ -88,6 +88,24 @@ internal static class QuestSaveRegressionTests
         p.Block(15, () => { p.U32(1); p.U32(1); p.U32(9); }, bareState: false);
         var lore = PlayerSaveReader.Parse(p.ToArray()).LoreNotes;
         require(lore.Count == 2 && lore.Contains("records/items/loreobjects/loreobject_a.dbr") && lore.Contains("records/items/loreobjects/loreobject_b.dbr"), "player save: the lore notes block is found and read (paths lower-cased)");
+        // shrines: block 17 = version 2 and six lists of 16-byte ids (read byte by byte)
+        byte[] Id(byte seed) => Enumerable.Range(0, 16).Select(i => (byte)(seed + i * 7)).ToArray();
+        var sh = new Writer(0x0BADF00Du);
+        sh.U32(0x58434447u); sh.U32(2); sh.U32(4); foreach (var c in "Test") { sh.U8((byte)c); sh.U8(0); }
+        sh.Block(2, () => { sh.U32(1); sh.U32(7); });   // a block before it, so that a bare state precedes the shrine block as in real files
+        sh.Block(17, () =>
+        {
+            sh.U32(2);
+            foreach (var n in new[] { 0, 0, 0, 0, 1, 2 })
+            {
+                sh.U32((uint)n);
+                for (var i = 0; i < n; i++) foreach (var b in Id((byte)(n * 10 + i))) sh.U8(b);
+            }
+        });
+        sh.Block(10, () => { sh.U32(2); sh.U32(0); sh.U32(0); sh.U32(0); }, bareState: false);
+        var shrineLists = PlayerSaveReader.Parse(sh.ToArray()).ShrineLists;
+        require(shrineLists.Count == 6 && shrineLists.Select(l => l.Count).SequenceEqual(new[] { 0, 0, 0, 0, 1, 2 }), "player save: the six shrine lists are read");
+        require(shrineLists[4][0] == Convert.ToHexString(Id(10)).ToLowerInvariant() && shrineLists[5][1] == Convert.ToHexString(Id(21)).ToLowerInvariant(), "player save: shrine ids are read byte by byte");
         var none = new Writer(0x0BADF00Du); none.U32(0x58434447u); none.U32(2); none.U32(4); foreach (var c in "Test") { none.U8((byte)c); none.U8(0); }
         none.Block(2, () => { none.U32(1); none.U32(7); }, bareState: false);
         require(PlayerSaveReader.Parse(none.ToArray()).LoreNotes.Count == 0, "player save: a file without lore notes gives an empty list");

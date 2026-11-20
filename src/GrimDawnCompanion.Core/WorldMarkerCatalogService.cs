@@ -242,6 +242,104 @@ public sealed class WorldMarkerCatalogService
         return hits;
     }
 
+    /// <summary>Stops a copy after the index part of a compiled world map has arrived (the rest of the map, up to several GB, is not needed for the tables).</summary>
+    private sealed class IndexSink : Stream
+    {
+        private readonly MemoryStream _data = new();
+        private int _needed = -1;
+        public sealed class Enough : Exception { }
+        public byte[] Index => _data.ToArray();
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            _data.Write(buffer, offset, count);
+            if (_needed < 0 && _data.Length >= 8)
+            {
+                var head = _data.GetBuffer();
+                if (head[0] != (byte)'M' || head[1] != (byte)'A' || head[2] != (byte)'P') throw new InvalidDataException("Unsupported compiled world map header.");
+                _needed = checked(8 + (int)BitConverter.ToUInt32(head, 4));
+            }
+            if (_needed >= 0 && _data.Length >= _needed) throw new Enough();
+        }
+        public override void Write(ReadOnlySpan<byte> buffer) => Write(buffer.ToArray(), 0, buffer.Length);
+        public override bool CanRead => false;
+        public override bool CanSeek => false;
+        public override bool CanWrite => true;
+        public override long Length => _data.Length;
+        public override long Position { get => _data.Length; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public int Needed => _needed;
+    }
+
+    /// <summary>Reads the devotion shrines of the game from the index of the compiled world maps (Levels.arc of the base game and the expansions). Every archive repeats the shrines of the ones before it; the result is merged by entity id.</summary>
+    public static IReadOnlyList<DevotionShrine> ReadDevotionShrines(string gameRoot)
+    {
+        var merged = new Dictionary<string, DevotionShrine>();
+        foreach (var relative in new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" })
+        {
+            var archive = Path.Combine(gameRoot, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc");
+            if (!File.Exists(archive)) continue;
+            var sink = new IndexSink();
+            try { ArcReader.CopyFirstEntryToStream(archive, name => name.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), sink); }
+            catch (IndexSink.Enough) { }
+            var index = sink.Index;
+            if (sink.Needed < 0 || index.Length < sink.Needed) continue;
+            var source = relative == "resources" ? "Base Game" : relative.Split('/')[0];
+            foreach (var shrine in ParseDevotionShrines(index.AsSpan(0, sink.Needed).ToArray(), source)) merged[shrine.IdHex] = shrine;
+        }
+        return merged.Values.OrderBy(s => s.LevelName, StringComparer.Ordinal).ThenBy(s => s.RecordPath, StringComparer.Ordinal).ToList();
+    }
+
+    internal static List<DevotionShrine> ParseDevotionShrines(byte[] index, string source)
+    {
+        var result = new List<DevotionShrine>();
+        var levels = FindLevels(index).Where(l => l.LevelId.Length == 32).GroupBy(l => l.LevelId).ToDictionary(g => g.Key, g => g.First().Name);
+        // chunk 17 holds the tables of map objects; the group "Devotion Shrines": u32 16, the name, u32 count, then per shrine: 16-byte id, record path, 16-byte level id, three floats
+        var cursor = 8;
+        while (cursor <= index.Length - 8)
+        {
+            var type = ReadU32(index, cursor); var size = (int)ReadU32(index, cursor + 4);
+            var start = cursor + 8;
+            if (size < 0 || start + size > index.Length) break;
+            if (type == 17)
+            {
+                var data = new ReadOnlySpan<byte>(index, start, size);
+                var needle = "Devotion Shrines"u8;
+                var from = 0;
+                while (from < data.Length - 40)
+                {
+                    var at = data[from..].IndexOf(needle);
+                    if (at < 0) break;
+                    var p = from + at;
+                    from = p + 1;
+                    if (p < 4 || ReadU32(data, p - 4) != 16) continue;
+                    var o = p + 16;
+                    var count = ReadU32(data, o); o += 4;
+                    if (count is 0 or > 2000) continue;
+                    var group = new List<DevotionShrine>();
+                    var ok = true;
+                    for (var i = 0; i < count && ok; i++)
+                    {
+                        if (o + 16 + 4 > data.Length) { ok = false; break; }
+                        var id = Convert.ToHexString(data.Slice(o, 16)).ToLowerInvariant(); o += 16;
+                        var length = ReadU32(data, o); o += 4;
+                        if (length > 400 || o + length + 28 > data.Length) { ok = false; break; }
+                        var record = Encoding.UTF8.GetString(data.Slice(o, (int)length)).Replace('\\', '/'); o += (int)length;
+                        if (!record.StartsWith("records/", StringComparison.OrdinalIgnoreCase)) { ok = false; break; }
+                        var levelId = Convert.ToHexString(data.Slice(o, 16)).ToLowerInvariant();
+                        var x = ReadF32(data, o + 16); var y = ReadF32(data, o + 20); var z = ReadF32(data, o + 24); o += 28;
+                        group.Add(new DevotionShrine(id, record, levelId, levels.GetValueOrDefault(levelId, ""), x, y, z, source));
+                    }
+                    if (ok) result.AddRange(group);
+                }
+            }
+            cursor = start + size;
+        }
+        return result;
+    }
+
     /// <summary>Writes the raw index part of the compiled world map of every Levels.arc (index-resources.bin, index-gdx1.bin ...): the tables of shrines, chests and other map objects with their ids are in there. For the checklist (goal 1.20).</summary>
     public static async Task<int> DumpMapIndexAsync(GameInstallation game, string outputDirectory, Action<string>? log = null)
     {

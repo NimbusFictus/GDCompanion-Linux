@@ -308,8 +308,11 @@ The **Checklist** page compares the lore notes of the game (from the item catalo
 character has found (read from `player.gdc`). It shows "found X of Y", and a list you can filter by Found or Missing and search.
 Nothing is written to the save; press **Refresh** after playing. Open **Item Catalog** once first so that the catalog is loaded.
 
-- Status: lore notes only, checked against one real save (the 7 notes of that character matched). Blueprints, shrines and
-  one-shot chests follow when their place in the save file is understood.
+- **Lore notes** and **Devotion shrines** (choose the type; for shrines also the difficulty). Shrines come from the index of the game
+  maps (67 in the game) and are compared with the shrine lists of the character file.
+- Status: lore notes were checked against one real save (the 7 notes of that character matched). Shrines: the ids in the save were found
+  in the game data; which of the two lists in the save means "restored" and which "found" is a guess (the first list is shown as restored):
+  compare one shrine with the game. Blueprints and one-shot chests follow when their place in the save file is understood.
 - The game has about 315 lore note records; a few may not be collectible in a normal playthrough, so 100 % may not be reachable.
 
 ## Quest progress (new, Linux fork)

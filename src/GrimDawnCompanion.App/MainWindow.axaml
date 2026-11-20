@@ -66,7 +66,7 @@
           <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
-          <Button x:Name="ChecklistNav" Classes="nav" Content="☑   Checklist (lore notes)" Click="ShowChecklist"/>
+          <Button x:Name="ChecklistNav" Classes="nav" Content="☑   Checklist" Click="ShowChecklist"/>
           <Button x:Name="QuestsNav" Classes="nav" Content="✔   Quests (progress)" Click="ShowQuests"/>
           <Button x:Name="ModsNav" Classes="nav" Content="⧉   Mods (experimental)" Click="ShowMods"/>
           <Button x:Name="CompatibilityNav" Classes="nav" Content="✓   Compatibility" Click="ShowCompatibility"/>
@@ -541,11 +541,15 @@
             <Border Classes="card">
               <StackPanel>
                 <TextBlock Text="Collection checklist" FontWeight="SemiBold" FontSize="16"/>
-                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Shows which things a saved character has already collected. For now: lore notes. Blueprints, shrines and one-shot chests follow when their place in the save file is understood. Nothing is written to the save; press Refresh after playing."/>
+                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Shows which things a saved character has already collected: lore notes and devotion shrines. Blueprints and one-shot chests follow when their place in the save file is understood. Nothing is written to the save; press Refresh after playing."/>
                 <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ComboBox x:Name="ChecklistTypeBox" MinWidth="170" SelectionChanged="ChecklistSelectionChanged"/>
+                  <ComboBox x:Name="ChecklistDifficultyBox" MinWidth="120" SelectionChanged="ChecklistSelectionChanged"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,10,0,0">
                   <ComboBox x:Name="ChecklistCharacterBox" MinWidth="170" SelectionChanged="ChecklistSelectionChanged"/>
                   <ComboBox x:Name="ChecklistStateBox" MinWidth="150" SelectionChanged="ChecklistSelectionChanged"/>
-                  <TextBox x:Name="ChecklistSearchBox" Watermark="Search lore note" MinWidth="240" TextChanged="ChecklistSearchChanged"/>
+                  <TextBox x:Name="ChecklistSearchBox" Watermark="Search" MinWidth="240" TextChanged="ChecklistSearchChanged"/>
                   <Button Classes="secondary" Content="Refresh" Click="RefreshChecklistClick"/>
                 </StackPanel>
                 <TextBlock x:Name="ChecklistSummaryText" Margin="0,12,0,6" TextWrapping="Wrap"/>

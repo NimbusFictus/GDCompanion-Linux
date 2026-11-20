@@ -111,6 +111,9 @@ public sealed record WorldMarkerRecord(
     public string? EntityId { get; init; }
 }
 
+/// <summary>A devotion shrine of the game: the 16-byte entity id (hex) that saves refer to, its record, the level it stands in and its place.</summary>
+public sealed record DevotionShrine(string IdHex, string RecordPath, string LevelId, string LevelName, float X, float Y, float Z, string Source);
+
 public sealed record QuestTargetBinding(string QuestPath, uint TaskUid);
 public sealed record QuestSpawnLink(string RecordPath, string[] RequiredTokens, string[] ExcludedTokens);
 public sealed record QuestNavigationRecord(string RecordPath, string? DisplayName,

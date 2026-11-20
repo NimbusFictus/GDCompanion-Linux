@@ -42,9 +42,9 @@ PERFECT ROLLS (experimental)
     3. To switch it off: untick, then re-load the character the same way.
   After a game update it reports "build differs" and changes nothing until a new package comes.
 
-CHECKLIST (lore notes)
+CHECKLIST (lore notes, devotion shrines)
   Compares the lore notes of the game with those a saved character has found (read from the character file, nothing is written). Open Item Catalog once first.
-  Blueprints, shrines and chests follow later. Only compared with one save so far.
+  Shrines: choose the difficulty; which list of the save means "restored" is a guess so far. Blueprints and chests follow later. Only compared with one save so far.
 
 QUESTS (progress)
   Shows what is done, in progress or not started for every quest, read from the quest file of a saved character (nothing is written, the game need not run).

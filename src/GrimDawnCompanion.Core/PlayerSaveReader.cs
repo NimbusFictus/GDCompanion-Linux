@@ -7,7 +7,8 @@ namespace GrimDawnCompanion.Core;
 /// </summary>
 public static class PlayerSaveReader
 {
-    public sealed record PlayerCollections(IReadOnlySet<string> LoreNotes);
+    /// <summary>LoreNotes: record paths (lower case). ShrineLists: block 17, six lists of 16-byte entity ids (hex), two per difficulty (Normal, Elite, Ultimate): the first list is probably the restored shrines, the second the shrines found (a superset); not confirmed in the game.</summary>
+    public sealed record PlayerCollections(IReadOnlySet<string> LoreNotes, IReadOnlyList<IReadOnlyList<string>> ShrineLists);
 
     public static PlayerCollections Read(string path) => Parse(File.ReadAllBytes(path));
 
@@ -16,7 +17,46 @@ public static class PlayerSaveReader
         if (data.Length < 16) throw new InvalidDataException("The character file is too short.");
         var reader = new GdSaveReader(data);
         if (reader.ReadUInt32() != 0x58434447u) throw new InvalidDataException("This is not a Grim Dawn character file (wrong magic).");
-        return new PlayerCollections(FindLoreNotes(data));
+        return new PlayerCollections(FindLoreNotes(data), FindShrineLists(data));
+    }
+
+    private static IReadOnlyList<IReadOnlyList<string>> FindShrineLists(byte[] data)
+    {
+        var empty = Enumerable.Range(0, 6).Select(_ => (IReadOnlyList<string>)new List<string>()).ToList();
+        for (var p = 40; p + 16 < data.Length; p++)
+        {
+            try
+            {
+                var r = GdSaveReader.AtBareState(data, p);
+                if (r.ReadUInt32() != 17) continue;
+                var size = r.ReadBlockSize();
+                var start = r.Position;
+                if (size < 28) continue;
+                var body = r.Fork();
+                if (body.ReadUInt32() != 2) continue;      // block version
+                var lists = new List<IReadOnlyList<string>>();
+                var ok = true;
+                for (var l = 0; l < 6 && ok; l++)
+                {
+                    var count = body.ReadUInt32();
+                    if (count > 5000) { ok = false; break; }
+                    var ids = new List<string>();
+                    for (var i = 0; i < count; i++)
+                    {
+                        var id = new byte[16];
+                        for (var b = 0; b < 16; b++) id[b] = body.ReadByte();      // ids are read byte by byte (as whole numbers they come out different)
+                        ids.Add(Convert.ToHexString(id).ToLowerInvariant());
+                    }
+                    lists.Add(ids);
+                }
+                if (!ok || body.Position != start + size) continue;
+                r.SkipData(size);
+                if (!r.BareStateMatches()) continue;
+                return lists;
+            }
+            catch (InvalidDataException) { }
+        }
+        return empty;
     }
 
     private static HashSet<string> FindLoreNotes(byte[] data)
