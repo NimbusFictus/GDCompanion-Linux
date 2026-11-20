@@ -105,7 +105,11 @@ public sealed record WorldMarkerRecord(
     QuestTargetBinding[]? QuestTargets = null,
     string[]? RequiredTokens = null,
     string[]? ExcludedTokens = null,
-    bool IsSpawnArea = false);
+    bool IsSpawnArea = false)
+{
+    /// <summary>The 16-byte entity id (hex) of the placed object when the level file stores one (instance-group members, shrines, chests ...).</summary>
+    public string? EntityId { get; init; }
+}
 
 public sealed record QuestTargetBinding(string QuestPath, uint TaskUid);
 public sealed record QuestSpawnLink(string RecordPath, string[] RequiredTokens, string[] ExcludedTokens);

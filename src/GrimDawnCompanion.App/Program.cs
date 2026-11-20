@@ -34,7 +34,28 @@ class Program
             Environment.ExitCode = DumpLevels(levels + 1 < args.Length ? args[levels + 1] : "levels.tsv");
             return;
         }
+        var collectibles = Array.IndexOf(args, "--dump-collectibles");
+        if (collectibles >= 0)
+        {
+            Environment.ExitCode = DumpCollectibles(collectibles + 1 < args.Length ? args[collectibles + 1] : "collectibles.tsv");
+            return;
+        }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>Command line: GDCompanion --dump-collectibles [file]  writes the placements of devotion shrines, one-shot chests and lore notes with their entity ids (no window, changes nothing).</summary>
+    private static int DumpCollectibles(string output)
+    {
+        try
+        {
+            var game = GameLocator.Locate(AppSettings.LoadAsync().GetAwaiter().GetResult().GameDirectory);
+            if (game is null) { Console.Error.WriteLine("Grim Dawn was not found (start GDCompanion once and choose the folder in Settings)."); return 2; }
+            Console.WriteLine($"Grim Dawn: {game.RootDirectory}");
+            var n = WorldMarkerCatalogService.DumpCollectiblesAsync(game, output, Console.WriteLine).GetAwaiter().GetResult();
+            Console.WriteLine($"Done: {n:N0} placements written to {Path.GetFullPath(output)}");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("Failed: " + ex.Message); return 1; }
     }
 
     /// <summary>Command line: GDCompanion --dump-levels [file]  writes the level table of the game maps (level ids, shrine records; no window, changes nothing).</summary>

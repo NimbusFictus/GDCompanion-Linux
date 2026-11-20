@@ -154,6 +154,41 @@ public sealed class WorldMarkerCatalogService
         }
     }
 
+    /// <summary>Writes the placements of devotion shrines, one-shot chests and lore notes with their entity id (when the level file has one) and the level id. For the checklist (goal 1.20).</summary>
+    public static async Task<int> DumpCollectiblesAsync(GameInstallation game, string outputPath, Action<string>? log = null)
+    {
+        var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
+            .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
+        var count = 0;
+        await using var file = File.Create(outputPath);
+        await using var writer = new StreamWriter(file, new UTF8Encoding(false));
+        await writer.WriteLineAsync("archive\tlevel\tcategory\trecord\tentity_id\tx\ty\tz");
+        foreach (var archive in archives)
+        {
+            var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
+            log?.Invoke($"reading {label} ...");
+            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-coll-{Guid.NewGuid():N}.map");
+            try
+            {
+                List<WorldMarkerRecord> markers;
+                await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
+                {
+                    ArcReader.CopyFirstEntryToStream(archive, name => name.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), temporary);
+                    temporary.Position = 0;
+                    markers = ParsePrimaryPlacements(temporary, default, null);
+                }
+                foreach (var m in markers.Where(m => m.Category is "Devotion Shrine" or "One-Shot Chest" or "Lore Note"))
+                {
+                    await writer.WriteLineAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{label}\t{m.LevelPath}\t{m.Category}\t{m.RecordPath}\t{m.EntityId}\t{m.WorldX:0.##}\t{m.WorldY:0.##}\t{m.WorldZ:0.##}"));
+                    count++;
+                }
+                log?.Invoke($"  {count:N0} so far");
+            }
+            finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+        }
+        return count;
+    }
+
     /// <summary>Writes the level table of every Levels.arc (level path, 16-byte level id, map location record, shrine map record, optional record): the save file refers to levels by this id. For the checklist (goal 1.20).</summary>
     public static async Task<int> DumpLevelIndexAsync(GameInstallation game, string outputPath, Action<string>? log = null)
     {
@@ -350,23 +385,25 @@ public sealed class WorldMarkerCatalogService
             // placements stay aligned. Quest NPCs such as Barnabas and
             // Kasparov use this compiled-level layout.
             var candidate = ReadU32(ReadBytes(world, cursor, 4), 0);
+            string? entityId = null;
             if (candidate >= (uint)strings.Length)
             {
                 if (cursor > dataEnd - 72) return;
+                entityId = Convert.ToHexString(ReadBytes(world, cursor, 16)).ToLowerInvariant();
                 cursor += 16;
             }
             else if (cursor > dataEnd - 56) return;
 
             var placement = ReadBytes(world, cursor, 56);
             var recordIndexRaw = ReadU32(placement, 0);
-            AddPlacement(strings, recordIndexRaw, placement, 40, level, output, questRecords);
+            AddPlacement(strings, recordIndexRaw, placement, 40, level, output, questRecords, entityId);
             cursor += 56;
         }
     }
 
     private static void AddPlacement(string[] strings, uint recordIndexRaw, ReadOnlySpan<byte> placement,
         int coordinateOffset, LevelEntry level, List<WorldMarkerRecord> output,
-        IReadOnlyDictionary<string, string[]>? questRecords)
+        IReadOnlyDictionary<string, string[]>? questRecords, string? entityId = null)
     {
         if (recordIndexRaw >= (uint)strings.Length) return;
         var recordPath = strings[(int)recordIndexRaw].Replace('\\', '/');
@@ -381,7 +418,7 @@ public sealed class WorldMarkerCatalogService
         if (!float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z)) return;
         var id = $"{level.Name}|{recordPath}|{BitConverter.SingleToUInt32Bits(x):x8}|{BitConverter.SingleToUInt32Bits(z):x8}";
         output.Add(new WorldMarkerRecord(id, category, recordPath, level.Name, x, y, z, questPaths,
-            DisplayName(recordPath, category)));
+            DisplayName(recordPath, category)) { EntityId = entityId });
     }
 
     private static Dictionary<string, string[]> ReadQuestRecordAssociations(GameInstallation game, IEnumerable<string> archives,
