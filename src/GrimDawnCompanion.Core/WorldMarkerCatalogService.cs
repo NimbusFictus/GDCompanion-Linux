@@ -154,6 +154,41 @@ public sealed class WorldMarkerCatalogService
         }
     }
 
+    /// <summary>Writes the level table of every Levels.arc (level path, 16-byte level id, map location record, shrine map record, optional record): the save file refers to levels by this id. For the checklist (goal 1.20).</summary>
+    public static async Task<int> DumpLevelIndexAsync(GameInstallation game, string outputPath, Action<string>? log = null)
+    {
+        var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
+            .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
+        var count = 0;
+        await using var file = File.Create(outputPath);
+        await using var writer = new StreamWriter(file, new UTF8Encoding(false));
+        await writer.WriteLineAsync("archive\tlevel\tlevel_id\tmap_record\tshrine_record\toptional_record\tx\ty\tz");
+        foreach (var archive in archives)
+        {
+            var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
+            log?.Invoke($"reading {label} ...");
+            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-levels-{Guid.NewGuid():N}.map");
+            try
+            {
+                await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
+                    ArcReader.CopyFirstEntryToStream(archive, name => name.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), temporary);
+                using var world = new FileStream(temporaryPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                var header = ReadBytes(world, 0, 8);
+                if (!header.AsSpan(0, 4).SequenceEqual("MAP\t"u8)) { log?.Invoke("  not a compiled world map, skipped"); continue; }
+                var indexEnd = checked(8 + (int)ReadU32(header, 4));
+                var index = ReadBytes(world, 0, indexEnd);
+                foreach (var level in FindLevels(index))
+                {
+                    await writer.WriteLineAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{label}\t{level.Name}\t{level.LevelId}\t{level.MapRecord}\t{level.ShrineRecord}\t{level.OptionalRecord}\t{level.OriginX:0.#}\t{level.OriginY:0.#}\t{level.OriginZ:0.#}"));
+                    count++;
+                }
+                log?.Invoke($"  levels so far: {count:N0}");
+            }
+            finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+        }
+        return count;
+    }
+
     internal static List<WorldMarkerRecord> ParsePrimaryPlacements(byte[] world, CancellationToken cancellationToken = default,
         IReadOnlyDictionary<string, string[]>? questRecords = null)
     {
@@ -224,10 +259,11 @@ public sealed class WorldMarkerCatalogService
                     var originX = unchecked((int)ReadU32(data, cursor + 24));
                     var originY = unchecked((int)ReadU32(data, cursor + 28));
                     var originZ = unchecked((int)ReadU32(data, cursor + 32));
+                    var levelId = Convert.ToHexString(data.Slice(cursor + 36, 16)).ToLowerInvariant();   // the 16-byte level ID, the last 16 bytes of the 52-byte block
                     cursor += 52; // bounds, origin, 16-byte level ID
-                    _ = ReadIndexString(data, ref cursor); // map location record
-                    _ = ReadIndexString(data, ref cursor); // shrine map record
-                    _ = ReadIndexString(data, ref cursor); // optional record
+                    var mapRecord = ReadIndexString(data, ref cursor); // map location record
+                    var shrineRecord = ReadIndexString(data, ref cursor); // shrine map record
+                    var optionalRecord = ReadIndexString(data, ref cursor); // optional record
                     var name = ReadIndexString(data, ref cursor).Replace('\\', '/');
                     var dataOffset = (long)ReadU32(data, cursor);
                     var dataLength = (long)ReadU32(data, cursor + 4);
@@ -235,7 +271,7 @@ public sealed class WorldMarkerCatalogService
                     if (!name.EndsWith(".lvl", StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Compiled world map level path is invalid.");
                     if (seenOffsets.Add(dataOffset))
-                        result.Add(new LevelEntry(name, dataOffset, dataLength, originX, originY, originZ));
+                        result.Add(new LevelEntry(name, dataOffset, dataLength, originX, originY, originZ, levelId, mapRecord, shrineRecord, optionalRecord));
                 }
                 if (cursor != data.Length)
                     throw new InvalidDataException("Compiled world map level table has unexpected trailing data.");
@@ -446,5 +482,5 @@ public sealed class WorldMarkerCatalogService
         return result;
     }
 
-    private sealed record LevelEntry(string Name, long DataOffset, long DataLength, float OriginX, float OriginY, float OriginZ);
+    private sealed record LevelEntry(string Name, long DataOffset, long DataLength, float OriginX, float OriginY, float OriginZ, string LevelId = "", string MapRecord = "", string ShrineRecord = "", string OptionalRecord = "");
 }

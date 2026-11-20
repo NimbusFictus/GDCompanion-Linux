@@ -28,7 +28,28 @@ class Program
             Environment.ExitCode = DumpPlacements(dump + 1 < args.Length ? args[dump + 1] : "placements.tsv.gz");
             return;
         }
+        var levels = Array.IndexOf(args, "--dump-levels");
+        if (levels >= 0)
+        {
+            Environment.ExitCode = DumpLevels(levels + 1 < args.Length ? args[levels + 1] : "levels.tsv");
+            return;
+        }
         BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+    }
+
+    /// <summary>Command line: GDCompanion --dump-levels [file]  writes the level table of the game maps (level ids, shrine records; no window, changes nothing).</summary>
+    private static int DumpLevels(string output)
+    {
+        try
+        {
+            var game = GameLocator.Locate(AppSettings.LoadAsync().GetAwaiter().GetResult().GameDirectory);
+            if (game is null) { Console.Error.WriteLine("Grim Dawn was not found (start GDCompanion once and choose the folder in Settings)."); return 2; }
+            Console.WriteLine($"Grim Dawn: {game.RootDirectory}");
+            var n = WorldMarkerCatalogService.DumpLevelIndexAsync(game, output, Console.WriteLine).GetAwaiter().GetResult();
+            Console.WriteLine($"Done: {n:N0} levels written to {Path.GetFullPath(output)}");
+            return 0;
+        }
+        catch (Exception ex) { Console.Error.WriteLine("Failed: " + ex.Message); return 1; }
     }
 
     /// <summary>Command line: GDCompanion --dump-placements [file]  writes the monster and spawn-group placements of the game maps (no window, changes nothing).</summary>
