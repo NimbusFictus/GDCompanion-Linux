@@ -302,6 +302,20 @@ Status of this page (what was tried in the game):
 reports it as still loaded. Restart the game to remove it. If Auto is ticked, an
 unloaded plugin is loaded again at the next connect; untick Auto to keep it out.
 
+## Quest progress (new, Linux fork)
+
+The **Quests (progress)** page reads the quest file of a saved character (`quests.gdd`) and shows every quest
+as done, in progress or not started, with its tasks. Nothing is written to the save and the game does not have to
+run; press **Refresh** after playing, because the game saves while it runs.
+
+- Choose the character and the difficulty (Normal, Elite, Ultimate; custom campaigns are listed too).
+- Filter by kind (main, side, bounty), by state, or search for a quest, region or task.
+- Select a quest to see its tasks. The text of a task is shown while it is in progress.
+- Quests of expansions you do not own show as not started.
+- Status of this page: it reproduces the states of a real save (tasks done and in progress were checked against the
+  tokens of that save), but it has not been compared quest by quest with the game yet. After a game update the file
+  format may change; the page then says so instead of showing wrong data.
+
 ## More pages and functions
 
 - **Set items:** the details of an item that belongs to a set show the set.

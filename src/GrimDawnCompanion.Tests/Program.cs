@@ -74,6 +74,7 @@ await Section("source and unit checks", async () =>
     MasteryAuditRegression.Run(Require);
     AppVersionRegressionTests.Run(Require);
     BackupAndPluginRegressionTests.Run(Require);
+    QuestSaveRegressionTests.Run(Require);
     NativeRadarFrameRegressionTests.Run(Require);
     CharacterLevelRegressionTests.Run(root, Require);
     CharacterResourceRegressionTests.Run(root, Require);

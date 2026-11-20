@@ -66,6 +66,7 @@
           <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
+          <Button x:Name="QuestsNav" Classes="nav" Content="✔   Quests (progress)" Click="ShowQuests"/>
           <Button x:Name="ModsNav" Classes="nav" Content="⧉   Mods (experimental)" Click="ShowMods"/>
           <Button x:Name="CompatibilityNav" Classes="nav" Content="✓   Compatibility" Click="ShowCompatibility"/>
           <Button x:Name="SettingsNav" Classes="nav" Content="⚙   Settings" Click="ShowSettings"/>
@@ -534,6 +535,36 @@
 
         <!-- Settings -->
         <!-- Mods (experimental) -->
+        <ScrollViewer x:Name="QuestsPage" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,16,16">
+            <Border Classes="card">
+              <StackPanel>
+                <TextBlock Text="Quest progress" FontWeight="SemiBold" FontSize="16"/>
+                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Reads the quest file of a saved character (quests.gdd) and shows what is done, in progress or not started. Nothing is written. The game keeps saving while it runs, so press Refresh after playing."/>
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                  <ComboBox x:Name="QuestCharacterBox" MinWidth="170" SelectionChanged="QuestSelectionChanged"/>
+                  <ComboBox x:Name="QuestDifficultyBox" MinWidth="190" SelectionChanged="QuestSelectionChanged"/>
+                  <Button Classes="secondary" Content="Refresh" Click="RefreshQuestsClick"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,10,0,0">
+                  <ComboBox x:Name="QuestKindBox" MinWidth="130" SelectionChanged="QuestFilterChanged"/>
+                  <ComboBox x:Name="QuestStateBox" MinWidth="150" SelectionChanged="QuestFilterChanged"/>
+                  <TextBox x:Name="QuestSearchBox" Watermark="Search quest, region or task" MinWidth="260" TextChanged="QuestSearchChanged"/>
+                </StackPanel>
+                <TextBlock x:Name="QuestSummaryText" Margin="0,12,0,6" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>
+                <ListBox x:Name="QuestList" MinHeight="220" MaxHeight="420" SelectionChanged="QuestRowSelected">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Display}" Margin="0,2"/>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+                <SelectableTextBlock x:Name="QuestDetailText" Margin="0,12,0,0" TextWrapping="Wrap"/>
+                <SelectableTextBlock x:Name="QuestStatusText" Margin="0,10,0,0" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
         <ScrollViewer x:Name="ModsPage" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,16,16">
             <Border Classes="card">

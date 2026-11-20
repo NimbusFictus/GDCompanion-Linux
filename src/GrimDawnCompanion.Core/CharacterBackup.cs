@@ -53,6 +53,24 @@ public static class CharacterBackup
             }
     }
 
+    /// <summary>All characters with a player.gdc, newest first: (name, folder).</summary>
+    public static IReadOnlyList<(string Name, string Folder)> AllCharacters(string? winePrefix, string? homeDirectory = null)
+    {
+        var list = new List<(string Name, string Folder, DateTime Written)>();
+        foreach (var root in SaveRoots(winePrefix, homeDirectory))
+            foreach (var mode in new[] { "main", "user" })
+            {
+                var modeDir = Path.Combine(root, mode);
+                if (!Directory.Exists(modeDir)) continue;
+                foreach (var dir in Directory.EnumerateDirectories(modeDir, "_*"))
+                {
+                    var file = Path.Combine(dir, "player.gdc");
+                    if (File.Exists(file)) list.Add((Path.GetFileName(dir)[1..], dir, File.GetLastWriteTimeUtc(file)));
+                }
+            }
+        return list.OrderByDescending(x => x.Written).Select(x => (x.Name, x.Folder)).ToList();
+    }
+
     /// <summary>Name of the character whose player.gdc was written last (= the one played most recently).</summary>
     public static string? NewestCharacter(string? winePrefix, string? homeDirectory = null)
     {

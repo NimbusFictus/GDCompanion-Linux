@@ -107,6 +107,7 @@ src/GrimDawnCompanion.Tests/BackupLegacyNameRegressionTests.cs
 src/GrimDawnCompanion.Tests/ItemSearchRegressionTests.cs
 src/GrimDawnCompanion.Tests/LinuxBuildVersionRegressionTests.cs
 src/GrimDawnCompanion.Tests/BackupAndPluginRegressionTests.cs
+src/GrimDawnCompanion.Tests/QuestSaveRegressionTests.cs
 src/GrimDawnCompanion.Tests/CatalogFilterUiRegression.cs
 src/GrimDawnCompanion.Tests/CatalogFirstRunRegression.cs
 src/GrimDawnCompanion.Tests/CharacterLevelRegressionTests.cs
@@ -177,4 +178,7 @@ src/GrimDawnWineHelper/GrimDawnWineHelper.exe
 src/GrimDawnWineHelper/build.sh
 src/GrimDawnCompanion.Tests/WpfSource.cs
 src/GrimDawnCompanion.App/MainWindow.Mods.cs
+src/GrimDawnCompanion.App/MainWindow.Quests.cs
 src/GrimDawnCompanion.Core/GameBridgeClient.Mods.cs
+src/GrimDawnCompanion.Core/GdSaveFormat.cs
+src/GrimDawnCompanion.Core/QuestDefinitions.cs

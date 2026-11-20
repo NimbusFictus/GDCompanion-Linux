@@ -42,6 +42,11 @@ PERFECT ROLLS (experimental)
     3. To switch it off: untick, then re-load the character the same way.
   After a game update it reports "build differs" and changes nothing until a new package comes.
 
+QUESTS (progress)
+  Shows what is done, in progress or not started for every quest, read from the quest file of a saved character (nothing is written, the game need not run).
+  Choose the character and the difficulty, filter by kind or state, select a quest for its tasks. Press Refresh after playing (the game saves while it runs).
+  New and only compared with one save so far: report it if a state looks wrong.
+
 MODS PAGE (experimental)
   Loads a mod plugin (.asi) into the running game without a plugin loader (no dinput8.dll / winmm.dll, no launch option).
     1. Copy the .asi file (plus its own files) into the game's x64 or compat folder. File name without spaces or special characters.
