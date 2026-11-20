@@ -97,7 +97,7 @@ public partial class MainWindow
                     s.LevelName.Length > 0 ? Tail(s.LevelName).Replace(".lvl", "") : s.Source,
                     restored.Contains(s.IdHex) ? CheckState.Restored : found.Contains(s.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
                 var unknown = restored.Concat(found).Distinct().Count(id => !_shrines.Any(s => s.IdHex == id));
-                ChecklistStatusText.Text = $"Read {file}. Which of the two lists in the save is \"restored\" and which \"found\" is a guess (the first list is shown as restored); compare one shrine with the game." +
+                ChecklistStatusText.Text = $"Read {file}. Restored = the first list of the save, found = the second (confirmed on one character)." +
                     (unknown > 0 ? $"\n{unknown} shrine(s) of the character are not in the game data (another game version or a mod)." : "");
             }
         }

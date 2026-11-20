@@ -7,7 +7,7 @@ namespace GrimDawnCompanion.Core;
 /// </summary>
 public static class PlayerSaveReader
 {
-    /// <summary>LoreNotes: record paths (lower case). ShrineLists: block 17, six lists of 16-byte entity ids (hex), two per difficulty (Normal, Elite, Ultimate): the first list is probably the restored shrines, the second the shrines found (a superset); not confirmed in the game.</summary>
+    /// <summary>LoreNotes: record paths (lower case). ShrineLists: block 17, six lists of 16-byte entity ids (hex), two per difficulty (Normal, Elite, Ultimate): the first list is the restored shrines, the second the shrines found (a superset); confirmed on one character (a restored shrine in Wightmire, a found but not restored one in the Burial Cave).</summary>
     public sealed record PlayerCollections(IReadOnlySet<string> LoreNotes, IReadOnlyList<IReadOnlyList<string>> ShrineLists);
 
     public static PlayerCollections Read(string path) => Parse(File.ReadAllBytes(path));
