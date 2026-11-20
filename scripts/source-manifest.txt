@@ -178,7 +178,9 @@ src/GrimDawnWineHelper/GrimDawnWineHelper.exe
 src/GrimDawnWineHelper/build.sh
 src/GrimDawnCompanion.Tests/WpfSource.cs
 src/GrimDawnCompanion.App/MainWindow.Mods.cs
+src/GrimDawnCompanion.App/MainWindow.Checklist.cs
 src/GrimDawnCompanion.App/MainWindow.Quests.cs
 src/GrimDawnCompanion.Core/GameBridgeClient.Mods.cs
 src/GrimDawnCompanion.Core/GdSaveFormat.cs
 src/GrimDawnCompanion.Core/QuestDefinitions.cs
+src/GrimDawnCompanion.Core/PlayerSaveReader.cs

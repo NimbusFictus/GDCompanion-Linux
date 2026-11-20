@@ -86,6 +86,29 @@ public sealed class GdSaveReader
     }
 
     public bool AtEnd => Position + 4 > _data.Length;
+
+    private GdSaveReader(byte[] data, uint[] table, uint state, int position) { _data = data; _table = table; _state = state; Position = position; }
+
+    /// <summary>A reader positioned at a bare state in the middle of a file (the raw value there becomes the state). The table is derived from the file seed as usual.</summary>
+    public static GdSaveReader AtBareState(byte[] data, int position)
+    {
+        var whole = new GdSaveReader(data);
+        if (position + 4 > data.Length) throw new InvalidDataException("Position outside the file.");
+        return new GdSaveReader(data, whole._table, BitConverter.ToUInt32(data, position), position + 4);
+    }
+
+    /// <summary>An independent copy of this reader (same position and state).</summary>
+    public GdSaveReader Fork() => new(_data, _table, _state, Position);
+
+    /// <summary>Steps over block data, keeping the state right.</summary>
+    public void SkipData(int size)
+    {
+        Need(size);
+        for (var i = 0; i < size; i++) Transform(_data[Position++]);
+    }
+
+    /// <summary>True when the bare state that follows equals the state tracked so far (it does after a flat block). Does not move.</summary>
+    public bool BareStateMatches() => Position + 4 <= _data.Length && BitConverter.ToUInt32(_data, Position) == _state;
 }
 
 public enum QuestTaskState { Unknown, NotStarted, InProgress, Completed }

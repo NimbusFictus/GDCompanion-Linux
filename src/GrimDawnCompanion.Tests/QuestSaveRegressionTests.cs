@@ -3,7 +3,7 @@ using GrimDawnCompanion.Core;
 /// <summary>Quest file reader (goal 1.21) on a synthetic encrypted file that follows the format rules: state, blocks with a size read without changing the state, bare states.</summary>
 internal static class QuestSaveRegressionTests
 {
-    private sealed class Writer
+    internal sealed class Writer
     {
         private readonly List<byte> _out = new();
         private readonly uint[] _table = new uint[256];
@@ -79,6 +79,21 @@ internal static class QuestSaveRegressionTests
         var rejectedShort = false;
         try { QuestSaveReader.Parse(data[..(data.Length / 2)]); } catch (InvalidDataException) { rejectedShort = true; }
         require(rejectedShort, "quest save: a cut-off file is refused with a clear error, not a crash");
+
+        // character file: a lore note block (kind 12) between other blocks is found, a file without one gives an empty list
+        var p = new Writer(0x0BADF00Du);
+        p.U32(0x58434447u); p.U32(2); p.U32(4); foreach (var c in "Test") { p.U8((byte)c); p.U8(0); }
+        p.Block(2, () => { p.U32(1); p.U32(7); });
+        p.Block(12, () => { p.U32(1); p.U32(2); p.Str("records/items/loreobjects/loreobject_a.dbr"); p.Str("Records/Items/LoreObjects/loreobject_b.dbr"); });
+        p.Block(15, () => { p.U32(1); p.U32(1); p.U32(9); }, bareState: false);
+        var lore = PlayerSaveReader.Parse(p.ToArray()).LoreNotes;
+        require(lore.Count == 2 && lore.Contains("records/items/loreobjects/loreobject_a.dbr") && lore.Contains("records/items/loreobjects/loreobject_b.dbr"), "player save: the lore notes block is found and read (paths lower-cased)");
+        var none = new Writer(0x0BADF00Du); none.U32(0x58434447u); none.U32(2); none.U32(4); foreach (var c in "Test") { none.U8((byte)c); none.U8(0); }
+        none.Block(2, () => { none.U32(1); none.U32(7); }, bareState: false);
+        require(PlayerSaveReader.Parse(none.ToArray()).LoreNotes.Count == 0, "player save: a file without lore notes gives an empty list");
+        var wrongPlayer = false;
+        try { PlayerSaveReader.Parse(data); } catch (InvalidDataException) { wrongPlayer = true; }
+        require(wrongPlayer, "player save: a quest file is refused as a character file");
 
         var texts = new[] { "Name one", new string('a', 100), "Objective one", "Name two", new string('b', 100), "Objective two" };
         var tasks = QuestDefinitionReader.SplitTasks(texts, 2);

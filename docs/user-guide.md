@@ -302,6 +302,16 @@ Status of this page (what was tried in the game):
 reports it as still loaded. Restart the game to remove it. If Auto is ticked, an
 unloaded plugin is loaded again at the next connect; untick Auto to keep it out.
 
+## Collection checklist (new, Linux fork)
+
+The **Checklist** page compares the lore notes of the game (from the item catalog) with the lore notes a saved
+character has found (read from `player.gdc`). It shows "found X of Y", and a list you can filter by Found or Missing and search.
+Nothing is written to the save; press **Refresh** after playing. Open **Item Catalog** once first so that the catalog is loaded.
+
+- Status: lore notes only, checked against one real save (the 7 notes of that character matched). Blueprints, shrines and
+  one-shot chests follow when their place in the save file is understood.
+- The game has about 315 lore note records; a few may not be collectible in a normal playthrough, so 100 % may not be reachable.
+
 ## Quest progress (new, Linux fork)
 
 The **Quests (progress)** page reads the quest file of a saved character (`quests.gdd`) and shows every quest
