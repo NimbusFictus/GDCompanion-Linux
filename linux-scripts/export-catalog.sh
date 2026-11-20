@@ -1,7 +1,7 @@
 #!/bin/bash
 # One command: collects everything needed to check the item catalog completely.
 #   bash export-catalog.sh
-# Creates in the current folder:   catalog.json (the app's catalog)   items-dbr.tar.gz (all item records, zero values removed, a few MB)
+# Creates in the current folder:   catalog.json (the app's catalog)   items-dbr.tar.gz (all item and skill records, zero values removed, a few MB)
 # Attach both files to a bug report on the project's issue tracker. Takes 2-5 minutes (the game databases are unpacked through Wine).
 set -u
 cd "$(dirname "$(readlink -f "$0")")"
@@ -37,7 +37,7 @@ NOISE='^(bitmap|mesh|dropSound|dropSound3D|dropSoundWater|hitSound|swipeSound|we
 RED=/tmp/gdc-export-reduced; rm -rf "$RED"; mkdir -p "$RED"
 for d in "$OUT"/A*; do
   n=$(basename "$d")
-  ( cd "$d" && find records/items records/storyelements records/endlessdungeon records/sandbox -name '*.dbr' 2>/dev/null ) | while IFS= read -r f; do
+  ( cd "$d" && find records/items records/skills records/storyelements records/endlessdungeon records/sandbox -name '*.dbr' 2>/dev/null ) | while IFS= read -r f; do
     mkdir -p "$RED/$n/$(dirname "$f")"
     grep -v -E ',(0|0\.0+),$' "$d/$f" | grep -v -E "$NOISE" > "$RED/$n/$f"
   done
