@@ -311,8 +311,8 @@ Nothing is written to the save; press **Refresh** after playing. Open **Item Cat
 - **Lore notes** and **Devotion shrines** (choose the type; for shrines also the difficulty). Shrines come from the index of the game
   maps (67 in the game) and are compared with the shrine lists of the character file.
 - Status: lore notes were checked against one real save (the 7 notes of that character matched). Shrines: the ids in the save were found
-  in the game data; the first of the two lists in the save is the restored shrines and the second the found ones (confirmed on one
-  character: restored in Wightmire, found but not restored in the Burial Cave). Blueprints and one-shot chests follow when their place in the save file is understood.
+  in the game data; the first of the two lists in the save is the shrines that are done (a ruined shrine is restored, a desecrated one is cleansed) and the
+  second the shrines that were found (confirmed on one character: the desecrated shrine in Wightmire is cleansed, the ruined one in the Burial Cave only found). Blueprints and one-shot chests follow when their place in the save file is understood.
 - The game has about 315 lore note records; a few may not be collectible in a normal playthrough, so 100 % may not be reachable.
 
 ## Quest progress (new, Linux fork)

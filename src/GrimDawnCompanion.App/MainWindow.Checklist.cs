@@ -97,7 +97,7 @@ public partial class MainWindow
                     s.LevelName.Length > 0 ? Tail(s.LevelName).Replace(".lvl", "") : s.Source,
                     restored.Contains(s.IdHex) ? CheckState.Restored : found.Contains(s.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
                 var unknown = restored.Concat(found).Distinct().Count(id => !_shrines.Any(s => s.IdHex == id));
-                ChecklistStatusText.Text = $"Read {file}. Restored = the first list of the save, found = the second (confirmed on one character)." +
+                ChecklistStatusText.Text = $"Read {file}. Restored or cleansed = the first list of the save, found = the second (confirmed on one character)." +
                     (unknown > 0 ? $"\n{unknown} shrine(s) of the character are not in the game data (another game version or a mod)." : "");
             }
         }
@@ -115,7 +115,7 @@ public partial class MainWindow
         var shrines = ChecklistTypeBox.SelectedIndex == 1;
         var done = all.Count(r => r.State != CheckState.Missing);
         ChecklistSummaryText.Text = shrines
-            ? $"Devotion shrines ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {all.Count(r => r.State == CheckState.Restored)} restored and {all.Count(r => r.State == CheckState.Found)} more found, of {all.Count} in the game."
+            ? $"Devotion shrines ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {all.Count(r => r.State == CheckState.Restored)} restored or cleansed and {all.Count(r => r.State == CheckState.Found)} more found only, of {all.Count} in the game. (A ruined shrine is restored, a desecrated one is cleansed.)"
             : $"Lore notes: {done} of {all.Count} found ({(all.Count == 0 ? 0 : done * 100 / all.Count)} %). The game has {all.Count} lore note records; some may not be collectible in a normal playthrough.";
         var state = ChecklistStateBox.SelectedIndex;
         var term = (ChecklistSearchBox.Text ?? "").Trim();
