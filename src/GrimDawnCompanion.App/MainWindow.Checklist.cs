@@ -113,11 +113,12 @@ public partial class MainWindow
                 if (string.IsNullOrEmpty(root)) { ChecklistStatusText.Text = "The game folder is not known yet. Select it in Settings."; return; }
                 ChecklistStatusText.Text = "Reading the rift gates of the game maps …";
                 _riftGates ??= await Task.Run(() => WorldMarkerCatalogService.ReadRiftGates(root));
+                var activatedGates = save.ActivatedRiftGates;
                 _checklistRows = _riftGates.Select(g => new ChecklistRow(
                     Tail(g.RecordPath).Replace("riftgate", "").Replace(".dbr", "").Replace('_', ' ').Trim().ToUpperInvariant(),
                     g.LevelName.Length > 0 ? Tail(g.LevelName).Replace(".lvl", "") : g.Source,
-                    save.HasRiftGate(g.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
-                ChecklistStatusText.Text = $"Read {file}. A rift gate counts as found when its id is in the rift gate list of the character file (the list covers all difficulties).";
+                    activatedGates.Contains(g.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
+                ChecklistStatusText.Text = $"Read {file}. A rift gate counts as activated when its id is in the third list of the rift gate block of the character file (the first two lists hold all gates).";
             }
             else if (ChecklistTypeBox.SelectedIndex == 3)
             {
@@ -188,7 +189,7 @@ public partial class MainWindow
         var gates = ChecklistTypeBox.SelectedIndex == 4;
         var done = all.Count(r => r.State != CheckState.Missing);
         ChecklistSummaryText.Text = gates
-            ? $"Rift gates: {done} of {all.Count} found."
+            ? $"Rift gates: {done} of {all.Count} activated."
             : chests
             ? $"One-shot chests ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {done} of {all.Count} opened."
             : shrines

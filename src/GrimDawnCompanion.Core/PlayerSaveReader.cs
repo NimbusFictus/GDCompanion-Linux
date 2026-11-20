@@ -8,10 +8,11 @@ namespace GrimDawnCompanion.Core;
 public static class PlayerSaveReader
 {
     /// <summary>LoreNotes: record paths (lower case). ShrineLists: block 17, six lists of 16-byte entity ids (hex), two per difficulty (Normal, Elite, Ultimate): the first list is the restored shrines, the second the shrines found (a superset); confirmed on one character (a restored shrine in Wightmire, a found but not restored one in the Burial Cave).</summary>
-    public sealed record PlayerCollections(IReadOnlySet<string> LoreNotes, IReadOnlyList<IReadOnlyList<string>> ShrineLists, byte[] RiftgateData)
+    public sealed record PlayerCollections(IReadOnlySet<string> LoreNotes, IReadOnlyList<IReadOnlyList<string>> ShrineLists, IReadOnlyList<IReadOnlyList<string>> RiftGateLists)
     {
-        /// <summary>True when the 16-byte id (hex) occurs in the rift gate block (block 6) of the character file.</summary>
-        public bool HasRiftGate(string idHex) => RiftgateData.Length >= 16 && RiftgateData.AsSpan().IndexOf(Convert.FromHexString(idHex)) >= 0;
+        /// <summary>The rift gates the character has activated: the third list of block 6 (the first two hold all gates of the game; checked on three saves: 5, 6 and 3 activated gates).</summary>
+        public IReadOnlySet<string> ActivatedRiftGates => RiftGateLists.Count >= 3 ? RiftGateLists[2].ToHashSet() : new HashSet<string>();
+        public bool HasRiftGate(string idHex) => ActivatedRiftGates.Contains(idHex);
     }
 
     public sealed record PlayerHeader(string Name, string ClassTag, uint Level, bool Hardcore);
@@ -42,12 +43,13 @@ public static class PlayerSaveReader
         if (data.Length < 16) throw new InvalidDataException("The character file is too short.");
         var reader = new GdSaveReader(data);
         if (reader.ReadUInt32() != 0x58434447u) throw new InvalidDataException("This is not a Grim Dawn character file (wrong magic).");
-        return new PlayerCollections(FindLoreNotes(data), FindShrineLists(data), FindBlockBytes(data, 6));
+        return new PlayerCollections(FindLoreNotes(data), FindIdLists(data, 17, 2, 6), FindIdLists(data, 6, 1, 3));
     }
 
-    /// <summary>The decoded bytes of the first correctly framed block of a kind (bytes read one by one, as ids and strings are).</summary>
-    private static byte[] FindBlockBytes(byte[] data, uint kind)
+    /// <summary>A block that consists of a version and a fixed number of lists of 16-byte ids (shrines: kind 17, version 2, six lists; rift gates: kind 6, version 1, three lists).</summary>
+    private static IReadOnlyList<IReadOnlyList<string>> FindIdLists(byte[] data, uint kind, uint version, int listCount)
     {
+        var empty = Enumerable.Range(0, listCount).Select(_ => (IReadOnlyList<string>)new List<string>()).ToList();
         for (var p = 40; p + 16 < data.Length; p++)
         {
             try
@@ -55,36 +57,13 @@ public static class PlayerSaveReader
                 var r = GdSaveReader.AtBareState(data, p);
                 if (r.ReadUInt32() != kind) continue;
                 var size = r.ReadBlockSize();
-                if (size < 8) continue;
-                var body = r.Fork();
-                var bytes = new byte[size];
-                for (var i = 0; i < size; i++) bytes[i] = body.ReadByte();
-                r.SkipData(size);
-                if (!r.BareStateMatches()) continue;
-                return bytes;
-            }
-            catch (InvalidDataException) { }
-        }
-        return Array.Empty<byte>();
-    }
-
-    private static IReadOnlyList<IReadOnlyList<string>> FindShrineLists(byte[] data)
-    {
-        var empty = Enumerable.Range(0, 6).Select(_ => (IReadOnlyList<string>)new List<string>()).ToList();
-        for (var p = 40; p + 16 < data.Length; p++)
-        {
-            try
-            {
-                var r = GdSaveReader.AtBareState(data, p);
-                if (r.ReadUInt32() != 17) continue;
-                var size = r.ReadBlockSize();
                 var start = r.Position;
-                if (size < 28) continue;
+                if (size < 4 + 4 * listCount) continue;
                 var body = r.Fork();
-                if (body.ReadUInt32() != 2) continue;      // block version
+                if (body.ReadUInt32() != version) continue;      // block version
                 var lists = new List<IReadOnlyList<string>>();
                 var ok = true;
-                for (var l = 0; l < 6 && ok; l++)
+                for (var l = 0; l < listCount && ok; l++)
                 {
                     var count = body.ReadUInt32();
                     if (count > 5000) { ok = false; break; }
