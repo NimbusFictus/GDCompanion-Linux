@@ -653,6 +653,7 @@ static const int kHlMax = 400, kHlBytes = 0x500;
 static unsigned char g_hlData[kHlMax][kHlBytes];
 static uintptr_t g_hlAddr[kHlMax];
 static int g_hlCount = 0;
+static uintptr_t g_hlVtable = 0;
 static char g_hlClass[96] = "";
 
 static void* FindObjectTable(const char* cls)
@@ -675,7 +676,7 @@ static void HlScan(SOCKET client, const char* cls)
 {
     char line[300];
     for (const char* c = cls; *c; ++c) if (!((*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_')) { Reply(client, "ERROR bad class name\nEND\n"); return; }
-    void* table = FindObjectTable(cls);
+    void* table = FindObjectTable(cls); g_hlVtable = reinterpret_cast<uintptr_t>(table);
     if (!table) { std::snprintf(line, sizeof(line), "ERROR no object table exported for class %s\nEND\n", cls); Reply(client, line); return; }
     g_hlCount = 0; std::snprintf(g_hlClass, sizeof(g_hlClass), "%s", cls);
     SYSTEM_INFO info; GetSystemInfo(&info);
@@ -736,6 +737,25 @@ static void HlDiff(SOCKET client)
             Reply(client, text);
         }
         std::memcpy(g_hlData[i], now, kHlBytes);
+    }
+    // every call: which objects carry the highlight (+0x474) or outline (+0x475) byte right now, and whether the object is still alive (first qword unchanged since the scan)
+    {
+        char text[2000]; text[0] = 0; int on = 0;
+        for (int i = 0; i < g_hlCount; ++i)
+        {
+            unsigned char cur[16];
+            if (!ReadMem(reinterpret_cast<const void*>(g_hlAddr[i]), cur, 16)) continue;
+            unsigned char f[2] = {0, 0};
+            ReadMem(reinterpret_cast<const void*>(g_hlAddr[i] + 0x474), f, 2);
+            bool alive = *reinterpret_cast<uintptr_t*>(cur) == g_hlVtable;
+            if (f[0] || f[1] || !alive)
+            {
+                char item[96]; std::snprintf(item, sizeof(item), "FLAGS %p 474=%02X 475=%02X %s\n", reinterpret_cast<void*>(g_hlAddr[i]), f[0], f[1], alive ? "" : "(object gone: vtable overwritten)");
+                if (std::strlen(text) + std::strlen(item) + 2 < sizeof(text)) std::strcat(text, item);
+                ++on;
+            }
+        }
+        if (on) Reply(client, text);
     }
     std::snprintf(line, sizeof(line), "HLDIFF class=%s objects=%d changed=%d (shown %d) unreadable=%d\nEND\n", g_hlClass, g_hlCount, changedObjects, shown, unreadable);
     Reply(client, line);
