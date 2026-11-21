@@ -9,6 +9,7 @@
 //   FREEPLUGIN <name>.asi   (Mods page: unloads a plugin that was loaded into the game)
 //   ROLLS 1 | ROLLS 0 | ROLLS ?   | ROLLSTATS   (Perfect Rolls, see below; ROLLSTATS counts the calls of each patched function)
 //   MAPWATCH <table rva> <render rva> | MAPWATCH 0 | MAPSTATS | MAPDRAW <pins 0/1> <cross 0/1> | MAPPINS <n> x,z,k;x,z,k;...
+//   HLSCAN <ClassName> | HLDIFF   (hover probe, read-only, see below)
 //
 // Map render watch/draw: replaces the render entry of the map widget's function table by a wrapper that calls the original (so the official radar hook keeps working), counts calls per map
 // object, and - only when switched on - draws small markers on the big map (M) with the game's own canvas functions.
@@ -641,6 +642,105 @@ static void Probe(SOCKET client, uintptr_t tableRva)
     std::snprintf(line, sizeof(line), "SCANNED %llu MB, objects found: %d\nEND\n", scanned >> 20, hits > 12 ? 12 : hits); Reply(client, line);
 }
 
+
+// ---- hover probe (read-only, 1.22) -----------------------------------------------------------------------------------------------------------------
+// HLSCAN <Class> looks through the committed memory of the game for objects of that class (first 8 bytes = the class's Object table, looked up by exported name in
+// Game.dll or Engine.dll, e.g. Destructible, FixedItemContainer, FixedItemBlastContainer, FixedItem) and keeps a copy of the first 0x500 bytes of up to 400 of them.
+// HLDIFF reads them again and reports every object whose bytes changed since the last HLSCAN/HLDIFF (offset: old -> new), then keeps the new bytes as the base.
+// Use: HLSCAN, put the mouse over one object (wall, chest, stump), HLDIFF, move the mouse away, HLDIFF. The hovered object shows which bytes the game sets for the
+// highlight. Nothing is hooked, nothing is written; a read that fails is simply skipped.
+static const int kHlMax = 400, kHlBytes = 0x500;
+static unsigned char g_hlData[kHlMax][kHlBytes];
+static uintptr_t g_hlAddr[kHlMax];
+static int g_hlCount = 0;
+static char g_hlClass[96] = "";
+
+static void* FindObjectTable(const char* cls)
+{
+    char name[200];
+    const char* modules[] = { "Game.dll", "Engine.dll" };
+    for (int m = 0; m < 2; ++m)
+    {
+        HMODULE module = GetModuleHandleA(modules[m]);
+        if (!module) continue;
+        std::snprintf(name, sizeof(name), "??_7%s@GAME@@6BObject@1@@", cls);
+        if (void* p = reinterpret_cast<void*>(GetProcAddress(module, name))) return p;
+        std::snprintf(name, sizeof(name), "??_7%s@GAME@@6B@", cls);
+        if (void* p = reinterpret_cast<void*>(GetProcAddress(module, name))) return p;
+    }
+    return nullptr;
+}
+
+static void HlScan(SOCKET client, const char* cls)
+{
+    char line[300];
+    for (const char* c = cls; *c; ++c) if (!((*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_')) { Reply(client, "ERROR bad class name\nEND\n"); return; }
+    void* table = FindObjectTable(cls);
+    if (!table) { std::snprintf(line, sizeof(line), "ERROR no object table exported for class %s\nEND\n", cls); Reply(client, line); return; }
+    g_hlCount = 0; std::snprintf(g_hlClass, sizeof(g_hlClass), "%s", cls);
+    SYSTEM_INFO info; GetSystemInfo(&info);
+    unsigned char* address = static_cast<unsigned char*>(info.lpMinimumApplicationAddress);
+    MEMORY_BASIC_INFORMATION region; unsigned long long scanned = 0; int total = 0;
+    static unsigned char chunk[1 << 20];
+    while (address < static_cast<unsigned char*>(info.lpMaximumApplicationAddress) && VirtualQuery(address, &region, sizeof(region)) == sizeof(region))
+    {
+        const bool readable = region.State == MEM_COMMIT && !(region.Protect & (PAGE_GUARD | PAGE_NOACCESS)) &&
+            (region.Protect & (PAGE_READONLY | PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+        if (readable && region.Type != MEM_IMAGE)   // objects live on the heap; the vtable itself and code sit in the images
+        {
+            for (size_t done = 0; done < region.RegionSize; done += sizeof(chunk))
+            {
+                const size_t size = (region.RegionSize - done) < sizeof(chunk) ? region.RegionSize - done : sizeof(chunk);
+                unsigned char* base = static_cast<unsigned char*>(region.BaseAddress) + done;
+                if (!ReadMem(base, chunk, size)) continue;
+                scanned += size;
+                for (size_t i = 0; i + 8 <= size; i += 8)
+                {
+                    if (*reinterpret_cast<uintptr_t*>(chunk + i) != reinterpret_cast<uintptr_t>(table)) continue;
+                    const unsigned char* object = base + i;
+                    if (object >= chunk && object < chunk + sizeof(chunk)) continue;   // our own buffer
+                    ++total;
+                    if (g_hlCount < kHlMax && ReadMem(object, g_hlData[g_hlCount], kHlBytes)) g_hlAddr[g_hlCount++] = reinterpret_cast<uintptr_t>(object);
+                }
+            }
+        }
+        address = static_cast<unsigned char*>(region.BaseAddress) + region.RegionSize;
+    }
+    int flag474 = 0, flag475 = 0;
+    for (int i = 0; i < g_hlCount; ++i) { if (g_hlData[i][0x474]) ++flag474; if (g_hlData[i][0x475]) ++flag475; }
+    std::snprintf(line, sizeof(line), "HLSCAN class=%s table=%p found=%d kept=%d scanned=%llu MB, flag+0x474 set on %d, flag+0x475 set on %d\nEND\n",
+                  cls, table, total, g_hlCount, scanned >> 20, flag474, flag475);
+    Reply(client, line);
+    Log("hover probe scan: %s found=%d kept=%d", cls, total, g_hlCount);
+}
+
+static void HlDiff(SOCKET client)
+{
+    char line[400];
+    if (g_hlCount == 0) { Reply(client, "ERROR run HLSCAN <Class> first\nEND\n"); return; }
+    int changedObjects = 0, unreadable = 0, shown = 0;
+    static unsigned char now[kHlBytes];
+    for (int i = 0; i < g_hlCount; ++i)
+    {
+        if (!ReadMem(reinterpret_cast<const void*>(g_hlAddr[i]), now, kHlBytes)) { ++unreadable; continue; }
+        if (std::memcmp(now, g_hlData[i], kHlBytes) == 0) continue;
+        ++changedObjects;
+        if (shown < 12)
+        {
+            ++shown;
+            std::snprintf(line, sizeof(line), "CHANGED %p (%s)", reinterpret_cast<void*>(g_hlAddr[i]), g_hlClass);
+            char text[1400]; std::snprintf(text, sizeof(text), "%s\n", line);
+            int listed = 0;
+            for (int o = 0; o < kHlBytes && listed < 24; ++o)
+                if (now[o] != g_hlData[i][o]) { char item[48]; std::snprintf(item, sizeof(item), "  +0x%X: %02X -> %02X\n", o, g_hlData[i][o], now[o]); if (std::strlen(text) + std::strlen(item) + 2 < sizeof(text)) std::strcat(text, item); ++listed; }
+            Reply(client, text);
+        }
+        std::memcpy(g_hlData[i], now, kHlBytes);
+    }
+    std::snprintf(line, sizeof(line), "HLDIFF class=%s objects=%d changed=%d (shown %d) unreadable=%d\nEND\n", g_hlClass, g_hlCount, changedObjects, shown, unreadable);
+    Reply(client, line);
+}
+
 static void Reply(SOCKET client, const char* text)
 {
     int left = static_cast<int>(std::strlen(text));
@@ -733,6 +833,8 @@ static void Handle(SOCKET client, char* line)
         ReleaseSRWLockShared(&g_statLock);
         std::strcat(text, "END\n"); Reply(client, text); return;
     }
+    else if (!std::strncmp(line, "HLSCAN ", 7)) { HlScan(client, line + 7); return; }
+    else if (!std::strcmp(line, "HLDIFF")) { HlDiff(client); return; }
     else if (!std::strncmp(line, "PROBE ", 6))
     {
         const unsigned long long rva = std::strtoull(line + 6, nullptr, 16);
