@@ -9,8 +9,8 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 18;
-    /// <summary>Oldest catalog file still loaded. Schema 17 lacks the pet list only: the Pets page asks for a catalog rebuild instead of forcing one at start.</summary>
+    public const int CurrentSchema = 19;
+    /// <summary>Oldest catalog file still loaded. Schema 17 lacks the pet list (18) and the skill names (19): the pages that need them ask for a catalog rebuild instead of forcing one at start.</summary>
     public const int MinimumSchema = 17;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
@@ -196,6 +196,10 @@ public sealed partial class CatalogService
             ProxyNodes = proxyNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             LootNodes = lootNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             Pets = PetCatalogReader.Build(petSkillList.Values, petCreatures, skillNames, masteryNames),
+            // display names of the skills a character can have (masteries, devotion, item skills): used to name the skills of a character file
+            SkillNames = skillNames.Where(p => p.Value.Length > 0 && !p.Value.EndsWith(".dbr", StringComparison.Ordinal)
+                    && (p.Key.StartsWith("records/skills/playerclass", StringComparison.Ordinal) || p.Key.StartsWith("records/skills/devotion/", StringComparison.Ordinal) || p.Key.StartsWith("records/skills/itemskills", StringComparison.Ordinal)))
+                .ToDictionary(p => p.Key, p => p.Value, StringComparer.OrdinalIgnoreCase),
             SetRecords = setRecords.Values.OrderBy(r => r.RecordPath, StringComparer.Ordinal).ToList(),
             AffixRecords = affixRecords.Values.Select(r=>AffixLabels.Resolve(r,skillNames)).OrderBy(r=>r.RecordPath,StringComparer.Ordinal).ToList(),
             QuestNavigationRecords = navigationRecords,

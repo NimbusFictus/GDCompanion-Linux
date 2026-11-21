@@ -269,16 +269,27 @@ public sealed class MainViewModel : INotifyPropertyChanged
     private bool _hasBuild;
     public string BuildLink { get => _buildLink; set => Set(ref _buildLink, value ?? ""); }
     public string BuildText { get => _buildText; private set => Set(ref _buildText, value); }
-    public bool IsBuildBusy { get => _isBuildBusy; set { if (Set(ref _isBuildBusy, value)) { OnPropertyChanged(nameof(CanLoadBuild)); OnPropertyChanged(nameof(CanMakeBuildProfile)); } } }
+    public bool IsBuildBusy { get => _isBuildBusy; set { if (Set(ref _isBuildBusy, value)) { OnPropertyChanged(nameof(CanLoadBuild)); OnPropertyChanged(nameof(CanMakeBuildProfile)); OnPropertyChanged(nameof(CanCompareBuild)); } } }
     public bool CanLoadBuild => !_isBuildBusy;
     public bool CanMakeBuildProfile => _hasBuild && !_isBuildBusy;
     /// <summary>Shows the loaded build (or a message when there is none).</summary>
     public void SetBuild(GtResolved? build, string text)
     {
         _hasBuild = build is not null && build.FoundCount > 0;
+        _hasLoadedBuild = build is not null;
         BuildText = text;
-        OnPropertyChanged(nameof(CanMakeBuildProfile));
+        BuildCompareText = build is null ? "" : "Pick a character and press Compare with Character.";
+        OnPropertyChanged(nameof(CanMakeBuildProfile)); OnPropertyChanged(nameof(CanCompareBuild));
     }
+
+    // comparison of the loaded build with a saved character
+    private bool _hasLoadedBuild;
+    private string _buildCompareText = "";
+    private string? _selectedBuildCharacter;
+    public ObservableCollection<string> BuildCharacters { get; } = [];
+    public string? SelectedBuildCharacter { get => _selectedBuildCharacter; set { if (Set(ref _selectedBuildCharacter, value)) OnPropertyChanged(nameof(CanCompareBuild)); } }
+    public string BuildCompareText { get => _buildCompareText; set => Set(ref _buildCompareText, value); }
+    public bool CanCompareBuild => _hasLoadedBuild && !_isBuildBusy && !string.IsNullOrEmpty(_selectedBuildCharacter);
 
     public void RefreshDropItems()
     {

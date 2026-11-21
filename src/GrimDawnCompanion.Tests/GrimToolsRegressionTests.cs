@@ -138,5 +138,14 @@ internal static class GrimToolsRegressionTests
         require(!vm.CanMakeBuildProfile && vm.BuildText == "none found", "builds page: a build without any found item offers no profile");
         vm.SetBuild(null, "Could not reach Grim Tools");
         require(!vm.CanMakeBuildProfile && vm.BuildText == "Could not reach Grim Tools", "builds page: an error message replaces the list");
+        var cvm = new MainViewModel();
+        cvm.SetBuild(resolved, "x");
+        require(!cvm.CanCompareBuild && cvm.BuildCompareText.Contains("Pick a character"), "builds page: comparing needs a build and a chosen character");
+        cvm.BuildCharacters.Add("Testchar"); cvm.SelectedBuildCharacter = "Testchar";
+        require(cvm.CanCompareBuild, "builds page: with a build and a character the compare button is on");
+        cvm.IsBuildBusy = true;
+        require(!cvm.CanCompareBuild, "builds page: no comparing while a build is loading");
+        cvm.IsBuildBusy = false; cvm.SetBuild(null, "gone");
+        require(!cvm.CanCompareBuild && cvm.BuildCompareText == "", "builds page: an error clears the comparison");
     }
 }

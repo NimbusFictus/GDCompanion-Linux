@@ -300,10 +300,15 @@
             <Grid>
               <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
               <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
-                <TextBlock Text="{Binding BuildText}" FontFamily="monospace" TextWrapping="NoWrap"/>
+                <StackPanel>
+                  <TextBlock Text="{Binding BuildText}" FontFamily="monospace" TextWrapping="NoWrap"/>
+                  <TextBlock Text="{Binding BuildCompareText}" FontFamily="monospace" TextWrapping="NoWrap" Margin="0,18,0,0"/>
+                </StackPanel>
               </ScrollViewer>
               <WrapPanel Grid.Row="1" Margin="0,12,0,0">
-                <Button Classes="secondary" Content="Create Spawn Profile from the Gear" Click="CreateBuildProfile" IsEnabled="{Binding CanMakeBuildProfile}" ToolTip.Tip="Puts every gear item found in your catalog (and its components and augments) into a new spawn profile."/>
+                <Button Classes="secondary" Content="Create Spawn Profile from the Gear" Click="CreateBuildProfile" IsEnabled="{Binding CanMakeBuildProfile}" ToolTip.Tip="Puts every gear item found in your catalog (and its components and augments) into a new spawn profile." Margin="0,0,16,6"/>
+                <ComboBox ItemsSource="{Binding BuildCharacters}" SelectedItem="{Binding SelectedBuildCharacter}" MinWidth="190" Margin="0,0,8,6" ToolTip.Tip="Saved characters on this PC, newest first"/>
+                <Button Classes="primary" Content="Compare with Character" Click="CompareBuildWithCharacter" IsEnabled="{Binding CanCompareBuild}" ToolTip.Tip="Reads the saved file of the character (the game writes it when you save or leave to the menu) and shows what matches, what differs and what is missing."/>
               </WrapPanel>
             </Grid>
           </Border>

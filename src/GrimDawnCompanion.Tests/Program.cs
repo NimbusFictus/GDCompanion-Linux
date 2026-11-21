@@ -468,6 +468,7 @@ await Section("item search tests", () => { ItemSearchRegressionTests.Run(Require
 await Section("monster database tests", () => { MonsterDatabaseRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("pet catalog tests", () => { PetCatalogRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("grim tools build tests", () => GrimToolsRegressionTests.RunAsync(Require));
+await Section("character compare tests", () => { CharacterCompareRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("backup legacy-name and symlink tests", () => { BackupLegacyNameRegressionTests.Run(Require); return Task.CompletedTask; });
 
 // ---- 3. checks that read the installed game files ----

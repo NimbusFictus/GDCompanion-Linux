@@ -108,6 +108,7 @@ src/GrimDawnCompanion.Tests/ItemSearchRegressionTests.cs
 src/GrimDawnCompanion.Tests/MonsterDatabaseRegressionTests.cs
 src/GrimDawnCompanion.Tests/PetCatalogRegressionTests.cs
 src/GrimDawnCompanion.Tests/GrimToolsRegressionTests.cs
+src/GrimDawnCompanion.Tests/CharacterCompareRegressionTests.cs
 src/GrimDawnCompanion.Tests/LinuxBuildVersionRegressionTests.cs
 src/GrimDawnCompanion.Tests/BackupAndPluginRegressionTests.cs
 src/GrimDawnCompanion.Tests/QuestSaveRegressionTests.cs
@@ -182,6 +183,8 @@ src/GrimDawnCompanion.Core/MonsterDatabase.cs
 src/GrimDawnCompanion.Core/PetCatalog.cs
 src/GrimDawnCompanion.Core/GrimToolsBuild.cs
 src/GrimDawnCompanion.Core/GrimToolsClient.cs
+src/GrimDawnCompanion.Core/GrimToolsCompare.cs
+src/GrimDawnCompanion.Core/CharacterSaveReader.cs
 src/GrimDawnCompanion.Core/GameBridgeClient.Ext.cs
 src/GrimDawnCompanion.Core/GameBridgeClient.Wine.cs
 src/GrimDawnCompanion.Core/MonsterLocator.cs
