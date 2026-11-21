@@ -761,6 +761,127 @@ static void HlDiff(SOCKET client)
     Reply(client, line);
 }
 
+// ---- hover recorder (read-only, 1.22): F8 starts a recording of kRecSeconds; no Alt-Tab and no terminal needed ----
+// The live object list comes from the game itself (ObjectManager::GetObjectList, called once per recording); only objects of the classes below are watched. Every 200 ms the first 0x500 bytes of each are
+// compared with the sample before; the changes are kept as events and written to Z:\tmp\gdc-hover.log at the end, so the byte that toggles while you hover an object stands out
+// (a byte that changes only a few times, at the moments you moved the mouse over/away) from animation noise (changes on every sample).
+static const int kRecSeconds = 25, kRecMaxObjects = 4000, kRecMaxEvents = 30000;
+static const char* const kRecClasses[] = { "Destructible", "FixedItemContainer", "FixedItemBlastContainer", "FixedItem", "FixedItemTeleport", "FixedItemShrine" };
+static const int kRecClassCount = 6;
+struct RecEvent { unsigned short obj; unsigned short off; unsigned char from, to; unsigned int ms; };
+static bool g_recActive = false, g_recKeyDown = false;
+static ULONGLONG g_recStart = 0, g_recLast = 0;
+static int g_recCount = 0, g_recEvents = 0;
+static uintptr_t g_recAddr[kRecMaxObjects];
+static unsigned char g_recClass[kRecMaxObjects];
+static unsigned char* g_recPrev = nullptr;      // kRecMaxObjects * kHlBytes
+static unsigned char* g_recNow = nullptr;
+static unsigned char* g_recFlips = nullptr;     // per object and byte: number of changes, saturating at 255
+static RecEvent* g_recLog = nullptr;
+
+typedef void* (__fastcall* ObjMgrGetFn)();
+typedef void (__fastcall* ObjMgrListFn)(void* self, void* vec);
+
+static bool RecStart()
+{
+    HMODULE engine = GetModuleHandleA("Engine.dll");
+    if (!engine) { Log("hover rec: Engine.dll not loaded"); return false; }
+    ObjMgrGetFn get = reinterpret_cast<ObjMgrGetFn>(GetProcAddress(engine, "?Get@?$Singleton@VObjectManager@GAME@@@GAME@@SAPEAVObjectManager@2@XZ"));
+    ObjMgrListFn list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
+    typedef unsigned (__fastcall* CountFn)(void*);
+    CountFn numObjects = reinterpret_cast<CountFn>(GetProcAddress(engine, "?GetNumObjects@ObjectManager@GAME@@QEBAIXZ"));
+    if (!get || !list) { Log("hover rec: ObjectManager exports missing (get=%p list=%p)", reinterpret_cast<void*>(get), reinterpret_cast<void*>(list)); return false; }
+    void* manager = get();
+    if (!manager) { Log("hover rec: no ObjectManager instance (not in a game yet?)"); return false; }
+    static unsigned char vec[64]; std::memset(vec, 0, sizeof(vec));
+    list(manager, vec);   // fills a vector of Object* (a const getter); the buffer it allocates is left alone on purpose (one per recording)
+    uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
+    const unsigned expected = numObjects ? numObjects(manager) : 0;
+    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) { Log("hover rec: the list has an unexpected layout (begin=%p end=%p expected %u objects)", reinterpret_cast<void*>(begin), reinterpret_cast<void*>(end), expected); return false; }
+    const size_t total = (end - begin) / 8;
+    uintptr_t tables[kRecClassCount];
+    for (int c = 0; c < kRecClassCount; ++c) tables[c] = reinterpret_cast<uintptr_t>(FindObjectTable(kRecClasses[c]));
+    if (!g_recPrev) g_recPrev = static_cast<unsigned char*>(VirtualAlloc(nullptr, (size_t)kRecMaxObjects * kHlBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!g_recNow) g_recNow = static_cast<unsigned char*>(VirtualAlloc(nullptr, (size_t)kRecMaxObjects * kHlBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!g_recFlips) g_recFlips = static_cast<unsigned char*>(VirtualAlloc(nullptr, (size_t)kRecMaxObjects * kHlBytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!g_recLog) g_recLog = static_cast<RecEvent*>(VirtualAlloc(nullptr, sizeof(RecEvent) * kRecMaxEvents, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!g_recPrev || !g_recNow || !g_recFlips || !g_recLog) { Log("hover rec: out of memory"); return false; }
+    std::memset(g_recFlips, 0, (size_t)kRecMaxObjects * kHlBytes);
+    g_recCount = 0; g_recEvents = 0;
+    int perClass[kRecClassCount] = {0};
+    for (size_t i = 0; i < total && g_recCount < kRecMaxObjects; ++i)
+    {
+        uintptr_t object = 0, vt = 0;
+        if (!ReadMem(reinterpret_cast<const void*>(begin + i * 8), &object, 8) || !object) continue;
+        if (!ReadMem(reinterpret_cast<const void*>(object), &vt, 8)) continue;
+        for (int c = 0; c < kRecClassCount; ++c)
+            if (tables[c] && vt == tables[c] && ReadMem(reinterpret_cast<const void*>(object), g_recPrev + (size_t)g_recCount * kHlBytes, kHlBytes))
+            { g_recAddr[g_recCount] = object; g_recClass[g_recCount] = static_cast<unsigned char>(c); ++perClass[c]; ++g_recCount; break; }
+    }
+    Log("hover rec: START %d s. list has %zu objects (GetNumObjects says %u), watching %d: Destructible=%d FixedItemContainer=%d FixedItemBlastContainer=%d FixedItem=%d FixedItemTeleport=%d FixedItemShrine=%d",
+        kRecSeconds, total, expected, g_recCount, perClass[0], perClass[1], perClass[2], perClass[3], perClass[4], perClass[5]);
+    return g_recCount > 0;
+}
+
+static void RecFinish()
+{
+    g_recActive = false;
+    FILE* f = std::fopen("Z:\\tmp\\gdc-hover.log", "a");
+    if (!f) { Log("hover rec: cannot write Z:\\tmp\\gdc-hover.log"); return; }
+    SYSTEMTIME t; GetLocalTime(&t);
+    std::fprintf(f, "=== recording %02d:%02d:%02d, %d objects, %d change events%s ===\n", t.wHour, t.wMinute, t.wSecond, g_recCount, g_recEvents, g_recEvents >= kRecMaxEvents ? " (log full)" : "");
+    // per class: how many (object, byte) pairs changed often (noise) and how many only rarely (candidates)
+    int noisy[kRecClassCount] = {0}, rare[kRecClassCount] = {0};
+    for (int i = 0; i < g_recCount; ++i)
+        for (int o = 0; o < kHlBytes; ++o) { unsigned char n = g_recFlips[(size_t)i * kHlBytes + o]; if (n > 8) ++noisy[g_recClass[i]]; else if (n > 0) ++rare[g_recClass[i]]; }
+    for (int c = 0; c < kRecClassCount; ++c) std::fprintf(f, "class %s: noisy pairs=%d rare pairs=%d\n", kRecClasses[c], noisy[c], rare[c]);
+    int lines = 0;
+    for (int i = 0; i < g_recCount && lines < 600; ++i)
+    {
+        bool header = false;
+        for (int e = 0; e < g_recEvents && lines < 600; ++e)
+        {
+            const RecEvent& ev = g_recLog[e];
+            if (ev.obj != i || g_recFlips[(size_t)i * kHlBytes + ev.off] > 8) continue;
+            if (!header) { std::fprintf(f, "OBJECT %p %s\n", reinterpret_cast<void*>(g_recAddr[i]), kRecClasses[g_recClass[i]]); header = true; ++lines; }
+            std::fprintf(f, "  t=%5u ms  +0x%03X: %02X -> %02X\n", ev.ms, ev.off, ev.from, ev.to); ++lines;
+        }
+    }
+    std::fprintf(f, "=== end ===\n"); std::fclose(f);
+    Log("hover rec: DONE, %d events, written to Z:\\tmp\\gdc-hover.log", g_recEvents);
+    Beep(660, 150); Beep(660, 150);
+}
+
+// called every ~50 ms from the server loop
+static void HoverTick()
+{
+    const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+    if (down && !g_recKeyDown && !g_recActive)
+    {
+        if (RecStart()) { g_recActive = true; g_recStart = g_recLast = GetTickCount64(); Beep(880, 150); }
+        else Beep(220, 300);
+    }
+    g_recKeyDown = down;
+    if (!g_recActive) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_recLast < 200) return;
+    g_recLast = now;
+    for (int i = 0; i < g_recCount; ++i)
+    {
+        unsigned char* cur = g_recNow + (size_t)i * kHlBytes; unsigned char* prev = g_recPrev + (size_t)i * kHlBytes;
+        if (!ReadMem(reinterpret_cast<const void*>(g_recAddr[i]), cur, kHlBytes)) continue;
+        if (std::memcmp(cur, prev, kHlBytes) == 0) continue;
+        for (int o = 0; o < kHlBytes; ++o)
+            if (cur[o] != prev[o])
+            {
+                unsigned char& n = g_recFlips[(size_t)i * kHlBytes + o]; if (n < 255) ++n;
+                if (g_recEvents < kRecMaxEvents) { RecEvent& ev = g_recLog[g_recEvents++]; ev.obj = static_cast<unsigned short>(i); ev.off = static_cast<unsigned short>(o); ev.from = prev[o]; ev.to = cur[o]; ev.ms = static_cast<unsigned>(now - g_recStart); }
+            }
+        std::memcpy(prev, cur, kHlBytes);
+    }
+    if (now - g_recStart >= static_cast<ULONGLONG>(kRecSeconds) * 1000) RecFinish();
+}
+
 static void Reply(SOCKET client, const char* text)
 {
     int left = static_cast<int>(std::strlen(text));
@@ -958,8 +1079,9 @@ static DWORD WINAPI Server(LPVOID)
             Log("a game thread is still inside the module: staying loaded, shutdown can be repeated");
             g_stop = false;   // keep serving instead of leaving a loaded module that no longer answers
         }
+        HoverTick();
         fd_set set; FD_ZERO(&set); FD_SET(listener, &set);
-        timeval timeout{0, 500000};
+        timeval timeout{0, 50000};
         if (select(0, &set, nullptr, nullptr, &timeout) <= 0) continue;
         SOCKET client = accept(listener, nullptr, nullptr);
         if (client == INVALID_SOCKET) continue;
