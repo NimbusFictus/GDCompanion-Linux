@@ -262,6 +262,24 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(PetCountText));
     }
 
+    // ---- Builds: a Grim Tools build link, loaded and listed ----
+    private string _buildLink = "";
+    private string _buildText = "Paste the link of a Grim Tools build above and press Load Build.";
+    private bool _isBuildBusy;
+    private bool _hasBuild;
+    public string BuildLink { get => _buildLink; set => Set(ref _buildLink, value ?? ""); }
+    public string BuildText { get => _buildText; private set => Set(ref _buildText, value); }
+    public bool IsBuildBusy { get => _isBuildBusy; set { if (Set(ref _isBuildBusy, value)) { OnPropertyChanged(nameof(CanLoadBuild)); OnPropertyChanged(nameof(CanMakeBuildProfile)); } } }
+    public bool CanLoadBuild => !_isBuildBusy;
+    public bool CanMakeBuildProfile => _hasBuild && !_isBuildBusy;
+    /// <summary>Shows the loaded build (or a message when there is none).</summary>
+    public void SetBuild(GtResolved? build, string text)
+    {
+        _hasBuild = build is not null && build.FoundCount > 0;
+        BuildText = text;
+        OnPropertyChanged(nameof(CanMakeBuildProfile));
+    }
+
     public void RefreshDropItems()
     {
         DropItems.Clear();

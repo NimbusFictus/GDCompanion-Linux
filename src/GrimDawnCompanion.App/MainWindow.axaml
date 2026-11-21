@@ -65,6 +65,7 @@
           <Button x:Name="DropsNav" Classes="nav" Content="◎   Where It Drops" Click="ShowDrops"/>
           <Button x:Name="MonstersNav" Classes="nav" Content="☠   Monsters" Click="ShowMonsters"/>
           <Button x:Name="PetsNav" Classes="nav" Content="❖   Pets" Click="ShowPets"/>
+          <Button x:Name="BuildsNav" Classes="nav" Content="⚒   Builds" Click="ShowBuilds"/>
           <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
@@ -278,6 +279,33 @@
                 <TextBlock Text="{Binding PetDetailText}" TextWrapping="Wrap"/>
               </StackPanel>
             </ScrollViewer>
+          </Border>
+        </Grid>
+
+        <!-- Builds -->
+        <Grid x:Name="BuildsPage" IsVisible="False">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Border Classes="card">
+            <StackPanel>
+              <TextBlock Text="GRIM TOOLS BUILD LINK" FontWeight="Bold" FontSize="11" Foreground="{StaticResource Accent}" Margin="0,0,0,8"/>
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+                <TextBox Text="{Binding BuildLink}" Watermark="https://www.grimtools.com/calc/V9n5epaZ" Margin="0,0,10,0"/>
+                <Button Grid.Column="1" Classes="primary" Content="Load Build" Click="LoadBuild" IsEnabled="{Binding CanLoadBuild}"/>
+              </Grid>
+              <TextBlock Text="The Companion loads the build and the item names from grimtools.com (it identifies itself as GDCompanion; the item database, about 10 MB, is kept on this PC and reused). Only the link you enter is sent." Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,8,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border Grid.Row="2" Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                <TextBlock Text="{Binding BuildText}" FontFamily="monospace" TextWrapping="NoWrap"/>
+              </ScrollViewer>
+              <WrapPanel Grid.Row="1" Margin="0,12,0,0">
+                <Button Classes="secondary" Content="Create Spawn Profile from the Gear" Click="CreateBuildProfile" IsEnabled="{Binding CanMakeBuildProfile}" ToolTip.Tip="Puts every gear item found in your catalog (and its components and augments) into a new spawn profile."/>
+              </WrapPanel>
+            </Grid>
           </Border>
         </Grid>
 

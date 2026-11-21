@@ -166,6 +166,7 @@ src/GrimDawnCompanion.App/MainWindow.CharacterBackup.cs
 src/GrimDawnCompanion.App/MainWindow.Pets.cs
 src/GrimDawnCompanion.App/MainWindow.Pins.cs
 src/GrimDawnCompanion.App/MainWindow.Probe.cs
+src/GrimDawnCompanion.App/MainWindow.Builds.cs
 src/GrimDawnCompanion.App/MainWindow.Profiles.cs
 src/GrimDawnCompanion.App/MainWindow.Rolls.cs
 src/GrimDawnCompanion.App/MainWindow.Tables.cs

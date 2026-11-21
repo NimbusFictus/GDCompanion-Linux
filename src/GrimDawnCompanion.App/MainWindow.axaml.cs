@@ -1063,10 +1063,10 @@ public partial class MainWindow : Window
 
     private void ShowPage(Control page, string title, string subtitle, Button active)
     {
-        var pages = new Control[] { CatalogPage, DropsPage, MonstersPage, PetsPage, ProfilesPage, NavigationPage, UtilitiesPage, ChecklistPage, QuestsPage, ModsPage, CompatibilityPage, SettingsPage };
+        var pages = new Control[] { CatalogPage, DropsPage, MonstersPage, PetsPage, BuildsPage, ProfilesPage, NavigationPage, UtilitiesPage, ChecklistPage, QuestsPage, ModsPage, CompatibilityPage, SettingsPage };
         foreach (var element in pages)
             if (element is not null) element.IsVisible = element == page;
-        var navs = new[] { CatalogNav, DropsNav, MonstersNav, PetsNav, ProfilesNav, NavigationNav, UtilitiesNav, ChecklistNav, QuestsNav, ModsNav, CompatibilityNav, SettingsNav };
+        var navs = new[] { CatalogNav, DropsNav, MonstersNav, PetsNav, BuildsNav, ProfilesNav, NavigationNav, UtilitiesNav, ChecklistNav, QuestsNav, ModsNav, CompatibilityNav, SettingsNav };
         var accent = new SolidColorBrush(Color.Parse("#163F43"));
         foreach (var button in navs)
             if (button is not null) button.Background = button == active ? accent : Brushes.Transparent;

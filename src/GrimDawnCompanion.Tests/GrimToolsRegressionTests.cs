@@ -1,4 +1,5 @@
 using System.Net;
+using GrimDawnCompanion.App;
 using GrimDawnCompanion.Core;
 
 /// <summary>Grim Tools build reader: link, build JSON, id lookup in the Grim Tools data files, matching against the item catalog, spawn profile, and the client with a fake server. Fixtures are real data of a public build.</summary>
@@ -124,5 +125,18 @@ internal static class GrimToolsRegressionTests
         require((await Fails("V9n5epaZ", _ => Text("<html><title>x</title></html>"))).Contains("no build data token", StringComparison.Ordinal), "grim tools client: a page without the token is reported");
         require((await Fails("V9n5epaZ", r => r.RequestUri!.AbsoluteUri.Contains("load_calc_data", StringComparison.Ordinal) ? Text("[]") : Text(pageHtml))).Contains("did not return a build", StringComparison.Ordinal), "grim tools client: an unexpected build answer is reported");
         try { Directory.Delete(cache, true); } catch (IOException) { }
+
+        // ---- the Builds page view-model
+        var vm = new MainViewModel();
+        require(vm.BuildText.Contains("Paste the link") && !vm.CanMakeBuildProfile && vm.CanLoadBuild, "builds page: starts with the hint, nothing to turn into a profile");
+        vm.SetBuild(resolved, GtResolver.Describe(resolved));
+        require(vm.CanMakeBuildProfile && vm.BuildText.Contains("Necromancer + Shaman"), "builds page: a build with found items allows a spawn profile and shows the list");
+        vm.IsBuildBusy = true;
+        require(!vm.CanLoadBuild && !vm.CanMakeBuildProfile, "builds page: while loading, the buttons are off");
+        vm.IsBuildBusy = false;
+        vm.SetBuild(GtResolver.Resolve(build, db, []), "none found");
+        require(!vm.CanMakeBuildProfile && vm.BuildText == "none found", "builds page: a build without any found item offers no profile");
+        vm.SetBuild(null, "Could not reach Grim Tools");
+        require(!vm.CanMakeBuildProfile && vm.BuildText == "Could not reach Grim Tools", "builds page: an error message replaces the list");
     }
 }
