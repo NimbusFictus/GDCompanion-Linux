@@ -169,6 +169,51 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int DropCountShown => DropItems.Count;
     public string DropItemCountText => $"{DropItems.Count:N0} items" + (DropItems.Count >= 400 ? " (first 400, narrow the search)" : "");
 
+    // ---- Monsters: the reverse of "Where It Drops" (monster -> items its loot tables can produce) ----
+    private MonsterDatabase _monsterDb = MonsterDatabase.Empty;
+    private string _monsterSearch = "";
+    private string _monsterGroup = "All";
+    private MonsterEntry? _selectedMonster;
+    private string _monsterDropSearch = "";
+    private IReadOnlyList<ItemRecord> _monsterDropsAll = [];
+    public ObservableCollection<MonsterEntry> MonsterList { get; } = [];
+    public ObservableCollection<ItemRecord> MonsterDrops { get; } = [];
+    public string[] MonsterGroups => MonsterDatabase.Groups;
+    public string MonsterSearch { get => _monsterSearch; set { if (Set(ref _monsterSearch, value ?? "")) RefreshMonsters(); } }
+    public string MonsterGroup { get => _monsterGroup; set { if (Set(ref _monsterGroup, value ?? "All")) RefreshMonsters(); } }
+    public string MonsterDropSearch { get => _monsterDropSearch; set { if (Set(ref _monsterDropSearch, value ?? "")) RefreshMonsterDropList(); } }
+    public MonsterEntry? SelectedMonster { get => _selectedMonster; set { if (Set(ref _selectedMonster, value)) RefreshMonsterDetail(); } }
+    public string MonsterCountText => $"{MonsterList.Count:N0} monsters" + (MonsterList.Count >= 400 ? " (first 400, narrow the search)" : "");
+    public string MonsterTitle => _selectedMonster is null ? "Choose a monster" : _selectedMonster.Name;
+    public string MonsterSubtitle => _selectedMonster is null
+        ? (_monsterDb.IsEmpty ? "The monster list appears after the item catalog is loaded." : "Pick a monster on the left to see what it can drop.")
+        : _selectedMonster.KindLabel + "  ·  " + MonsterDatabase.Summarize(_monsterDropsAll);
+    public string MonsterDropCountText => _selectedMonster is null ? "" : $"{MonsterDrops.Count:N0} of {_monsterDropsAll.Count:N0} items shown";
+
+    public void RefreshMonsters()
+    {
+        MonsterList.Clear();
+        foreach (var monster in _monsterDb.Search(_monsterSearch, _monsterGroup)) MonsterList.Add(monster);
+        OnPropertyChanged(nameof(MonsterCountText));
+    }
+
+    private void RefreshMonsterDetail()
+    {
+        _monsterDropsAll = _selectedMonster is null ? [] : _monsterDb.Drops(_selectedMonster);
+        _monsterDropSearch = ""; OnPropertyChanged(nameof(MonsterDropSearch));
+        RefreshMonsterDropList();
+        OnPropertyChanged(nameof(MonsterTitle)); OnPropertyChanged(nameof(MonsterSubtitle));
+    }
+
+    private void RefreshMonsterDropList()
+    {
+        MonsterDrops.Clear();
+        var term = _monsterDropSearch.Trim();
+        foreach (var item in _monsterDropsAll.Where(i => term.Length == 0 || i.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase) || i.Slot.Contains(term, StringComparison.CurrentCultureIgnoreCase) || i.Classification.Contains(term, StringComparison.CurrentCultureIgnoreCase)).Take(600))
+            MonsterDrops.Add(item);
+        OnPropertyChanged(nameof(MonsterDropCountText));
+    }
+
     public void RefreshDropItems()
     {
         DropItems.Clear();
@@ -248,6 +293,9 @@ public sealed class MainViewModel : INotifyPropertyChanged
         var (resolved, setIndex) = SetIndex.Build(BlueprintResolver.Apply(document.Items), document.SetRecords);
         _setIndex = setIndex;
         _dropIndex = new DropIndex(document.LootNodes);
+        _monsterDb = new MonsterDatabase(document.LootNodes, resolved);
+        _selectedMonster = null; _monsterDropsAll = [];
+        RefreshMonsters(); RefreshMonsterDetail();
         _selectedDropItem = null;
         Items.Clear();
         foreach (var item in resolved) Items.Add(item);

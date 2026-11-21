@@ -63,6 +63,7 @@
         <StackPanel Grid.Row="2">
           <Button x:Name="CatalogNav" Classes="nav" Content="⌕   Item Catalog" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
           <Button x:Name="DropsNav" Classes="nav" Content="◎   Where It Drops" Click="ShowDrops"/>
+          <Button x:Name="MonstersNav" Classes="nav" Content="☠   Monsters" Click="ShowMonsters"/>
           <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
@@ -223,6 +224,34 @@
                 <TextBlock Text="{Binding DropPoolsText}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
               </StackPanel>
             </ScrollViewer>
+          </Border>
+        </Grid>
+
+        <!-- Monsters -->
+        <Grid x:Name="MonstersPage" IsVisible="False">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBox Text="{Binding MonsterSearch}" Watermark="Monster name" Margin="0,0,0,8"/>
+              <ComboBox Grid.Row="1" ItemsSource="{Binding MonsterGroups}" SelectedItem="{Binding MonsterGroup}" HorizontalAlignment="Stretch" Margin="0,0,0,10" ToolTip.Tip="Boss includes quest monsters and super bosses"/>
+              <ListBox Grid.Row="2" ItemsSource="{Binding MonsterList}" SelectedItem="{Binding SelectedMonster}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding KindLabel}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="3" Text="{Binding MonsterCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBlock Text="{Binding MonsterTitle}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Grid.Row="1" Text="{Binding MonsterSubtitle}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+              <TextBox Grid.Row="2" Text="{Binding MonsterDropSearch}" Watermark="Filter the drops: name, slot or classification" Margin="0,0,0,8"/>
+              <ListBox Grid.Row="3" ItemsSource="{Binding MonsterDrops}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Foreground="{StaticResource SecondaryText}" FontSize="11"><Run Text="{Binding Classification}"/><Run Text="  ·  "/><Run Text="{Binding Slot}"/><Run Text="  ·  item level "/><Run Text="{Binding ItemLevel}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="4" Text="{Binding MonsterDropCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
           </Border>
         </Grid>
 

@@ -105,6 +105,7 @@ src/GrimDawnCompanion.Tests/AppVersionRegressionTests.cs
 src/GrimDawnCompanion.Tests/AffixCanTakeRegressionTests.cs
 src/GrimDawnCompanion.Tests/BackupLegacyNameRegressionTests.cs
 src/GrimDawnCompanion.Tests/ItemSearchRegressionTests.cs
+src/GrimDawnCompanion.Tests/MonsterDatabaseRegressionTests.cs
 src/GrimDawnCompanion.Tests/LinuxBuildVersionRegressionTests.cs
 src/GrimDawnCompanion.Tests/BackupAndPluginRegressionTests.cs
 src/GrimDawnCompanion.Tests/QuestSaveRegressionTests.cs
@@ -120,6 +121,7 @@ src/GrimDawnCompanion.Tests/MasteryAuditRegression.cs
 src/GrimDawnCompanion.Tests/MenuWordingRegression.cs
 src/GrimDawnCompanion.Tests/ModsConflictRegression.cs
 src/GrimDawnCompanion.Tests/Fixtures/approved-menu-wording.md
+src/GrimDawnCompanion.Tests/Fixtures/monster-db-sample.json
 src/GrimDawnCompanion.Tests/MinimapGeometryRegressionTests.cs
 src/GrimDawnCompanion.Tests/NativeRadarFrameRegressionTests.cs
 src/GrimDawnCompanion.Tests/NavigationCacheRegressionTests.cs
@@ -168,6 +170,7 @@ src/GrimDawnCompanion.Core/BlueprintResolver.cs
 src/GrimDawnCompanion.Core/CampaignDetection.cs
 src/GrimDawnCompanion.Core/CharacterBackup.cs
 src/GrimDawnCompanion.Core/DropIndex.cs
+src/GrimDawnCompanion.Core/MonsterDatabase.cs
 src/GrimDawnCompanion.Core/GameBridgeClient.Ext.cs
 src/GrimDawnCompanion.Core/GameBridgeClient.Wine.cs
 src/GrimDawnCompanion.Core/MonsterLocator.cs

@@ -1,0 +1,640 @@
+{
+ "lootNodes": [
+  {
+   "path": "records/items/sample/table_0.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_00.dbr",
+    "records/items/sample/item_01.dbr",
+    "records/items/sample/item_02.dbr",
+    "records/items/sample/item_03.dbr",
+    "records/items/sample/item_04.dbr",
+    "records/items/sample/blueprint_00.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/table_1.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_05.dbr",
+    "records/items/sample/item_06.dbr",
+    "records/items/sample/item_07.dbr",
+    "records/items/sample/item_08.dbr",
+    "records/items/sample/item_09.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/table_2.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_10.dbr",
+    "records/items/sample/item_11.dbr",
+    "records/items/sample/item_12.dbr",
+    "records/items/sample/item_13.dbr",
+    "records/items/sample/item_14.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/table_3.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_15.dbr",
+    "records/items/sample/item_16.dbr",
+    "records/items/sample/item_17.dbr",
+    "records/items/sample/item_18.dbr",
+    "records/items/sample/item_19.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/table_4.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_20.dbr",
+    "records/items/sample/item_21.dbr",
+    "records/items/sample/item_22.dbr",
+    "records/items/sample/item_23.dbr",
+    "records/items/sample/item_24.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/table_5.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_25.dbr",
+    "records/items/sample/item_26.dbr",
+    "records/items/sample/item_27.dbr",
+    "records/items/sample/item_28.dbr",
+    "records/items/sample/item_29.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/table_6.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_30.dbr",
+    "records/items/sample/item_31.dbr",
+    "records/items/sample/item_32.dbr",
+    "records/items/sample/item_33.dbr",
+    "records/items/sample/item_34.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/table_7.dbr",
+   "class": "LootItemTable_DynWeight",
+   "children": [
+    "records/items/sample/item_35.dbr",
+    "records/items/sample/item_36.dbr",
+    "records/items/sample/item_37.dbr",
+    "records/items/sample/item_38.dbr",
+    "records/items/sample/item_39.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/master_a.dbr",
+   "class": "LevelTable",
+   "children": [
+    "records/items/sample/table_0.dbr",
+    "records/items/sample/table_1.dbr",
+    "records/items/sample/table_2.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/items/sample/master_b.dbr",
+   "class": "LevelTable",
+   "children": [
+    "records/items/sample/table_2.dbr",
+    "records/items/sample/table_3.dbr",
+    "records/items/sample/master_a.dbr"
+   ],
+   "levels": [],
+   "label": ""
+  },
+  {
+   "path": "records/creatures/sample/boss_01.dbr",
+   "class": "Monster",
+   "children": [
+    "records/items/sample/master_b.dbr",
+    "records/items/sample/table_4.dbr"
+   ],
+   "levels": [],
+   "label": "Boss|Valdaran, the Sample Boss"
+  },
+  {
+   "path": "records/creatures/sample/hero_01.dbr",
+   "class": "Monster",
+   "children": [
+    "records/items/sample/table_5.dbr"
+   ],
+   "levels": [],
+   "label": "Hero|Sample Hero"
+  },
+  {
+   "path": "records/creatures/sample/champion_01.dbr",
+   "class": "Monster",
+   "children": [
+    "records/items/sample/table_6.dbr"
+   ],
+   "levels": [],
+   "label": "Champion|Sample Champion"
+  },
+  {
+   "path": "records/creatures/sample/common_01.dbr",
+   "class": "Monster",
+   "children": [
+    "records/items/sample/table_7.dbr"
+   ],
+   "levels": [],
+   "label": "Common|Sample Creature"
+  },
+  {
+   "path": "records/creatures/sample/quest_01.dbr",
+   "class": "Monster",
+   "children": [
+    "records/items/sample/table_1.dbr",
+    "records/items/sample/table_6.dbr"
+   ],
+   "levels": [],
+   "label": "Quest|Sample Quest Foe"
+  },
+  {
+   "path": "records/creatures/sample/super_01.dbr",
+   "class": "Monster",
+   "children": [
+    "records/items/sample/master_a.dbr"
+   ],
+   "levels": [],
+   "label": "SuperBoss|Sample Super Boss"
+  }
+ ],
+ "items": [
+  {
+   "name": "Sample Item 0",
+   "recordPath": "records/items/sample/item_00.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Legendary",
+   "itemLevel": 10,
+   "nameTag": "tagSampleItem0",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 1",
+   "recordPath": "records/items/sample/item_01.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Epic",
+   "itemLevel": 11,
+   "nameTag": "tagSampleItem1",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 2",
+   "recordPath": "records/items/sample/item_02.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Rare",
+   "itemLevel": 12,
+   "nameTag": "tagSampleItem2",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 3",
+   "recordPath": "records/items/sample/item_03.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Magical",
+   "itemLevel": 13,
+   "nameTag": "tagSampleItem3",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 4",
+   "recordPath": "records/items/sample/item_04.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Common",
+   "itemLevel": 14,
+   "nameTag": "tagSampleItem4",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 5",
+   "recordPath": "records/items/sample/item_05.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Legendary",
+   "itemLevel": 15,
+   "nameTag": "tagSampleItem5",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 6",
+   "recordPath": "records/items/sample/item_06.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Epic",
+   "itemLevel": 16,
+   "nameTag": "tagSampleItem6",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 7",
+   "recordPath": "records/items/sample/item_07.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Rare",
+   "itemLevel": 17,
+   "nameTag": "tagSampleItem7",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 8",
+   "recordPath": "records/items/sample/item_08.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Magical",
+   "itemLevel": 18,
+   "nameTag": "tagSampleItem8",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 9",
+   "recordPath": "records/items/sample/item_09.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Common",
+   "itemLevel": 19,
+   "nameTag": "tagSampleItem9",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 10",
+   "recordPath": "records/items/sample/item_10.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Legendary",
+   "itemLevel": 20,
+   "nameTag": "tagSampleItem10",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 11",
+   "recordPath": "records/items/sample/item_11.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Epic",
+   "itemLevel": 21,
+   "nameTag": "tagSampleItem11",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 12",
+   "recordPath": "records/items/sample/item_12.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Rare",
+   "itemLevel": 22,
+   "nameTag": "tagSampleItem12",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 13",
+   "recordPath": "records/items/sample/item_13.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Magical",
+   "itemLevel": 23,
+   "nameTag": "tagSampleItem13",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 14",
+   "recordPath": "records/items/sample/item_14.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Common",
+   "itemLevel": 24,
+   "nameTag": "tagSampleItem14",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 15",
+   "recordPath": "records/items/sample/item_15.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Legendary",
+   "itemLevel": 25,
+   "nameTag": "tagSampleItem15",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 16",
+   "recordPath": "records/items/sample/item_16.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Epic",
+   "itemLevel": 26,
+   "nameTag": "tagSampleItem16",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 17",
+   "recordPath": "records/items/sample/item_17.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Rare",
+   "itemLevel": 27,
+   "nameTag": "tagSampleItem17",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 18",
+   "recordPath": "records/items/sample/item_18.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Magical",
+   "itemLevel": 28,
+   "nameTag": "tagSampleItem18",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 19",
+   "recordPath": "records/items/sample/item_19.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Common",
+   "itemLevel": 29,
+   "nameTag": "tagSampleItem19",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 20",
+   "recordPath": "records/items/sample/item_20.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Legendary",
+   "itemLevel": 30,
+   "nameTag": "tagSampleItem20",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 21",
+   "recordPath": "records/items/sample/item_21.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Epic",
+   "itemLevel": 31,
+   "nameTag": "tagSampleItem21",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 22",
+   "recordPath": "records/items/sample/item_22.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Rare",
+   "itemLevel": 32,
+   "nameTag": "tagSampleItem22",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 23",
+   "recordPath": "records/items/sample/item_23.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Magical",
+   "itemLevel": 33,
+   "nameTag": "tagSampleItem23",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 24",
+   "recordPath": "records/items/sample/item_24.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Common",
+   "itemLevel": 34,
+   "nameTag": "tagSampleItem24",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 25",
+   "recordPath": "records/items/sample/item_25.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Legendary",
+   "itemLevel": 35,
+   "nameTag": "tagSampleItem25",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 26",
+   "recordPath": "records/items/sample/item_26.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Epic",
+   "itemLevel": 36,
+   "nameTag": "tagSampleItem26",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 27",
+   "recordPath": "records/items/sample/item_27.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Rare",
+   "itemLevel": 37,
+   "nameTag": "tagSampleItem27",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 28",
+   "recordPath": "records/items/sample/item_28.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Magical",
+   "itemLevel": 38,
+   "nameTag": "tagSampleItem28",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 29",
+   "recordPath": "records/items/sample/item_29.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Common",
+   "itemLevel": 39,
+   "nameTag": "tagSampleItem29",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 30",
+   "recordPath": "records/items/sample/item_30.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Legendary",
+   "itemLevel": 40,
+   "nameTag": "tagSampleItem30",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 31",
+   "recordPath": "records/items/sample/item_31.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Epic",
+   "itemLevel": 41,
+   "nameTag": "tagSampleItem31",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 32",
+   "recordPath": "records/items/sample/item_32.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Rare",
+   "itemLevel": 42,
+   "nameTag": "tagSampleItem32",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 33",
+   "recordPath": "records/items/sample/item_33.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Magical",
+   "itemLevel": 43,
+   "nameTag": "tagSampleItem33",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 34",
+   "recordPath": "records/items/sample/item_34.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Common",
+   "itemLevel": 44,
+   "nameTag": "tagSampleItem34",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 35",
+   "recordPath": "records/items/sample/item_35.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Legendary",
+   "itemLevel": 45,
+   "nameTag": "tagSampleItem35",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 36",
+   "recordPath": "records/items/sample/item_36.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Epic",
+   "itemLevel": 46,
+   "nameTag": "tagSampleItem36",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 37",
+   "recordPath": "records/items/sample/item_37.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Rare",
+   "itemLevel": 47,
+   "nameTag": "tagSampleItem37",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Item 38",
+   "recordPath": "records/items/sample/item_38.dbr",
+   "source": "Base Game",
+   "category": "Weapons",
+   "classification": "Magical",
+   "itemLevel": 48,
+   "nameTag": "tagSampleItem38",
+   "internalClass": "WeaponMelee_Sword",
+   "slot": "Sword 1H"
+  },
+  {
+   "name": "Sample Item 39",
+   "recordPath": "records/items/sample/item_39.dbr",
+   "source": "Base Game",
+   "category": "Armor",
+   "classification": "Common",
+   "itemLevel": 49,
+   "nameTag": "tagSampleItem39",
+   "internalClass": "ArmorProtective_Head",
+   "slot": "Head"
+  },
+  {
+   "name": "Sample Blueprint",
+   "recordPath": "records/items/sample/blueprint_00.dbr",
+   "source": "Base Game",
+   "category": "Blueprints",
+   "classification": "Rare",
+   "itemLevel": 1,
+   "nameTag": "tagSampleBlueprint",
+   "internalClass": "ItemArtifactFormula",
+   "slot": "Blueprint"
+  }
+ ]
+}
