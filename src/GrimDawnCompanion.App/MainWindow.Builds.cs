@@ -59,7 +59,7 @@ public partial class MainWindow
         try
         {
             var cache = Path.Combine(CompanionDataPaths.DirectoryPath, "grimtools");
-            var fetched = await GrimToolsClient.FetchAsync(link, cache, "GDCompanion/" + AppVersion.Display, null, token);
+            var fetched = await GrimToolsClient.FetchAsync(link, cache, AppVersion.UserAgent(AppVersion.Display), null, token);
             var resolved = GtResolver.Resolve(fetched.Build, fetched.Database, _viewModel.Items);
             _resolvedBuild = resolved;
             _viewModel.SetBuild(resolved, GtResolver.Describe(resolved));

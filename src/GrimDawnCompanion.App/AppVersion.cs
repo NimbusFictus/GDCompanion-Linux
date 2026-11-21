@@ -7,6 +7,14 @@ public static class AppVersion
     /// <summary>"Version 2.3.94 · test42": the upstream number plus the Linux build of this fork (the update number the updater recorded, or the one of the full package).</summary>
     public static string Display { get; } = ForAssembly(typeof(AppVersion).Assembly) + LinuxBuild(AppContext.BaseDirectory);
 
+    /// <summary>HTTP User-Agent value: "GDCompanion/2.3.94 (Linux build test68)". Plain ASCII, one product token: the display text ("Version 2.3.94 · test68") has spaces and a middle dot, which HttpClient rejects as a header value.</summary>
+    public static string UserAgent(string display)
+    {
+        var m = System.Text.RegularExpressions.Regex.Match(display, @"^Version\s+(\S+)(?:\s+\S\s+test(\d+))?");
+        var version = m.Success ? m.Groups[1].Value : "unknown";
+        return m.Success && m.Groups[2].Success ? $"GDCompanion/{version} (Linux build test{m.Groups[2].Value})" : $"GDCompanion/{version}";
+    }
+
     public static string LinuxBuild(string appDirectory)
     {
         foreach (var path in new[] { Path.Combine(appDirectory, "updates", "applied.json"), Path.Combine(appDirectory, "RELEASE") })

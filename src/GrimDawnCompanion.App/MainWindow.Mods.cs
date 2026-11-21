@@ -60,6 +60,7 @@ public partial class MainWindow
         if (_modsGate.CurrentCount == 0) return;
         var loaded = GameBridgeClient.LoadedPluginPaths();   // live: shows plugins that went in or out of the running game (by real path, so two copies of one name stay apart)
         foreach (var entry in _modEntries) entry.Loaded = loaded.Contains(RealPath(entry.Path));
+        UpdateModWarnings();   // the combination note depends on what is loaded now
     }
 
     private void RefreshModsClick(object sender, RoutedEventArgs e) => RefreshModList(true);
@@ -182,6 +183,7 @@ public partial class MainWindow
             else if (result.Loaded) text += "\n\n(The plugin wrote no log file that I could find next to itself.)";
             ModsStatusText.Text = text;
             mod.Loaded = result.Loaded;
+            UpdateModWarnings();
         }
         catch (Exception ex) { ModsStatusText.Text = "Not possible: " + ex.Message + "\n(The game must be running.)"; }
         finally { LoadModButton.IsEnabled = true; _modsGate.Release(); }
@@ -221,6 +223,7 @@ public partial class MainWindow
             var answer = await _bridge.UnloadPluginAsync(AppContext.BaseDirectory, mod.Name, _lifetime.Token);
             await Task.Delay(800, _lifetime.Token);
             mod.Loaded = GameBridgeClient.LoadedPluginPaths().Contains(RealPath(mod.Path));
+            UpdateModWarnings();
             ModsStatusText.Text = answer.StartsWith("OK FREEPLUGIN unloaded", StringComparison.Ordinal) && !mod.Loaded
                 ? mod.Name + " was unloaded." + (mod.AutoLoad ? "\nAuto is ticked: it will be loaded again the next time the companion connects. Untick Auto to keep it out." : "")
                 : answer.StartsWith("OK FREEPLUGIN still-loaded", StringComparison.Ordinal)
