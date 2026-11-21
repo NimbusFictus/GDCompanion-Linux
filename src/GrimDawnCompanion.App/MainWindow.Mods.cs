@@ -190,7 +190,19 @@ public partial class MainWindow
     }
 
     /// <summary>Removes the selected plugin from the running game again. Only from the main menu, after a warning: the plugin hooks game functions and has to take them out itself when it is unloaded.</summary>
+    private bool _unloadBusy;
+
+    // one Unload at a time from the first click on: before this, a second and third click while the confirm dialog or the first unload was still open ran past the 'still loaded' check and unloaded again (the game closed)
     private async void UnloadSelectedMod(object sender, RoutedEventArgs e)
+    {
+        if (_unloadBusy) return;
+        _unloadBusy = true;
+        UnloadModButton.IsEnabled = false;
+        try { await UnloadSelectedModCore(); }
+        finally { _unloadBusy = false; UnloadModButton.IsEnabled = true; }
+    }
+
+    private async Task UnloadSelectedModCore()
     {
         if (ModsList.SelectedItem is not ModEntry mod) { ModsStatusText.Text = "Select a plugin first."; return; }
         if (!mod.Loaded) { _unloadRefused.Remove(mod.Name); ModsStatusText.Text = mod.Name + " is not loaded in the running game."; return; }
