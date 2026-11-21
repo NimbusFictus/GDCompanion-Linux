@@ -64,6 +64,7 @@
           <Button x:Name="CatalogNav" Classes="nav" Content="⌕   Item Catalog" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
           <Button x:Name="DropsNav" Classes="nav" Content="◎   Where It Drops" Click="ShowDrops"/>
           <Button x:Name="MonstersNav" Classes="nav" Content="☠   Monsters" Click="ShowMonsters"/>
+          <Button x:Name="PetsNav" Classes="nav" Content="❖   Pets" Click="ShowPets"/>
           <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
@@ -252,6 +253,31 @@
               </ListBox>
               <TextBlock Grid.Row="4" Text="{Binding MonsterDropCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
             </Grid>
+          </Border>
+        </Grid>
+
+        <!-- Pets -->
+        <Grid x:Name="PetsPage" IsVisible="False">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBox Text="{Binding PetSearch}" Watermark="Skill, mastery or pet name" Margin="0,0,0,8"/>
+              <ComboBox Grid.Row="1" ItemsSource="{Binding PetGroups}" SelectedItem="{Binding PetGroup}" HorizontalAlignment="Stretch" Margin="0,0,0,10" ToolTip.Tip="Mastery skills, devotion skills or skills granted by items"/>
+              <ListBox Grid.Row="2" ItemsSource="{Binding PetList}" SelectedItem="{Binding SelectedPet}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Source}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="3" Text="{Binding PetCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel>
+                <TextBlock Text="{Binding PetTitle}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding PetSubtitle}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+                <TextBlock Text="{Binding PetDetailText}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </ScrollViewer>
           </Border>
         </Grid>
 

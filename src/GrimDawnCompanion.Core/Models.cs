@@ -137,6 +137,8 @@ public sealed class CatalogDocument
     public List<AffixCatalogRecord> AffixRecords { get; init; } = [];
     public List<ItemSetRecord> SetRecords { get; init; } = [];
     public List<LootNode> LootNodes { get; init; } = [];
+    /// <summary>Pet-summoning skills of the player with their pets (schema 18; empty in older catalogs).</summary>
+    public List<PetSkillRecord> Pets { get; init; } = [];
     /// <summary>Spawn-group records (records/proxies): which pools, groups and monsters each one refers to.</summary>
     public List<LootNode> ProxyNodes { get; init; } = [];
     public Dictionary<string, string[]> QuestRecordAssociations { get; init; } = new(StringComparer.OrdinalIgnoreCase);

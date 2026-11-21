@@ -9,7 +9,9 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 17;
+    public const int CurrentSchema = 18;
+    /// <summary>Oldest catalog file still loaded. Schema 17 lacks the pet list only: the Pets page asks for a catalog rebuild instead of forcing one at start.</summary>
+    public const int MinimumSchema = 17;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private readonly string _cacheDirectory;
     private readonly string? _workDirectory;
@@ -31,7 +33,7 @@ public sealed partial class CatalogService
             {
                 await using var stream = File.OpenRead(path);
                 var result = await JsonSerializer.DeserializeAsync<CatalogDocument>(stream, JsonOptions, cancellationToken);
-                if (result?.SchemaVersion == CurrentSchema && result.Items.Count > 0)
+                if (result is not null && result.SchemaVersion >= MinimumSchema && result.SchemaVersion <= CurrentSchema && result.Items.Count > 0)
                 {
                     InternalGearLabels.ApplyTo(result);
                     return result;
@@ -97,6 +99,9 @@ public sealed partial class CatalogService
         var skillNames = new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
         var questAssociations = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
         var navigationRecords = new Dictionary<string, QuestNavigationRecord>(StringComparer.OrdinalIgnoreCase);
+        var petSkillList = new Dictionary<string, PetSkillRecord>(StringComparer.Ordinal);
+        var petCreatures = new Dictionary<string, PetCreatureInfo>(StringComparer.Ordinal);
+        var masteryNames = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
             for (var archiveIndex = 0; archiveIndex < archives.Count; archiveIndex++)
@@ -121,6 +126,9 @@ public sealed partial class CatalogService
                 var parsedSkillNames = new ConcurrentBag<KeyValuePair<string,string>>();
                 var parsedQuestAssociations = new ConcurrentBag<(string RecordPath, string QuestPath)>();
                 var parsedNavigation = new ConcurrentBag<QuestNavigationRecord>();
+                var parsedPetSkills = new ConcurrentBag<PetSkillRecord>();
+                var parsedPetCreatures = new ConcurrentBag<PetCreatureInfo>();
+                var parsedMasteries = new ConcurrentBag<KeyValuePair<string, string>>();
                 var done = 0;
                 await Task.Run(() => Parallel.ForEach(files, new ParallelOptions { CancellationToken = cancellationToken }, file =>
                 {
@@ -139,6 +147,10 @@ public sealed partial class CatalogService
                         parsedQuestAssociations.Add(association);
                     var navigation = QuestNavigationIndex.ReadRecord(Path.GetRelativePath(extractDirectory, file), lines, tags);
                     if (navigation is not null) parsedNavigation.Add(navigation);
+                    var relative = Path.GetRelativePath(extractDirectory, file);
+                    if (PetCatalogReader.ReadSkill(relative, lines, tags) is { } petSkill) parsedPetSkills.Add(petSkill);
+                    if (PetCatalogReader.ReadCreature(relative, lines, tags) is { } petCreature) parsedPetCreatures.Add(petCreature);
+                    if (PetCatalogReader.ReadMasteryName(relative, lines, tags) is { } mastery) parsedMasteries.Add(mastery);
                     var current = Interlocked.Increment(ref done);
                     if (current % 750 == 0)
                         progress?.Report(new("Indexing items", current, files.Length, archive.DisplayName));
@@ -150,6 +162,9 @@ public sealed partial class CatalogService
                 foreach (var node in parsedProxies) proxyNodes[node.Path] = node;
                 foreach(var pair in parsedSkillNames) skillNames[pair.Key]=pair.Value;
                 foreach (var record in parsedNavigation) navigationRecords[record.RecordPath] = record;
+                foreach (var record in parsedPetSkills) petSkillList[record.RecordPath] = record;
+                foreach (var record in parsedPetCreatures) petCreatures[record.RecordPath] = record;
+                foreach (var pair in parsedMasteries) masteryNames[pair.Key] = pair.Value;
                 foreach (var (recordPath, questPath) in parsedQuestAssociations)
                 {
                     if (!questAssociations.TryGetValue(recordPath, out var paths))
@@ -180,6 +195,7 @@ public sealed partial class CatalogService
             Items = ordered,
             ProxyNodes = proxyNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             LootNodes = lootNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
+            Pets = PetCatalogReader.Build(petSkillList.Values, petCreatures, skillNames, masteryNames),
             SetRecords = setRecords.Values.OrderBy(r => r.RecordPath, StringComparer.Ordinal).ToList(),
             AffixRecords = affixRecords.Values.Select(r=>AffixLabels.Resolve(r,skillNames)).OrderBy(r=>r.RecordPath,StringComparer.Ordinal).ToList(),
             QuestNavigationRecords = navigationRecords,
@@ -671,7 +687,7 @@ public sealed partial class CatalogService
     private static string SourceFingerprint(IEnumerable<CatalogSource> sources) =>
         Hashing.CombineFingerprint(sources.SelectMany(x => new[] { x.Id, x.DatabaseSha256, x.TextSha256 ?? "" }));
 
-    private static string CleanMarkup(string value) => ColorMarkupRegex().Replace(MarkupRegex().Replace(value, ""), "").Trim();
+    internal static string CleanMarkup(string value) => ColorMarkupRegex().Replace(MarkupRegex().Replace(value, ""), "").Trim();
 
     private static string GetArchiveToolSafeWorkDirectory(string? preferred)
     {

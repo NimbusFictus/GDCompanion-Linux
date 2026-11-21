@@ -1050,6 +1050,9 @@ public partial class MainWindow : Window
     private void ShowMonsters(object sender, RoutedEventArgs e) =>
         ShowPage(MonstersPage, "Monsters", "Every monster type of the game data and the items its loot tables can produce (the reverse of Where It Drops).", MonstersNav);
 
+    private void ShowPets(object sender, RoutedEventArgs e) =>
+        ShowPage(PetsPage, "Pets", "Pet-summoning skills of the masteries, devotion and items: the pets, how many can be out and for how long.", PetsNav);
+
     private void OpenDropsPage(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedItem is { } item) _viewModel.ShowDropsFor(item);
@@ -1060,10 +1063,10 @@ public partial class MainWindow : Window
 
     private void ShowPage(Control page, string title, string subtitle, Button active)
     {
-        var pages = new Control[] { CatalogPage, DropsPage, MonstersPage, ProfilesPage, NavigationPage, UtilitiesPage, ChecklistPage, QuestsPage, ModsPage, CompatibilityPage, SettingsPage };
+        var pages = new Control[] { CatalogPage, DropsPage, MonstersPage, PetsPage, ProfilesPage, NavigationPage, UtilitiesPage, ChecklistPage, QuestsPage, ModsPage, CompatibilityPage, SettingsPage };
         foreach (var element in pages)
             if (element is not null) element.IsVisible = element == page;
-        var navs = new[] { CatalogNav, DropsNav, MonstersNav, ProfilesNav, NavigationNav, UtilitiesNav, ChecklistNav, QuestsNav, ModsNav, CompatibilityNav, SettingsNav };
+        var navs = new[] { CatalogNav, DropsNav, MonstersNav, PetsNav, ProfilesNav, NavigationNav, UtilitiesNav, ChecklistNav, QuestsNav, ModsNav, CompatibilityNav, SettingsNav };
         var accent = new SolidColorBrush(Color.Parse("#163F43"));
         foreach (var button in navs)
             if (button is not null) button.Background = button == active ? accent : Brushes.Transparent;

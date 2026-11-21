@@ -214,6 +214,54 @@ public sealed class MainViewModel : INotifyPropertyChanged
         OnPropertyChanged(nameof(MonsterDropCountText));
     }
 
+    // ---- Pets: pet-summoning skills of the player (class masteries, devotion, item skills) ----
+    private IReadOnlyList<PetSkillRecord> _pets = [];
+    private int _catalogSchema = CatalogService.CurrentSchema;
+    private string _petSearch = "";
+    private string _petGroup = "All";
+    private PetSkillRecord? _selectedPet;
+    public static readonly string[] PetGroupNames = ["All", "Mastery", "Devotion", "Item"];
+    public ObservableCollection<PetSkillRecord> PetList { get; } = [];
+    public string[] PetGroups => PetGroupNames;
+    public string PetSearch { get => _petSearch; set { if (Set(ref _petSearch, value ?? "")) RefreshPets(); } }
+    public string PetGroup { get => _petGroup; set { if (Set(ref _petGroup, value ?? "All")) RefreshPets(); } }
+    public PetSkillRecord? SelectedPet { get => _selectedPet; set { if (Set(ref _selectedPet, value)) { OnPropertyChanged(nameof(PetTitle)); OnPropertyChanged(nameof(PetSubtitle)); OnPropertyChanged(nameof(PetDetailText)); } } }
+    public string PetCountText => $"{PetList.Count:N0} pet skills";
+    public string PetTitle => _selectedPet is null ? "Choose a pet skill" : _selectedPet.Name;
+    public string PetSubtitle => _selectedPet is not null ? _selectedPet.Source + (_selectedPet.PetNames.Count > 0 ? "  ·  " + string.Join(", ", _selectedPet.PetNames.Take(4)) + (_selectedPet.PetNames.Count > 4 ? ", ..." : "") : "")
+        : _catalogSchema < 18 ? "This catalog was built before the pet list existed: press Rebuild Catalog in Settings once."
+        : _pets.Count == 0 ? "The pet list appears after the item catalog is loaded." : "Pick a skill on the left to see its pets.";
+    public string PetDetailText
+    {
+        get
+        {
+            if (_selectedPet is not { } pet) return "";
+            var lines = new List<string>();
+            if (pet.PetLimit.Count > 0) lines.Add("Pets out at once: " + PetCatalogReader.DescribeLimits(pet.PetLimit) + "  (by skill level)");
+            var life = PetCatalogReader.DescribeLifetime(pet.TimeToLive);
+            lines.Add(life.Length > 0 ? "Lifetime: " + life : "Lifetime: the pet stays until it dies");
+            if (pet.Cooldown > 0) lines.Add("Cooldown: " + pet.Cooldown.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + " s");
+            if (pet.MaxLevel > 0) lines.Add("Skill level: up to " + pet.MaxLevel);
+            if (pet.Resistances.Length > 0) lines.Add("Resistances: " + pet.Resistances + "  (strongest pet)");
+            if (pet.PetSkills.Count > 0) lines.Add("Pet skills: " + string.Join(", ", pet.PetSkills));
+            lines.Add("");
+            lines.Add("Life, damage and speed of a pet follow the player's skill level and the 'Bonus to all pets' of the equipment; they are not fixed values, so they are not listed here.");
+            lines.Add("Record: " + pet.RecordPath);
+            return string.Join("\n", lines);
+        }
+    }
+
+    public void RefreshPets()
+    {
+        PetList.Clear();
+        var term = _petSearch.Trim();
+        foreach (var pet in _pets.Where(p => (_petGroup == "All" || p.Group == _petGroup)
+                     && (term.Length == 0 || p.Name.Contains(term, StringComparison.CurrentCultureIgnoreCase) || p.Source.Contains(term, StringComparison.CurrentCultureIgnoreCase)
+                         || p.PetNames.Any(n => n.Contains(term, StringComparison.CurrentCultureIgnoreCase)))))
+            PetList.Add(pet);
+        OnPropertyChanged(nameof(PetCountText));
+    }
+
     public void RefreshDropItems()
     {
         DropItems.Clear();
@@ -294,6 +342,8 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _setIndex = setIndex;
         _dropIndex = new DropIndex(document.LootNodes);
         _monsterDb = new MonsterDatabase(document.LootNodes, resolved);
+        _pets = document.Pets; _catalogSchema = document.SchemaVersion; _selectedPet = null;
+        RefreshPets(); OnPropertyChanged(nameof(SelectedPet)); OnPropertyChanged(nameof(PetTitle)); OnPropertyChanged(nameof(PetSubtitle)); OnPropertyChanged(nameof(PetDetailText));
         _selectedMonster = null; _monsterDropsAll = [];
         RefreshMonsters(); RefreshMonsterDetail();
         _selectedDropItem = null;

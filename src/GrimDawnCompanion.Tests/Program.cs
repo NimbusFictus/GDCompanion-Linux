@@ -466,6 +466,7 @@ await Section("Linux build version tests", () => { LinuxBuildVersionRegressionTe
 await Section("settings tests", () => AppSettingsRegressionTests.Run(testDataHome, Require));
 await Section("item search tests", () => { ItemSearchRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("monster database tests", () => { MonsterDatabaseRegressionTests.Run(Require); return Task.CompletedTask; });
+await Section("pet catalog tests", () => { PetCatalogRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("backup legacy-name and symlink tests", () => { BackupLegacyNameRegressionTests.Run(Require); return Task.CompletedTask; });
 
 // ---- 3. checks that read the installed game files ----
