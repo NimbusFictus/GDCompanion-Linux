@@ -33,6 +33,21 @@ public partial class MainWindow
         await LoadChecklistAsync();
     }
 
+    // Places by name instead of record ids: the zone of the rift gate's map entry, the journal name of the shrine with the zone in brackets when it differs (needs a catalog of schema 20)
+    private string ZoneOf(MapObject o) => _viewModel.PlaceName(o.MapRecord) is { } zone ? PlaceNames.ZoneLabel(zone) : "";
+
+    private string GateLabel(MapObject g) =>
+        ZoneOf(g) is { Length: > 0 } zone ? zone : Tail(g.RecordPath).Replace("riftgate", "").Replace(".dbr", "").Replace('_', ' ').Trim().ToUpperInvariant();
+
+    private string ShrineLabel(MapObject s)
+    {
+        var name = _viewModel.PlaceName(s.RecordPath);
+        var zone = ZoneOf(s);
+        var id = Tail(s.RecordPath).Replace("devotionshrine", "").Replace(".dbr", "").ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(name) || name.Trim('?').Length == 0) return zone.Length > 0 ? $"Shrine {id} ({zone})" : "Shrine " + id;   // no name in the game text
+        return zone.Length > 0 && !string.Equals(zone, name, StringComparison.OrdinalIgnoreCase) ? $"{name} ({zone})" : name;
+    }
+
     private async void RefreshChecklistClick(object sender, RoutedEventArgs e) => await LoadChecklistAsync();
 
     private async Task LoadChecklistAsync()
@@ -117,10 +132,11 @@ public partial class MainWindow
                 _riftGates ??= await Task.Run(() => WorldMarkerCatalogService.ReadRiftGates(root));
                 var activatedGates = save.ActivatedRiftGates;
                 _checklistRows = _riftGates.Select(g => new ChecklistRow(
-                    Tail(g.RecordPath).Replace("riftgate", "").Replace(".dbr", "").Replace('_', ' ').Trim().ToUpperInvariant(),
+                    GateLabel(g),
                     g.LevelName.Length > 0 ? Tail(g.LevelName).Replace(".lvl", "") : g.Source,
                     activatedGates.Contains(g.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
-                ChecklistStatusText.Text = $"Read {file}. A rift gate counts as activated when its id is in the third list of the rift gate block of the character file (the first two lists hold all gates).";
+                ChecklistStatusText.Text = $"Read {file}. A rift gate counts as activated when its id is in the third list of the rift gate block of the character file (the first two lists hold all gates)." +
+                    (_viewModel.HasPlaceNames ? "" : "\nThe names of the places appear after one Rebuild Catalog (Settings).");
             }
             else if (ChecklistTypeBox.SelectedIndex == 3)
             {
@@ -167,12 +183,13 @@ public partial class MainWindow
                 var restored = save.ShrineLists[difficulty * 2].ToHashSet();
                 var found = save.ShrineLists[difficulty * 2 + 1].ToHashSet();
                 _checklistRows = _shrines.Select(s => new ChecklistRow(
-                    "Shrine " + Tail(s.RecordPath).Replace("devotionshrine", "").Replace(".dbr", "").ToUpperInvariant(),
+                    ShrineLabel(s),
                     s.LevelName.Length > 0 ? Tail(s.LevelName).Replace(".lvl", "") : s.Source,
                     restored.Contains(s.IdHex) ? CheckState.Restored : found.Contains(s.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
                 var unknown = restored.Concat(found).Distinct().Count(id => !_shrines.Any(s => s.IdHex == id));
                 ChecklistStatusText.Text = $"Read {file}. Restored or cleansed = the first list of the save, found = the second (confirmed on one character)." +
-                    (unknown > 0 ? $"\n{unknown} shrine(s) of the character are not in the game data (another game version or a mod)." : "");
+                    (unknown > 0 ? $"\n{unknown} shrine(s) of the character are not in the game data (another game version or a mod)." : "") +
+                    (_viewModel.HasPlaceNames ? "" : "\nThe names of the places appear after one Rebuild Catalog (Settings).");
             }
         }
         catch (Exception ex)

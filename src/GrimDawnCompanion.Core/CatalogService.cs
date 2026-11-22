@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 19;
+    public const int CurrentSchema = 20;
     /// <summary>Oldest catalog file still loaded. Schema 17 lacks the pet list (18) and the skill names (19): the pages that need them ask for a catalog rebuild instead of forcing one at start.</summary>
     public const int MinimumSchema = 17;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -102,6 +102,7 @@ public sealed partial class CatalogService
         var petSkillList = new Dictionary<string, PetSkillRecord>(StringComparer.Ordinal);
         var petCreatures = new Dictionary<string, PetCreatureInfo>(StringComparer.Ordinal);
         var masteryNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var placeNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         try
         {
             for (var archiveIndex = 0; archiveIndex < archives.Count; archiveIndex++)
@@ -129,6 +130,7 @@ public sealed partial class CatalogService
                 var parsedPetSkills = new ConcurrentBag<PetSkillRecord>();
                 var parsedPetCreatures = new ConcurrentBag<PetCreatureInfo>();
                 var parsedMasteries = new ConcurrentBag<KeyValuePair<string, string>>();
+                var parsedPlaces = new ConcurrentBag<KeyValuePair<string, string>>();
                 var done = 0;
                 await Task.Run(() => Parallel.ForEach(files, new ParallelOptions { CancellationToken = cancellationToken }, file =>
                 {
@@ -151,6 +153,7 @@ public sealed partial class CatalogService
                     if (PetCatalogReader.ReadSkill(relative, lines, tags) is { } petSkill) parsedPetSkills.Add(petSkill);
                     if (PetCatalogReader.ReadCreature(relative, lines, tags) is { } petCreature) parsedPetCreatures.Add(petCreature);
                     if (PetCatalogReader.ReadMasteryName(relative, lines, tags) is { } mastery) parsedMasteries.Add(mastery);
+                    if (PlaceNames.Read(relative, lines, tags) is { } place) parsedPlaces.Add(place);
                     var current = Interlocked.Increment(ref done);
                     if (current % 750 == 0)
                         progress?.Report(new("Indexing items", current, files.Length, archive.DisplayName));
@@ -165,6 +168,7 @@ public sealed partial class CatalogService
                 foreach (var record in parsedPetSkills) petSkillList[record.RecordPath] = record;
                 foreach (var record in parsedPetCreatures) petCreatures[record.RecordPath] = record;
                 foreach (var pair in parsedMasteries) masteryNames[pair.Key] = pair.Value;
+                foreach (var pair in parsedPlaces) placeNames[pair.Key] = pair.Value;
                 foreach (var (recordPath, questPath) in parsedQuestAssociations)
                 {
                     if (!questAssociations.TryGetValue(recordPath, out var paths))
@@ -196,6 +200,7 @@ public sealed partial class CatalogService
             ProxyNodes = proxyNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             LootNodes = lootNodes.Values.OrderBy(n => n.Path, StringComparer.Ordinal).ToList(),
             Pets = PetCatalogReader.Build(petSkillList.Values, petCreatures, skillNames, masteryNames),
+            PlaceNames = placeNames,
             // display names of the skills a character can have (masteries, devotion, item skills): used to name the skills of a character file
             SkillNames = skillNames.Where(p => p.Value.Length > 0 && !p.Value.EndsWith(".dbr", StringComparison.Ordinal)
                     && (p.Key.StartsWith("records/skills/playerclass", StringComparison.Ordinal) || p.Key.StartsWith("records/skills/devotion/", StringComparison.Ordinal) || p.Key.StartsWith("records/skills/itemskills", StringComparison.Ordinal)))

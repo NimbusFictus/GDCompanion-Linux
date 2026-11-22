@@ -112,7 +112,7 @@ public sealed record WorldMarkerRecord(
 }
 
 /// <summary>A map object listed in the index of the world maps (a devotion shrine, a rift gate): the 16-byte entity id (hex) that saves refer to, its record, the level it stands in and its place.</summary>
-public sealed record MapObject(string IdHex, string RecordPath, string LevelId, string LevelName, float X, float Y, float Z, string Source);
+public sealed record MapObject(string IdHex, string RecordPath, string LevelId, string LevelName, float X, float Y, float Z, string Source, string MapRecord = "");
 
 public sealed record QuestTargetBinding(string QuestPath, uint TaskUid);
 public sealed record QuestSpawnLink(string RecordPath, string[] RequiredTokens, string[] ExcludedTokens);
@@ -141,6 +141,8 @@ public sealed class CatalogDocument
     public List<PetSkillRecord> Pets { get; init; } = [];
     /// <summary>Record path to display name of the skills of masteries, devotion and items (schema 19; empty in older catalogs).</summary>
     public Dictionary<string, string> SkillNames { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Record path to display name of rift-gate map zones and devotion shrines (schema 20; empty in older catalogs).</summary>
+    public Dictionary<string, string> PlaceNames { get; init; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Spawn-group records (records/proxies): which pools, groups and monsters each one refers to.</summary>
     public List<LootNode> ProxyNodes { get; init; } = [];
     public Dictionary<string, string[]> QuestRecordAssociations { get; init; } = new(StringComparer.OrdinalIgnoreCase);

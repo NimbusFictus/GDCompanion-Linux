@@ -300,7 +300,8 @@ public sealed class WorldMarkerCatalogService
     internal static List<MapObject> ParseObjectGroup(byte[] index, string source, string groupName)
     {
         var result = new List<MapObject>();
-        var levels = FindLevels(index).Where(l => l.LevelId.Length == 32).GroupBy(l => l.LevelId).ToDictionary(g => g.Key, g => g.First().Name);
+        var levelEntries = FindLevels(index).Where(l => l.LevelId.Length == 32).GroupBy(l => l.LevelId).ToDictionary(g => g.Key, g => g.First());
+        var levels = levelEntries.ToDictionary(p => p.Key, p => p.Value.Name);
         // chunk 17 holds the tables of map objects; the group "Devotion Shrines": u32 16, the name, u32 count, then per shrine: 16-byte id, record path, 16-byte level id, three floats
         var cursor = 8;
         while (cursor <= index.Length - 8)
@@ -335,7 +336,7 @@ public sealed class WorldMarkerCatalogService
                         if (!record.StartsWith("records/", StringComparison.OrdinalIgnoreCase)) { ok = false; break; }
                         var levelId = Convert.ToHexString(data.Slice(o, 16)).ToLowerInvariant();
                         var x = ReadF32(data, o + 16); var y = ReadF32(data, o + 20); var z = ReadF32(data, o + 24); o += 28;
-                        group.Add(new MapObject(id, record, levelId, levels.GetValueOrDefault(levelId, ""), x, y, z, source));
+                        group.Add(new MapObject(id, record, levelId, levels.GetValueOrDefault(levelId, ""), x, y, z, source, levelEntries.TryGetValue(levelId, out var entry) ? entry.MapRecord : ""));
                     }
                     if (ok) result.AddRange(group);
                 }

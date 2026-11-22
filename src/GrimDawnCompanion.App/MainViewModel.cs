@@ -217,6 +217,10 @@ public sealed class MainViewModel : INotifyPropertyChanged
     // ---- Pets: pet-summoning skills of the player (class masteries, devotion, item skills) ----
     private IReadOnlyList<PetSkillRecord> _pets = [];
     private int _catalogSchema = CatalogService.CurrentSchema;
+    private IReadOnlyDictionary<string, string> _placeNames = new Dictionary<string, string>();
+    /// <summary>Display name of a record (rift-gate map zone, devotion shrine) from the catalog; null when the catalog has none (built before schema 20) or the record has no name.</summary>
+    public string? PlaceName(string recordPath) => string.IsNullOrEmpty(recordPath) ? null : _placeNames.TryGetValue(AffixLabels.Normalize(recordPath), out var name) ? name : null;
+    public bool HasPlaceNames => _placeNames.Count > 0;
     private string _petSearch = "";
     private string _petGroup = "All";
     private PetSkillRecord? _selectedPet;
@@ -393,7 +397,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _setIndex = setIndex;
         _dropIndex = new DropIndex(document.LootNodes); _droppedByCache.Clear();
         _monsterDb = new MonsterDatabase(document.LootNodes, resolved);
-        _pets = document.Pets; _catalogSchema = document.SchemaVersion; _selectedPet = null;
+        _pets = document.Pets; _catalogSchema = document.SchemaVersion; _selectedPet = null; _placeNames = document.PlaceNames;
         RefreshPets(); OnPropertyChanged(nameof(SelectedPet)); OnPropertyChanged(nameof(PetTitle)); OnPropertyChanged(nameof(PetSubtitle)); OnPropertyChanged(nameof(PetDetailText));
         _selectedMonster = null; _monsterDropsAll = [];
         RefreshMonsters(); RefreshMonsterDetail();
