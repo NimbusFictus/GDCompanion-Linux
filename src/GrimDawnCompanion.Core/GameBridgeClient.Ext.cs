@@ -181,6 +181,17 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    /// <summary>Research: lists the objects within the radius around a world point (class, footprint, distance) into /tmp/gdc-navobj.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
+    public async Task<string> ListNearbyObjectsAsync(string appDirectory, double radius, double x, double z, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        string F(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var answer = await ExtCommandAsync($"NAVOBJ {F(radius)} {F(x)} {F(z)}", cancellationToken, 60);
+        if (!answer.StartsWith("OK NAVOBJ", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>True when the module reports the outline as switched on (after a reconnect), null when it does not answer.</summary>
     public static async Task<bool?> ExtOutlineAsync(CancellationToken cancellationToken = default)
     {

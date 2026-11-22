@@ -1575,6 +1575,77 @@ static void NavCollectObstacles(void* player, float px, float pz)
     ReleaseSRWLockExclusive(&g_navLock);
 }
 
+// ---- Nearby objects (research): which classes the things around the player are, with their footprints -----------------------------------------------------------
+// The class of an object comes from its vtable address matched with the exported vtable symbols ("??_7Name@GAME@@6B..."): the game has no run-time type names. Writes Z:\tmp\gdc-navobj.txt.
+struct VtName { uintptr_t vt; const char* name; };
+static VtName g_vtNames[3000]; static int g_vtCount = 0;
+static void BuildVtNames()
+{
+    if (g_vtCount) return;
+    const char* modules[] = { "Game.dll", "Engine.dll" };
+    for (const char* mn : modules)
+    {
+        HMODULE module = GetModuleHandleA(mn); if (!module) continue;
+        const uintptr_t base = reinterpret_cast<uintptr_t>(module);
+        const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(base); const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(base + dos->e_lfanew);
+        const IMAGE_DATA_DIRECTORY dir = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT];
+        if (!dir.VirtualAddress) continue;
+        const auto ex = reinterpret_cast<const IMAGE_EXPORT_DIRECTORY*>(base + dir.VirtualAddress);
+        const DWORD* names = reinterpret_cast<const DWORD*>(base + ex->AddressOfNames); const WORD* ords = reinterpret_cast<const WORD*>(base + ex->AddressOfNameOrdinals); const DWORD* funcs = reinterpret_cast<const DWORD*>(base + ex->AddressOfFunctions);
+        for (DWORD i = 0; i < ex->NumberOfNames && g_vtCount < 3000; ++i)
+        {
+            const char* nm = reinterpret_cast<const char*>(base + names[i]);
+            if (nm[0] == '?' && nm[1] == '?' && nm[2] == '_' && nm[3] == '7' && (std::strstr(nm, "6BObject@1@@") || std::strstr(nm, "6B@")))
+            { g_vtNames[g_vtCount].vt = base + funcs[ords[i]]; g_vtNames[g_vtCount].name = nm + 4; ++g_vtCount; }
+        }
+    }
+}
+static void VtClassName(uintptr_t vt, char* out, size_t cap)
+{
+    for (int i = 0; i < g_vtCount; ++i)
+        if (g_vtNames[i].vt == vt) { size_t k = 0; for (const char* p = g_vtNames[i].name; *p && *p != '@' && k < cap - 1; ++p) out[k++] = *p; out[k] = 0; return; }
+    std::snprintf(out, cap, "vtable_%llx", static_cast<unsigned long long>(vt & 0xFFFFFF));
+}
+static void NavObjects(float radius, float px, float pz, char* answer, size_t cap)
+{
+    NavApi& api = Api(); HMODULE engine = GetModuleHandleA("Engine.dll");
+    typedef const float* (__fastcall* BoxFn)(void*, bool);
+    BoxFn boxOf = engine ? reinterpret_cast<BoxFn>(GetProcAddress(engine, "?GetRegionBoundingBox@Entity@GAME@@QEBAAEBVABBox@2@_N@Z")) : nullptr;
+    ObjMgrListFn list = engine ? reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z")) : nullptr;
+    void* manager = ObjectManagerInstance();
+    FILE* out = std::fopen("Z:\\tmp\\gdc-navobj.txt", "w");
+    if (!out || !api.ok || !boxOf || !list || !manager) { std::snprintf(answer, cap, "ERROR NAVOBJ engine functions or file missing\n"); if (out) std::fclose(out); return; }
+    BuildVtNames();
+    static unsigned char vec[64];
+    *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);
+    list(manager, vec);
+    const uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
+    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) { std::fclose(out); std::snprintf(answer, cap, "ERROR NAVOBJ object list unreadable\n"); return; }
+    const size_t total = (end - begin) / 8;
+    uintptr_t* all = static_cast<uintptr_t*>(VirtualAlloc(nullptr, total * 8 + 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!all || !ReadMem(reinterpret_cast<const void*>(begin), all, total * 8)) { if (all) VirtualFree(all, 0, MEM_RELEASE); std::fclose(out); std::snprintf(answer, cap, "ERROR NAVOBJ object list unreadable\n"); return; }
+    std::fprintf(out, "player (world) %.2f, %.2f, radius %.1f; %zu objects in the list; %d vtable names known\n", px, pz, radius, total, g_vtCount);
+    std::fprintf(out, "class  x0 z0 x1 z1 (world)  y0 y1  size_x size_z  distance  object\n");
+    int shown = 0;
+    for (size_t i = 0; i < total && shown < 700; ++i)
+    {
+        uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8)) continue;
+        void* e = reinterpret_cast<void*>(all[i]);
+        void* region = api.region(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0}; float b[6];
+        if (!off || !ReadMem(off, o, 12) || !ReadMem(boxOf(e, false), b, 24)) continue;
+        const float x0 = b[0] + o[0], z0 = b[2] + o[2], x1 = b[3] + o[0], z1 = b[5] + o[2];
+        if (!(x1 >= x0 && z1 >= z0) || x1 - x0 > 200.f || z1 - z0 > 200.f) continue;
+        const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz, d = std::sqrt(dx * dx + dz * dz);
+        if (d > radius) continue;
+        char cls[80]; VtClassName(vt, cls, sizeof(cls));
+        std::fprintf(out, "%s  %.2f %.2f %.2f %.2f  %.2f %.2f  %.2f %.2f  d=%.1f  %p\n", cls, x0, z0, x1, z1, b[1], b[4], x1 - x0, z1 - z0, d, e);
+        ++shown;
+    }
+    VirtualFree(all, 0, MEM_RELEASE);
+    std::fclose(out);
+    std::snprintf(answer, cap, "OK NAVOBJ %d objects within %.0f units written to Z:\\tmp\\gdc-navobj.txt\n", shown, radius);
+}
+
 // control thread, every 50 ms: while mode 3 is on, look every 1.5 s whether the player's level or its neighbours (or their meshes) changed and rebuild the lines
 static void NavTick()
 {
@@ -1609,7 +1680,7 @@ static void NavTick()
     }
     {   // a line in the log every few seconds: where the module thinks the player is (world), the region offset, how many levels
         static ULONGLONG lastLog = 0; float lx = 0, lz = 0; int o[3] = {0, 0, 0}; const int* off = api.offset(region); if (off) ReadMem(off, o, 12);
-        if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount); }
+        if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines, %d obstacle boxes", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount, g_obsCount); }
     }
     if (blobCount == 0) return;
     if (sig == g_navSig) return;   // the same meshes as before
@@ -1932,6 +2003,12 @@ static void Handle(SOCKET client, char* line)
             Log("outline map: enabled %d opacity %.2f scale %.1f radius %.0f calibration: %s", enabled, alpha, scale, radius, calib ? calib : "ok");
             std::snprintf(answer, sizeof(answer), "OK MAPOUT enabled=%d position=%s\n", enabled, calib ? calib : "ok");
         }
+    }
+    else if (!std::strncmp(line, "NAVOBJ ", 7))
+    {   // NAVOBJ <radius> <world x> <world z>: lists the objects around that point with their class and footprint into Z:\tmp\gdc-navobj.txt (research, changes nothing)
+        float r = 0, x = 0, z = 0;
+        if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 1.f && r <= 200.f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVOBJ <radius 1-200> <x> <z>)\n");
+        else NavObjects(r, x, z, answer, sizeof(answer));
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {

@@ -26,6 +26,18 @@ public partial class MainWindow
 
     private bool _mapAlphaChanged, _bigMapAlphaChanged;
 
+    private async void ListNearbyObjects(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            WalkabilityStatusText.Text = "Reading …";
+            var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
+            var answer = await _bridge.ListNearbyObjectsAsync(AppContext.BaseDirectory, 25, position.X, position.Z, _lifetime.Token);
+            WalkabilityStatusText.Text = answer + "\nCopy /tmp/gdc-navobj.txt to the upload inbox (stand next to the obstacle you mean first).";
+        }
+        catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message; }
+    }
+
     private async void RunWalkabilityProbe(object sender, RoutedEventArgs e)
     {
         try
