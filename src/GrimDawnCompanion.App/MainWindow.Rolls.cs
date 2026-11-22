@@ -40,7 +40,7 @@ public partial class MainWindow
         {
             var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             var items = await _bridge.ListSetPiecesAsync(AppContext.BaseDirectory, position.X, position.Z, _lifetime.Token);
-            var previous = (SetPieceList.ItemsSource as IEnumerable<SetPieceRow>)?.Where(r => r.Selected).Select(r => r.Size).ToHashSet() ?? new HashSet<int> { 10 };
+            var previous = (SetPieceList.ItemsSource as IEnumerable<SetPieceRow>)?.Where(r => r.Selected).Select(r => r.Size).ToHashSet() ?? new HashSet<int> { 10, 6 };
             SetPieceList.ItemsSource = items.GroupBy(i => (int)Math.Round(Math.Max(i.SizeX, i.SizeZ))).OrderByDescending(g => g.Key)
                 .Select(g => new SetPieceRow { Size = g.Key, Selected = previous.Contains(g.Key), Label = $"{g.Key} x {g.Key}   ({g.Count()} within 150 units, nearest {g.Min(i => i.Distance):0} units away)" }).ToList();
             MinimapModesStatusText.Text = items.Count == 0 ? "No set piece within 150 units." : "Sizes listed. Tick the sizes you want to see (tick the set piece box above).";

@@ -1565,7 +1565,7 @@ static std::atomic<int> g_obsMask{3};   // 1 = decorations the game places later
 // SetPiece areas: which ones are drawn. g_spMode 0 = all of them, 1 = only those whose size (the longer side of the box, rounded to whole units) is in g_spSizes. The size is a stable key: the set pieces of one
 // kind have one size (the burning piles are 10 x 10, bushes and ovens 1 x 1 to 6 x 6), and object pointers change whenever the game unloads and reloads a level.
 static const int kMaxSp = 32;
-static int g_spSizes[kMaxSp] = { 10 }; static int g_spSizeCount = 1; static int g_spMode = 1;
+static int g_spSizes[kMaxSp] = { 10, 6 }; static int g_spSizeCount = 2; static int g_spMode = 1;   // default: the sizes found so far to be barricades (10 x 10 burning piles, 6 x 6 wooden or metal barricades)
 // SPLIST <radius> <x> <z>: the SetPiece objects around that point, nearest first: "SP <pointer> <centre x> <centre z> <size x> <size z> <distance>", then END
 static void NavSetPieceList(SOCKET client, float radius, float px, float pz)
 {
@@ -1844,7 +1844,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     for (int i = 0; i < g_obsCount; ++i)
     {   // footprints of objects that block the way: four lines each
         const ObsRect& r = g_obs[i];
-        static const float setPieceColor[4] = { 0.80f, 0.62f, 1.0f, 0.0f }; float shown[4] = { obsColor[0], obsColor[1], obsColor[2], obsColor[3] }; if (r.kind == 16) { shown[0] = setPieceColor[0]; shown[1] = setPieceColor[1]; shown[2] = setPieceColor[2]; }
+        static const float setPieceColor[4] = { 0.80f, 0.62f, 1.0f, 0.0f }; float shown[4] = { obsColor[0], obsColor[1], obsColor[2], obsColor[3] }; if (r.kind == 16) { shown[0] = setPieceColor[0]; shown[1] = setPieceColor[1]; shown[2] = setPieceColor[2]; if (shown[3] < 0.9f) shown[3] = 0.9f; }   // set piece squares: violet, strong
         const float xs[4] = { r.x0, r.x1, r.x1, r.x0 }, zs[4] = { r.z0, r.z0, r.z1, r.z1 };
         const float cx0 = (r.x0 + r.x1) * 0.5f - cx, cz0 = (r.z0 + r.z1) * 0.5f - cz;
         if (cx0 * cx0 + cz0 * cz0 > r2) continue;
@@ -1854,6 +1854,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
             const float ax = xs[c] - cx, az = zs[c] - cz, bx = xs[d] - cx, bz = zs[d] - cz;
             const float a[2] = { sx + ex[0] * ax + ez[0] * az, sy + ex[1] * ax + ez[1] * az }, b[2] = { sx + ex[0] * bx + ez[0] * bz, sy + ex[1] * bx + ez[1] * bz };
             line(canvas, a, b, shown);
+            if (r.kind == 16) { const float a2[2] = { a[0] + 1.f, a[1] + 1.f }, b2[2] = { b[0] + 1.f, b[1] + 1.f }; line(canvas, a2, b2, shown); }   // two pixels wide
         }
     }
     ReleaseSRWLockShared(&g_navLock);
