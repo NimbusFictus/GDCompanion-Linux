@@ -26,6 +26,25 @@ public partial class MainWindow
 
     private bool _mapAlphaChanged, _bigMapAlphaChanged;
 
+    private int OutlineCategories() => (OutlineContainersBox.IsChecked == true ? 1 : 0) | (OutlineBreakablesBox.IsChecked == true ? 2 : 0) | (OutlineDoorsBox.IsChecked == true ? 4 : 0);
+
+    // a category box was clicked while the outline is on: send the new set (with nothing ticked the outline would show nothing: keep one)
+    private async void OutlineKindsChanged(object sender, RoutedEventArgs e)
+    {
+        if (OutlineBox.IsChecked != true) return;
+        var mask = OutlineCategories();
+        if (mask == 0) { OutlineContainersBox.IsChecked = true; mask = 1; }
+        try { await _bridge.SetOutlineAsync(AppContext.BaseDirectory, true, mask, _lifetime.Token); OutlineStatusText.Text = "Categories changed."; }
+        catch (Exception ex) { OutlineStatusText.Text = "Not available: " + ex.Message; }
+    }
+
+    private async void ObstacleKindsChanged(object sender, RoutedEventArgs e)
+    {
+        var kinds = (ObsDecorationsBox.IsChecked == true ? 1 : 0) | (ObsBreakablesBox.IsChecked == true ? 2 : 0) | (ObsDoorsBox.IsChecked == true ? 4 : 0) | (ObsScriptedBox.IsChecked == true ? 8 : 0);
+        try { await _bridge.SetObstacleKindsAsync(AppContext.BaseDirectory, kinds, _lifetime.Token); MinimapModesStatusText.Text = "Obstacle kinds changed (" + kinds + ")."; }
+        catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
+    }
+
     private async void ListNearbyObjects(object sender, RoutedEventArgs e)
     {
         try
@@ -111,7 +130,7 @@ public partial class MainWindow
         OutlineBox.IsEnabled = false;
         try
         {
-            var answer = await _bridge.SetOutlineAsync(AppContext.BaseDirectory, on, _lifetime.Token);
+            var answer = await _bridge.SetOutlineAsync(AppContext.BaseDirectory, on, OutlineCategories() == 0 ? 3 : OutlineCategories(), _lifetime.Token);
             OutlineStatusText.Text = on ? "On (" + answer["OK OUTLINE 1".Length..].Trim() + "). New objects are picked up while you walk. Leave it on for the whole session or switch it off here." : "Off.";
         }
         catch (Exception ex)

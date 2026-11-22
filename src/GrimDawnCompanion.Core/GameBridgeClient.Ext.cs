@@ -128,11 +128,11 @@ public sealed partial class GameBridgeClient
     }
 
     /// <summary>Switches the outline of all destroyable and openable objects (crates, barrels, jugs, chests, stumps, stone walls) on or off in the running game. Returns the extension's answer ("OK OUTLINE 1 n=250 called=250 skipped=0"); throws with its reason otherwise.</summary>
-    public async Task<string> SetOutlineAsync(string appDirectory, bool on, CancellationToken cancellationToken = default)
+    public async Task<string> SetOutlineAsync(string appDirectory, bool on, int categories = 3, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
-        var answer = await ExtCommandAsync(on ? "OUTLINE 1" : "OUTLINE 0", cancellationToken);
+        var answer = await ExtCommandAsync(on ? "OUTLINE 1 " + Math.Clamp(categories, 1, 7) : "OUTLINE 0", cancellationToken);
         if (!answer.StartsWith("OK OUTLINE", StringComparison.Ordinal)) throw new InvalidOperationException(OutlineErrorText(answer));
         return answer;
     }
@@ -189,6 +189,16 @@ public sealed partial class GameBridgeClient
         string F(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         var answer = await ExtCommandAsync($"NAVOBJ {F(radius)} {F(x)} {F(z)}", cancellationToken, 60);
         if (!answer.StartsWith("OK NAVOBJ", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
+    /// <summary>Which obstacles the outline map draws as boxes: 1 decorations the game places later, 2 breakables and containers, 4 doors, 8 scripted objects and path blockers.</summary>
+    public async Task<string> SetObstacleKindsAsync(string appDirectory, int kinds, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync("MAPOBS " + Math.Clamp(kinds, 0, 15), cancellationToken);
+        if (!answer.StartsWith("OK MAPOBS", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
         return answer.Trim();
     }
 

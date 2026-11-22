@@ -1005,15 +1005,18 @@ static void RecFinish()
 //  - before every call the object's first qword is checked to still be the class vtable, and the vtable slot +0x338 must lead to the engine's own Actor::EnableOutline (an override is left alone);
 //  - every second the call is repeated for all objects (an object whose meshes were rebuilt keeps the byte but loses the outline), in between only for objects whose byte is 0;
 //  - switching off calls EnableOutline(false) for the same objects; SHUTDOWN and unloading switch it off first.
-static const char* const kOutlineClasses[] = { "Destructible", "FixedItemContainer", "FixedItemBlastContainer" };
-static const int kOutlineClassCount = 3;
+// Categories (the Companion's check boxes): 1 = loot containers, 2 = breakable objects (furniture, fences, barrels, walls), 4 = doors. A class only takes part when its category is switched on (OUTLINE 1 <mask>).
+static const char* const kOutlineClasses[] = { "Destructible", "FixedItemContainer", "FixedItemBlastContainer", "FixedDoor", "DynamicDoor", "FixedItemDoor", "FixedItemDoorSwapping" };
+static const int kOutlineClassCount = 7;
+static const int kOutlineCat[kOutlineClassCount] = { 2, 1, 1, 4, 4, 4, 4 };
+static std::atomic<int> g_outlineMask{3};
 static bool g_forceOn = false;
 static ULONGLONG g_forceListed = 0, g_forceLastAll = 0;
 static int g_forceCount = 0, g_forceCalled = 0, g_forceSkipped = 0;
 static unsigned g_forceNum = 0;
 static const int kForceMax = 40000;
 static uintptr_t g_forceAddr[kForceMax];
-static uintptr_t g_forceVt[kOutlineClassCount] = {0, 0, 0};
+static uintptr_t g_forceVt[kOutlineClassCount] = {0, 0, 0, 0, 0, 0, 0};
 static unsigned char g_forceVec[64];            // the game's own vector object; kept between calls so the game reuses its buffer instead of allocating a new one each time
 static uintptr_t* g_forcePtrs = nullptr; static size_t g_forcePtrCap = 0;
 
@@ -1050,7 +1053,7 @@ static bool ForceList()
         if (!g_forcePtrs) { g_forcePtrCap = 0; g_forceCount = 0; return false; }
     }
     if (total && !ReadMem(reinterpret_cast<const void*>(begin), g_forcePtrs, total * 8)) { g_forceCount = 0; return false; }
-    for (int c = 0; c < kOutlineClassCount; ++c) g_forceVt[c] = reinterpret_cast<uintptr_t>(FindObjectTable(kOutlineClasses[c]));
+    for (int c = 0; c < kOutlineClassCount; ++c) g_forceVt[c] = (g_outlineMask.load() & kOutlineCat[c]) ? reinterpret_cast<uintptr_t>(FindObjectTable(kOutlineClasses[c])) : 0;
     g_forceCount = 0; g_forceNum = ObjectCount(manager);
     int over = 0;   // objects of the three classes beyond the capacity: they get no outline (counted so the log can say so)
     for (size_t i = 0; i < total; ++i)
@@ -1091,14 +1094,22 @@ static void ForceApply(unsigned char value, bool all)
     g_forceCalled = called; g_forceSkipped = skipped;
 }
 // OUTLINE 1 / 0: returns false with a reason when it cannot start
-static bool OutlineSet(bool on, char* why, size_t whySize)
+static bool OutlineSet(bool on, int mask, char* why, size_t whySize)
 {
     if (!on)
     {
         if (g_forceOn) ForceApply(0, true);
         g_forceOn = false; Log("outline: OFF"); return true;
     }
-    if (g_forceOn) return true;
+    if (g_forceOn)
+    {
+        if (mask == g_outlineMask.load()) return true;
+        ForceApply(0, true);   // categories changed while on: outlines off for the old set, new set listed and switched on
+        g_outlineMask.store(mask);
+        if (!ForceList()) { g_forceOn = false; std::snprintf(why, whySize, "OBJECT_LIST_FAILED"); return false; }
+        ForceApply(1, true); Log("outline: categories %d, %d objects", mask, g_forceCount); return true;
+    }
+    g_outlineMask.store(mask);
     if (!ObjectManagerInstance()) { std::snprintf(why, whySize, "NO_OBJECT_MANAGER (is a game running?)"); return false; }
     if (!ForceList()) { std::snprintf(why, whySize, "OBJECT_LIST_FAILED"); return false; }
     g_forceOn = true; g_forceListed = g_forceLastAll = GetTickCount64();
@@ -1550,6 +1561,7 @@ static const char* NavCalibrate(float wx, float wz)
 struct ObsRect { float x0, z0, x1, z1; };
 static const int kMaxObs = 2000;
 static ObsRect g_obs[kMaxObs]; static int g_obsCount = 0;
+static std::atomic<int> g_obsMask{15};   // 1 = decorations the game places later, 2 = breakables and containers, 4 = doors, 8 = scripted objects and path blockers
 static void NavCollectObstacles(void* player, float px, float pz)
 {
     NavApi& api = Api(); HMODULE engine = GetModuleHandleA("Engine.dll");
@@ -1558,10 +1570,13 @@ static void NavCollectObstacles(void* player, float px, float pz)
     if (!boxOf) boxOf = reinterpret_cast<BoxFn>(GetProcAddress(engine, "?GetRegionBoundingBox@Entity@GAME@@QEBAAEBVABBox@2@_N@Z"));
     if (!list) list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
     void* manager = ObjectManagerInstance();
-    static const char* const classes[] = { "Destructible", "FixedItem", "FixedItemContainer", "FixedItemBlastContainer", "FixedDoor", "Decoration" };
-    uintptr_t vts[6]; int n = 0; uintptr_t decoVt = 0;
-    for (const char* c : classes) if (void* v = FindObjectTable(c)) { vts[n++] = reinterpret_cast<uintptr_t>(v); if (!std::strcmp(c, "Decoration")) decoVt = reinterpret_cast<uintptr_t>(v); }
-    if (!api.ok || !boxOf || !list || !manager || n == 0) return;
+    struct Kind { const char* name; int cat; };
+    static const Kind kinds[] = { { "Decoration", 1 }, { "Destructible", 2 }, { "FixedItem", 2 }, { "FixedItemContainer", 2 }, { "FixedItemBlastContainer", 2 },
+        { "FixedDoor", 4 }, { "DynamicDoor", 4 }, { "FixedItemDoor", 4 }, { "FixedItemDoorSwapping", 4 }, { "ScriptEntity", 8 }, { "NavBlocker", 8 } };
+    const int mask = g_obsMask.load();
+    uintptr_t vts[16]; int cats[16]; const char* nm[16]; int n = 0;
+    for (const Kind& k : kinds) if ((mask & k.cat) && n < 16) if (void* v = FindObjectTable(k.name)) { vts[n] = reinterpret_cast<uintptr_t>(v); cats[n] = k.cat; nm[n] = k.name; ++n; }
+    if (!api.ok || !boxOf || !list || !manager) return;
     static unsigned char vec[64];
     *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);
     list(manager, vec);
@@ -1571,19 +1586,23 @@ static void NavCollectObstacles(void* player, float px, float pz)
     uintptr_t* all = static_cast<uintptr_t*>(VirtualAlloc(nullptr, total * 8 + 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     if (!all) return;
     static ObsRect tmp[kMaxObs]; int count = 0;
-    if (total && ReadMem(reinterpret_cast<const void*>(begin), all, total * 8))
+    if (n > 0 && total && ReadMem(reinterpret_cast<const void*>(begin), all, total * 8))
         for (size_t i = 0; i < total && count < kMaxObs; ++i)
         {
             uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8)) continue;
-            bool known = false; for (int k = 0; k < n; ++k) if (vt == vts[k]) known = true;
-            if (!known) continue;
-            void* e = reinterpret_cast<void*>(all[i]);
-            if (vt == decoVt) { unsigned char notPartOfLevel = 0; if (!ReadMem(static_cast<unsigned char*>(e) + 0x460, &notPartOfLevel, 1) || notPartOfLevel == 0) continue; }   // decorations that belong to the level are in the saved mesh; the ones the game places later (Decoration+0x460 set) are not
+            int k = -1; for (int q = 0; q < n; ++q) if (vt == vts[q]) { k = q; break; }
+            if (k < 0) continue;
+            unsigned char* e = reinterpret_cast<unsigned char*>(all[i]);
+            float extra = 0.f;
+            if (!std::strcmp(nm[k], "Decoration")) { unsigned char notPartOfLevel = 0; if (!ReadMem(e + 0x460, &notPartOfLevel, 1) || notPartOfLevel == 0) continue; }   // decorations of the level are in the saved mesh; the ones placed later (+0x460 set) are not
+            else if (!std::strcmp(nm[k], "ScriptEntity")) { unsigned char occludes = 0; if (!ReadMem(e + 0x538, &occludes, 1) || occludes == 0) continue; }     // ScriptEntity::OccludesPathing
+            else if (!std::strcmp(nm[k], "NavBlocker")) { if (!ReadMem(e + 0x558, &extra, 4) || !(extra > 0.f && extra < 40.f)) extra = 0.f; }                // NavBlocker::GetExtents
             void* region = SafeRegionOf(e); const int* off = region ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
             const float* box = boxOf(e, false); float b[6];
             if (!off || !ReadMem(off, o, 12) || !Readable(box) || !ReadMem(box, b, 24)) continue;
             // the box is a CENTRE (x, y, z) and HALF extents (x, y, z), relative to the region (checked: the player's centre plus the region offset is the position the bridge reports)
-            const float x0 = b[0] - b[3] + o[0], z0 = b[2] - b[5] + o[2], x1 = b[0] + b[3] + o[0], z1 = b[2] + b[5] + o[2];
+            const float hx = b[3] > extra ? b[3] : extra, hz = b[5] > extra ? b[5] : extra;
+            const float x0 = b[0] - hx + o[0], z0 = b[2] - hz + o[2], x1 = b[0] + hx + o[0], z1 = b[2] + hz + o[2];
             if (!(x1 > x0 && z1 > z0) || x1 - x0 > 40.f || z1 - z0 > 40.f || (x1 - x0 < 0.8f && z1 - z0 < 0.8f)) continue;   // implausible or too small to matter
             const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz;
             if (dx * dx + dz * dz > 120.f * 120.f) continue;
@@ -1952,12 +1971,13 @@ static void Handle(SOCKET client, char* line)
             }
         }
     }
-    else if (!std::strcmp(line, "OUTLINE 1") || !std::strcmp(line, "OUTLINE 0") || !std::strcmp(line, "OUTLINE ?"))
-    {
+    else if (!std::strncmp(line, "OUTLINE ", 8) && (line[8] == '1' || line[8] == '0' || line[8] == '?'))
+    {   // OUTLINE ? | OUTLINE 0 | OUTLINE 1 [<categories 1 containers + 2 breakables + 4 doors>, default 3]
         char why[160] = "";
-        if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK OUTLINE %d n=%d called=%d skipped=%d\n", g_forceOn ? 1 : 0, g_forceCount, g_forceCalled, g_forceSkipped);
-        else if (!OutlineSet(line[8] == '1', why, sizeof(why))) std::snprintf(answer, sizeof(answer), "ERROR %s\n", why);
-        else std::snprintf(answer, sizeof(answer), "OK OUTLINE %c n=%d called=%d skipped=%d\n", line[8], g_forceCount, g_forceCalled, g_forceSkipped);
+        int mask = 3; if (line[8] == '1' && line[9] == ' ') { const int m = std::atoi(line + 10); if (m >= 1 && m <= 7) mask = m; }
+        if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK OUTLINE %d n=%d called=%d skipped=%d mask=%d\n", g_forceOn ? 1 : 0, g_forceCount, g_forceCalled, g_forceSkipped, g_outlineMask.load());
+        else if (!OutlineSet(line[8] == '1', mask, why, sizeof(why))) std::snprintf(answer, sizeof(answer), "ERROR %s\n", why);
+        else std::snprintf(answer, sizeof(answer), "OK OUTLINE %c n=%d called=%d skipped=%d mask=%d\n", line[8], g_forceCount, g_forceCalled, g_forceSkipped, g_outlineMask.load());
     }
     else if (!std::strncmp(line, "MAPALPHA ", 9))
     {
@@ -2051,9 +2071,15 @@ static void Handle(SOCKET client, char* line)
         if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 1.f && r <= 200.f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVOBJ <radius 1-200> <x> <z>)\n");
         else NavObjects(r, x, z, answer, sizeof(answer));
     }
+    else if (!std::strncmp(line, "MAPOBS ", 7))
+    {   // MAPOBS <kinds: 1 decorations placed later + 2 breakables and containers + 4 doors + 8 scripted objects and blockers>: which obstacles the outline map draws as boxes
+        const int m = std::atoi(line + 7);
+        if (m < 0 || m > 15) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBS 0-15)\n");
+        else { g_obsMask.store(m); g_navLast = 0; Log("outline map: obstacle kinds %d", m); std::snprintf(answer, sizeof(answer), "OK MAPOBS %d\n", m); }
+    }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
-        { char d[8]; OutlineSet(false, d, sizeof(d)); }
+        { char d[8]; OutlineSet(false, 3, d, sizeof(d)); }
         // every switch must be put back before the module may go; a failure keeps it loaded (the others are already off, SHUTDOWN can be repeated)
         if (g_enabled && !SetPets(false)) { Reply(client, "ERROR PETS_RESTORE_FAILED (module stays loaded)\n"); return; }
         { char d[200]; if (SetRolls(false, d, sizeof(d))) { Reply(client, "ERROR ROLLS_RESTORE_FAILED (module stays loaded)\n"); return; } }

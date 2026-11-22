@@ -528,6 +528,11 @@
                   <StackPanel>
                     <CheckBox x:Name="OutlineBox" Content="Show destroyable and openable objects (outline, experimental)" Click="ToggleOutline" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
                     <TextBlock Text="Crates, barrels, jugs, chests, stumps and breakable stone walls (secret passages) get the same outline the game shows when you hover them, without hovering. Start or load a game first. Works through the game's own outline function; switch it off here and the outlines go away again." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
+                    <StackPanel Orientation="Horizontal" Spacing="18" Margin="24,2,0,4">
+                      <CheckBox x:Name="OutlineContainersBox" Content="Loot containers" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="OutlineBreakablesBox" Content="Breakable objects (furniture, fences, barrels, walls)" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="OutlineDoorsBox" Content="Doors" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                    </StackPanel>
                     <TextBlock x:Name="OutlineStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
                   </StackPanel>
                 </Border>
@@ -593,6 +598,13 @@
                       <TextBlock Text="Outline radius" VerticalAlignment="Center" Width="110"/>
                       <Slider x:Name="OutlineRadiusSlider" Minimum="30" Maximum="120" Value="60" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
                       <TextBlock x:Name="OutlineRadiusValueText" Text="60 units" VerticalAlignment="Center" MinWidth="70"/>
+                    </StackPanel>
+                    <TextBlock Text="Obstacles drawn as orange boxes on the outline map:" Margin="24,12,0,2"/>
+                    <StackPanel Margin="24,0,0,0">
+                      <CheckBox x:Name="ObsDecorationsBox" Content="Decorations the game places later (tables, chairs, fences)" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="ObsBreakablesBox" Content="Breakable objects and containers" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="ObsDoorsBox" Content="Doors" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="ObsScriptedBox" Content="Scripted objects and path blockers (burning piles)" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
                     </StackPanel>
                     <TextBlock Text="The outline map draws the walkable areas of the level you are in (the game's path data) as lines around your character, without a window, and is not clickable. Fog of war is not applied yet; only the level you stand in is known, so it ends at the level's edge. Press Apply after changing the sliders." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,8,0,0"/>
                     <TextBlock x:Name="MinimapModesStatusText" TextWrapping="Wrap" Margin="24,8,0,0"/>
