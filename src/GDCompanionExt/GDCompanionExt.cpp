@@ -1143,6 +1143,19 @@ static int FindHud()
 // ---- Walkability probe (1.23 mode 3, research): reads the engine's impassable grid around the player and writes it as text -----------------------------------------
 // Only exported engine getters are called, every pointer is checked for readability first: player (from the object list) -> Entity::GetRegion -> Region::GetLevel -> Level::GetTerrain (a Terrain in open areas)
 // -> TerrainBase::GetNumXSamples/GetNumYSamples, Terrain::GetTerrainVertex (cell size and position of a sample) and Terrain::IsImpassable(x, z). Writes Z:\tmp\gdc-navprobe.txt. Changes nothing in the game.
+// Name of the real class of an object from its vtable (MSVC RTTI: vtable[-1] -> complete object locator -> type descriptor), for the probe's text only; "" when anything is unreadable
+static void RttiName(const void* object, char* out, size_t cap)
+{
+    out[0] = 0;
+    uintptr_t vt = 0, col = 0; int typeRva = 0, selfRva = 0;
+    if (!ReadMem(object, &vt, 8) || !vt || !ReadMem(reinterpret_cast<const void*>(vt - 8), &col, 8) || !col) return;
+    if (!ReadMem(reinterpret_cast<const void*>(col + 12), &typeRva, 4) || !ReadMem(reinterpret_cast<const void*>(col + 20), &selfRva, 4) || selfRva <= 0) return;
+    const uintptr_t base = col - static_cast<uintptr_t>(selfRva);
+    char name[96] = {0};
+    if (!ReadMem(reinterpret_cast<const void*>(base + static_cast<uintptr_t>(typeRva) + 16), name, sizeof(name) - 1)) return;
+    name[sizeof(name) - 1] = 0;
+    for (size_t i = 0; i < cap - 1 && name[i]; ++i) { out[i] = name[i]; out[i + 1] = 0; }
+}
 static bool Readable(const void* p, size_t n = 8) { unsigned char tmp[16]; return p && n <= sizeof(tmp) && ReadMem(p, tmp, n); }
 static void NavProbe(float wx, float wz, char* answer, size_t cap)
 {
@@ -1202,8 +1215,14 @@ static void NavProbe(float wx, float wz, char* answer, size_t cap)
     if (!Readable(terrain)) { fail("Level::GetTerrain gave no readable terrain (a level without terrain?)"); return; }
     uintptr_t vt = 0; ReadMem(terrain, &vt, 8);
     void* terrainVt = FindObjectTable("Terrain");
-    std::fprintf(out, "region %p offset (%d, %d, %d), level %p, terrain %p vtable %p (Terrain class vtable %p)\n", region, offset[0], offset[1], offset[2], level, terrain, reinterpret_cast<void*>(vt), terrainVt);
-    if (!terrainVt || vt != reinterpret_cast<uintptr_t>(terrainVt)) { fail("this level has no open-area Terrain (a dungeon with a grid?): not handled by this probe yet"); return; }
+    char typeName[100]; RttiName(terrain, typeName, sizeof(typeName));
+    std::fprintf(out, "region %p offset (%d, %d, %d), level %p, terrain %p vtable %p (Terrain class vtable %p), real class: %s\n", region, offset[0], offset[1], offset[2], level, terrain, reinterpret_cast<void*>(vt), terrainVt, typeName[0] ? typeName : "(unknown)");
+    const bool isTerrain = (terrainVt && vt == reinterpret_cast<uintptr_t>(terrainVt)) || (std::strstr(typeName, "Terrain@GAME") && !std::strstr(typeName, "TerrainBase@GAME"));
+    if (!isTerrain)
+    {
+        char why[240]; std::snprintf(why, sizeof(why), "the level's terrain object is of class %s, not Terrain (a dungeon with a grid?)", typeName[0] ? typeName : "(unknown)");
+        fail(why); return;
+    }
     const unsigned nx = numX(terrain), nz = numY(terrain);
     std::fprintf(out, "samples: %u x %u\n", nx, nz);
     if (nx < 2 || nz < 2 || nx > 4096 || nz > 4096) { fail("sample counts look wrong"); return; }
