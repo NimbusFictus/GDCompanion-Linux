@@ -26,7 +26,7 @@ public partial class MainWindow
 
     private bool _mapAlphaChanged, _bigMapAlphaChanged;
 
-    private int OutlineCategories() => (OutlineContainersBox.IsChecked == true ? 1 : 0) | (OutlineBreakablesBox.IsChecked == true ? 2 : 0) | (OutlineDoorsBox.IsChecked == true ? 4 : 0);
+    private int OutlineCategories() => (OutlineContainersBox.IsChecked == true ? 1 : 0) | (OutlineBreakablesBox.IsChecked == true ? 2 : 0);
 
     // a category box was clicked while the outline is on: send the new set (with nothing ticked the outline would show nothing: keep one)
     private async void OutlineKindsChanged(object sender, RoutedEventArgs e)

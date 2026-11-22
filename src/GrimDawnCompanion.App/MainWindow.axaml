@@ -530,8 +530,7 @@
                     <TextBlock Text="Crates, barrels, jugs, chests, stumps and breakable stone walls (secret passages) get the same outline the game shows when you hover them, without hovering. Start or load a game first. Works through the game's own outline function; switch it off here and the outlines go away again." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
                     <StackPanel Orientation="Horizontal" Spacing="18" Margin="24,2,0,4">
                       <CheckBox x:Name="OutlineContainersBox" Content="Loot containers" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
-                      <CheckBox x:Name="OutlineBreakablesBox" Content="Breakable objects (furniture, fences, barrels, walls)" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
-                      <CheckBox x:Name="OutlineDoorsBox" Content="Doors" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="OutlineBreakablesBox" Content="Decoration (furniture, fences, barrels, walls, breakable doors)" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
                     </StackPanel>
                     <TextBlock x:Name="OutlineStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
                   </StackPanel>

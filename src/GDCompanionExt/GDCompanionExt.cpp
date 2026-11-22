@@ -1005,10 +1005,10 @@ static void RecFinish()
 //  - before every call the object's first qword is checked to still be the class vtable, and the vtable slot +0x338 must lead to the engine's own Actor::EnableOutline (an override is left alone);
 //  - every second the call is repeated for all objects (an object whose meshes were rebuilt keeps the byte but loses the outline), in between only for objects whose byte is 0;
 //  - switching off calls EnableOutline(false) for the same objects; SHUTDOWN and unloading switch it off first.
-// Categories (the Companion's check boxes): 1 = loot containers, 2 = breakable objects (furniture, fences, barrels, walls), 4 = doors. A class only takes part when its category is switched on (OUTLINE 1 <mask>).
-static const char* const kOutlineClasses[] = { "Destructible", "FixedItemContainer", "FixedItemBlastContainer", "FixedDoor", "DynamicDoor", "FixedItemDoor", "FixedItemDoorSwapping" };
-static const int kOutlineClassCount = 7;
-static const int kOutlineCat[kOutlineClassCount] = { 2, 1, 1, 4, 4, 4, 4 };
+// Categories (the Companion's check boxes): 1 = loot containers, 2 = decoration (everything breakable: furniture, fences, barrels, walls, breakable doors). A class only takes part when its category is switched on (OUTLINE 1 <mask>).
+static const char* const kOutlineClasses[] = { "Destructible", "FixedItemContainer", "FixedItemBlastContainer" };
+static const int kOutlineClassCount = 3;
+static const int kOutlineCat[kOutlineClassCount] = { 2, 1, 1 };
 static std::atomic<int> g_outlineMask{3};
 static bool g_forceOn = false;
 static ULONGLONG g_forceListed = 0, g_forceLastAll = 0;
@@ -1016,7 +1016,7 @@ static int g_forceCount = 0, g_forceCalled = 0, g_forceSkipped = 0;
 static unsigned g_forceNum = 0;
 static const int kForceMax = 40000;
 static uintptr_t g_forceAddr[kForceMax];
-static uintptr_t g_forceVt[kOutlineClassCount] = {0, 0, 0, 0, 0, 0, 0};
+static uintptr_t g_forceVt[kOutlineClassCount] = {0, 0, 0};
 static unsigned char g_forceVec[64];            // the game's own vector object; kept between calls so the game reuses its buffer instead of allocating a new one each time
 static uintptr_t* g_forcePtrs = nullptr; static size_t g_forcePtrCap = 0;
 
@@ -1972,9 +1972,9 @@ static void Handle(SOCKET client, char* line)
         }
     }
     else if (!std::strncmp(line, "OUTLINE ", 8) && (line[8] == '1' || line[8] == '0' || line[8] == '?'))
-    {   // OUTLINE ? | OUTLINE 0 | OUTLINE 1 [<categories 1 containers + 2 breakables + 4 doors>, default 3]
+    {   // OUTLINE ? | OUTLINE 0 | OUTLINE 1 [<categories 1 loot containers + 2 decoration>, default 3]
         char why[160] = "";
-        int mask = 3; if (line[8] == '1' && line[9] == ' ') { const int m = std::atoi(line + 10); if (m >= 1 && m <= 7) mask = m; }
+        int mask = 3; if (line[8] == '1' && line[9] == ' ') { const int m = std::atoi(line + 10); if (m >= 1 && m <= 3) mask = m; }
         if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK OUTLINE %d n=%d called=%d skipped=%d mask=%d\n", g_forceOn ? 1 : 0, g_forceCount, g_forceCalled, g_forceSkipped, g_outlineMask.load());
         else if (!OutlineSet(line[8] == '1', mask, why, sizeof(why))) std::snprintf(answer, sizeof(answer), "ERROR %s\n", why);
         else std::snprintf(answer, sizeof(answer), "OK OUTLINE %c n=%d called=%d skipped=%d mask=%d\n", line[8], g_forceCount, g_forceCalled, g_forceSkipped, g_outlineMask.load());

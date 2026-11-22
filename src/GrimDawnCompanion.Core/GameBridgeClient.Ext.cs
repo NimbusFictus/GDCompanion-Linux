@@ -132,7 +132,7 @@ public sealed partial class GameBridgeClient
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
-        var answer = await ExtCommandAsync(on ? "OUTLINE 1 " + Math.Clamp(categories, 1, 7) : "OUTLINE 0", cancellationToken);
+        var answer = await ExtCommandAsync(on ? "OUTLINE 1 " + Math.Clamp(categories, 1, 3) : "OUTLINE 0", cancellationToken);
         if (!answer.StartsWith("OK OUTLINE", StringComparison.Ordinal)) throw new InvalidOperationException(OutlineErrorText(answer));
         return answer;
     }
