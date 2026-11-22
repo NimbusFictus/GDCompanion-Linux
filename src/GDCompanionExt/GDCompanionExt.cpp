@@ -1211,6 +1211,33 @@ static void NavProbe(float wx, float wz, char* answer, size_t cap)
     if (!off || !ReadMem(off, offset, 12)) { fail("Region::GetOffsetFromWorld unreadable"); return; }
     void* level = getLevel(region, false);
     if (!Readable(level)) { fail("Region::GetLevel gave no readable level"); return; }
+    // The level's saved navigation mesh (the data the game finds paths with): pointer at Level+0x5478, size at +0x5480 (read through the exported getters). Written as a file for offline analysis.
+    {
+        typedef const void* (__fastcall* NavDataFn)(void*); typedef unsigned (__fastcall* NavSizeFn)(void*);
+        NavDataFn navData = reinterpret_cast<NavDataFn>(GetProcAddress(engine, "?GetNavigationData@Level@GAME@@QEBAPEBXXZ"));
+        NavSizeFn navSize = reinterpret_cast<NavSizeFn>(GetProcAddress(engine, "?GetNavigationDataSize@Level@GAME@@QEBAIXZ"));
+        if (navData && navSize)
+        {
+            const unsigned char* blob = static_cast<const unsigned char*>(navData(level)); const unsigned size = navSize(level);
+            std::fprintf(out, "navigation data: %p, %u bytes\n", static_cast<const void*>(blob), size);
+            if (blob && size >= 16 && size <= (64u << 20) && Readable(blob, 8) && Readable(blob + size - 8, 8))
+            {
+                FILE* bin = std::fopen("Z:\\tmp\\gdc-navdata.bin", "wb");
+                if (bin)
+                {
+                    unsigned done = 0; static unsigned char chunk[1 << 16];
+                    while (done < size) { const unsigned n = size - done < sizeof(chunk) ? size - done : static_cast<unsigned>(sizeof(chunk)); if (!ReadMem(blob + done, chunk, n)) break; std::fwrite(chunk, 1, n, bin); done += n; }
+                    std::fclose(bin);
+                    std::fprintf(out, "navigation data written to Z:\\tmp\\gdc-navdata.bin (%u of %u bytes)\n", done, size);
+                }
+                std::fprintf(out, "first bytes:");
+                for (unsigned i = 0; i < 96 && i < size; ++i) { unsigned char b = 0; ReadMem(blob + i, &b, 1); std::fprintf(out, "%s%02x", i % 16 == 0 ? "\n  " : " ", b); }
+                std::fputc('\n', out);
+            }
+        }
+        // size of the player's region as the engine knows it, for the scale of the mesh
+        std::fprintf(out, "player position given (world): %.2f, %.2f; region offset %d, %d, %d\n", wx, wz, offset[0], offset[1], offset[2]);
+    }
     void* terrain = getTerrain(level);
     if (!Readable(terrain)) { fail("Level::GetTerrain gave no readable terrain (a level without terrain?)"); return; }
     uintptr_t vt = 0; ReadMem(terrain, &vt, 8);
@@ -1220,8 +1247,10 @@ static void NavProbe(float wx, float wz, char* answer, size_t cap)
     const bool isTerrain = (terrainVt && vt == reinterpret_cast<uintptr_t>(terrainVt)) || (std::strstr(typeName, "Terrain@GAME") && !std::strstr(typeName, "TerrainBase@GAME"));
     if (!isTerrain)
     {
-        char why[240]; std::snprintf(why, sizeof(why), "the level's terrain object is of class %s, not Terrain (a dungeon with a grid?)", typeName[0] ? typeName : "(unknown)");
-        fail(why); return;
+        std::fprintf(out, "the level's terrain object is not a Terrain (the runtime terrain is a sibling class, its own methods are not exported): impassable grid not read\n");
+        std::fclose(out);
+        std::snprintf(answer, cap, "OK NAVPROBE navigation data dumped to Z:\\tmp\\gdc-navdata.bin, details Z:\\tmp\\gdc-navprobe.txt\n");
+        return;
     }
     const unsigned nx = numX(terrain), nz = numY(terrain);
     std::fprintf(out, "samples: %u x %u\n", nx, nz);

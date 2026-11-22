@@ -555,7 +555,7 @@
                 <Border Classes="card" Margin="0,0,0,16">
                   <StackPanel>
                     <TextBlock Text="Walkability probe (research for the outline map)" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                    <TextBlock Text="Reads the game's walkable/blocked grid around your character and writes it as text to /tmp/gdc-navprobe.txt. Changes nothing in the game. Load a character, stand somewhere, press the button, then copy the file to the upload inbox." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock Text="Reads the game's walkable/blocked grid around your character and writes what it finds to /tmp/gdc-navprobe.txt and the level's navigation mesh to /tmp/gdc-navdata.bin. Changes nothing in the game. Load a character, stand somewhere, press the button, then copy both files to the upload inbox." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <Button Classes="secondary" Content="Run probe" Click="RunWalkabilityProbe" IsEnabled="{Binding IsConnected}" HorizontalAlignment="Left"/>
                     <TextBlock x:Name="WalkabilityStatusText" TextWrapping="Wrap" Margin="0,8,0,0"/>
                   </StackPanel>

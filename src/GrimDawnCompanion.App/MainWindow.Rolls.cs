@@ -33,7 +33,7 @@ public partial class MainWindow
             WalkabilityStatusText.Text = "Reading …";
             var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             var answer = await _bridge.ProbeWalkabilityAsync(AppContext.BaseDirectory, position.X, position.Z, _lifetime.Token);
-            WalkabilityStatusText.Text = answer + "\nThe text is in /tmp/gdc-navprobe.txt: copy it to the upload inbox.";
+            WalkabilityStatusText.Text = answer + "\nCopy /tmp/gdc-navprobe.txt and /tmp/gdc-navdata.bin to the upload inbox.";
         }
         catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message + "\nIf the game module wrote details they are in /tmp/gdc-navprobe.txt: copy it to the upload inbox."; }
     }
