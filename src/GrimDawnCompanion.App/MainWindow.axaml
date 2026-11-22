@@ -605,12 +605,11 @@
                       <CheckBox x:Name="ObsLargeMonstersBox" Content="Set piece areas (the game's prepared scenes, violet; research)" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
                       <StackPanel Margin="24,2,0,6">
                         <StackPanel Orientation="Horizontal" Spacing="10">
-                          <Button Classes="secondary" Content="List set pieces near me" Click="RefreshSetPieces" IsEnabled="{Binding IsConnected}"/>
-                          <Button Classes="secondary" Content="Draw only the ticked ones" Click="ApplySetPieces" IsEnabled="{Binding IsConnected}"/>
-                          <Button Classes="secondary" Content="Draw all again" Click="AllSetPieces" IsEnabled="{Binding IsConnected}"/>
+                          <Button Classes="secondary" Content="Find set piece sizes near me" Click="RefreshSetPieces" IsEnabled="{Binding IsConnected}"/>
+                          <TextBlock Text="tick the sizes to draw (the burning piles are 10 x 10); it applies everywhere on the map" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                         </StackPanel>
-                        <ListBox x:Name="SetPieceList" MaxHeight="170" Margin="0,6,0,0">
-                          <ListBox.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}"/></DataTemplate></ListBox.ItemTemplate>
+                        <ListBox x:Name="SetPieceList" MaxHeight="150" Margin="0,6,0,0">
+                          <ListBox.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}" Click="SetPieceSizeClicked"/></DataTemplate></ListBox.ItemTemplate>
                         </ListBox>
                       </StackPanel>
                       <CheckBox x:Name="ObsScriptedBox" Content="Scripted objects and path blockers (also signposts and other props)" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>

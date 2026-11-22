@@ -28,39 +28,36 @@ public partial class MainWindow
 
     private sealed class SetPieceRow
     {
-        public string Pointer { get; init; } = "";
+        public int Size { get; init; }
         public string Label { get; init; } = "";
         public bool Selected { get; set; }
     }
 
-    // the set pieces of the game around the character, nearest first, each with a tick box: the outline map can draw only the ticked ones (to find out which one holds a burning pile)
+    // The set pieces of the game around the character grouped by SIZE (the longer side of the box, whole units). One kind of set piece has one size, so ticking sizes works everywhere on the map; object pointers do not.
     private async void RefreshSetPieces(object sender, RoutedEventArgs e)
     {
         try
         {
             var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             var items = await _bridge.ListSetPiecesAsync(AppContext.BaseDirectory, position.X, position.Z, _lifetime.Token);
-            var number = 0;
-            SetPieceList.ItemsSource = items.Select(i => new SetPieceRow { Pointer = i.Pointer, Selected = true, Label = $"#{++number}   {i.Distance:0} units away   {i.SizeX:0} x {i.SizeZ:0}   at {i.X:0}, {i.Z:0}" }).ToList();
-            MinimapModesStatusText.Text = items.Count == 0 ? "No set piece within 150 units." : $"{items.Count} set pieces listed; untick the ones you do not want and press \"Draw only the ticked ones\".";
+            var previous = (SetPieceList.ItemsSource as IEnumerable<SetPieceRow>)?.Where(r => r.Selected).Select(r => r.Size).ToHashSet() ?? new HashSet<int> { 10 };
+            SetPieceList.ItemsSource = items.GroupBy(i => (int)Math.Round(Math.Max(i.SizeX, i.SizeZ))).OrderByDescending(g => g.Key)
+                .Select(g => new SetPieceRow { Size = g.Key, Selected = previous.Contains(g.Key), Label = $"{g.Key} x {g.Key}   ({g.Count()} within 150 units, nearest {g.Min(i => i.Distance):0} units away)" }).ToList();
+            MinimapModesStatusText.Text = items.Count == 0 ? "No set piece within 150 units." : "Sizes listed. Tick the sizes you want to see (tick the set piece box above).";
+            await ApplySetPieceSizesAsync();
         }
         catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
     }
 
-    private async void ApplySetPieces(object sender, RoutedEventArgs e)
+    private async void SetPieceSizeClicked(object sender, RoutedEventArgs e) => await ApplySetPieceSizesAsync();
+
+    private async Task ApplySetPieceSizesAsync()
     {
         try
         {
-            var chosen = (SetPieceList.ItemsSource as IEnumerable<SetPieceRow>)?.Where(r => r.Selected).Select(r => r.Pointer).ToList() ?? new List<string>();
-            await _bridge.SetSetPieceSelectionAsync(AppContext.BaseDirectory, chosen, _lifetime.Token);
-            MinimapModesStatusText.Text = $"The outline map draws {chosen.Count} set piece(s) (tick the set piece box above to see them).";
+            var chosen = (SetPieceList.ItemsSource as IEnumerable<SetPieceRow>)?.Where(r => r.Selected).Select(r => r.Size).ToList();
+            await _bridge.SetSetPieceSizesAsync(AppContext.BaseDirectory, chosen is { Count: > 0 } ? chosen : new List<int> { -1 }, _lifetime.Token);   // nothing ticked = draw none (size -1 never occurs)
         }
-        catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
-    }
-
-    private async void AllSetPieces(object sender, RoutedEventArgs e)
-    {
-        try { await _bridge.SetSetPieceSelectionAsync(AppContext.BaseDirectory, null, _lifetime.Token); MinimapModesStatusText.Text = "The outline map draws all set pieces (if the box above is ticked)."; }
         catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
     }
 

@@ -223,14 +223,14 @@ public sealed partial class GameBridgeClient
         return result;
     }
 
-    /// <summary>Which set pieces the outline map draws: null = all, otherwise only the given pointers (from ListSetPiecesAsync).</summary>
-    public async Task<string> SetSetPieceSelectionAsync(string appDirectory, IReadOnlyCollection<string>? pointers, CancellationToken cancellationToken = default)
+    /// <summary>Which set piece sizes (whole units, the longer side) the outline map draws: null = all sizes. The size is stable across the whole map, unlike object pointers.</summary>
+    public async Task<string> SetSetPieceSizesAsync(string appDirectory, IReadOnlyCollection<int>? sizes, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
-        var command = pointers is null ? "SPSET ALL" : "SPSET " + string.Join(" ", pointers.Take(60).Where(p => p.All(Uri.IsHexDigit)));
+        var command = sizes is null ? "SPSIZES ALL" : "SPSIZES " + string.Join(" ", sizes.Take(30));
         var answer = await ExtCommandAsync(command, cancellationToken);
-        if (!answer.StartsWith("OK SPSET", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        if (!answer.StartsWith("OK SPSIZES", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
         return answer.Trim();
     }
 

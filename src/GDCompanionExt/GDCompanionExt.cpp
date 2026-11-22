@@ -1562,9 +1562,10 @@ struct ObsRect { float x0, z0, x1, z1; int kind; };
 static const int kMaxObs = 2000;
 static ObsRect g_obs[kMaxObs]; static int g_obsCount = 0;
 static std::atomic<int> g_obsMask{3};   // 1 = decorations the game places later, 2 = breakables and containers (doors are breakable walls), 8 = scripted objects and path blockers (off by default: it also marks signposts and other props), 16 = SetPiece areas (the game's prepared scenes, drawn in violet; off by default, research)
-// SetPiece areas: which ones are drawn. g_spMode 0 = all of them, 1 = only the ones in g_spSel (object pointers chosen in the Companion's list; they stay valid while the level is loaded).
-static const int kMaxSp = 64;
-static uintptr_t g_spSel[kMaxSp]; static int g_spSelCount = 0; static int g_spMode = 0;
+// SetPiece areas: which ones are drawn. g_spMode 0 = all of them, 1 = only those whose size (the longer side of the box, rounded to whole units) is in g_spSizes. The size is a stable key: the set pieces of one
+// kind have one size (the burning piles are 10 x 10, bushes and ovens 1 x 1 to 6 x 6), and object pointers change whenever the game unloads and reloads a level.
+static const int kMaxSp = 32;
+static int g_spSizes[kMaxSp] = { 10 }; static int g_spSizeCount = 1; static int g_spMode = 1;
 // SPLIST <radius> <x> <z>: the SetPiece objects around that point, nearest first: "SP <pointer> <centre x> <centre z> <size x> <size z> <distance>", then END
 static void NavSetPieceList(SOCKET client, float radius, float px, float pz)
 {
@@ -1631,7 +1632,6 @@ static void NavCollectObstacles(void* player, float px, float pz)
             int k = -1; for (int q = 0; q < n; ++q) if (vt == vts[q]) { k = q; break; }
             if (k < 0) continue;
             unsigned char* e = reinterpret_cast<unsigned char*>(all[i]);
-            if (cats[k] == 16 && g_spMode == 1) { bool chosen = false; for (int q = 0; q < g_spSelCount; ++q) if (g_spSel[q] == all[i]) chosen = true; if (!chosen) continue; }   // only the set pieces ticked in the list
             float extra = 0.f;
             if (!std::strcmp(nm[k], "Decoration")) { unsigned char notPartOfLevel = 0; if (!ReadMem(e + 0x460, &notPartOfLevel, 1) || notPartOfLevel == 0) continue; }   // decorations of the level are in the saved mesh; the ones placed later (+0x460 set) are not
             else if (!std::strcmp(nm[k], "ScriptEntity")) { unsigned char occludes = 0; if (!ReadMem(e + 0x538, &occludes, 1) || occludes == 0) continue; }     // ScriptEntity::OccludesPathing
@@ -1640,6 +1640,12 @@ static void NavCollectObstacles(void* player, float px, float pz)
             const float* box = boxOf(e, false); float b[6];
             if (!off || !ReadMem(off, o, 12) || !Readable(box) || !ReadMem(box, b, 24)) continue;
             // the box is a CENTRE (x, y, z) and HALF extents (x, y, z), relative to the region (checked: the player's centre plus the region offset is the position the bridge reports)
+            if (cats[k] == 16 && g_spMode == 1)
+            {   // only the set piece sizes ticked in the Companion
+                const int key = static_cast<int>(2.f * (b[3] > b[5] ? b[3] : b[5]) + 0.5f); bool chosen = false;
+                for (int q = 0; q < g_spSizeCount; ++q) if (g_spSizes[q] == key) chosen = true;
+                if (!chosen) continue;
+            }
             const float hx = b[3] > extra ? b[3] : extra, hz = b[5] > extra ? b[5] : extra;
             const float x0 = b[0] - hx + o[0], z0 = b[2] - hz + o[2], x1 = b[0] + hx + o[0], z1 = b[2] + hz + o[2];
             if (!(x1 > x0 && z1 > z0) || x1 - x0 > 40.f || z1 - z0 > 40.f || (x1 - x0 < 0.8f && z1 - z0 < 0.8f)) continue;   // implausible or too small to matter
@@ -2123,17 +2129,17 @@ static void Handle(SOCKET client, char* line)
         if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 5.f && r <= 400.f)) { Reply(client, "ERROR BAD_VALUE (SPLIST <radius 5-400> <x> <z>)\nEND\n"); return; }
         NavSetPieceList(client, r, x, z); return;
     }
-    else if (!std::strncmp(line, "SPSET", 5))
-    {   // SPSET ALL | SPSET NONE | SPSET <pointer> <pointer> ...  (hex pointers from SPLIST): which set pieces the outline map draws
-        const char* p = line + 5; while (*p == ' ') ++p;
-        if (!std::strcmp(p, "ALL")) { g_spMode = 0; g_spSelCount = 0; }
+    else if (!std::strncmp(line, "SPSIZES", 7))
+    {   // SPSIZES ALL | SPSIZES <size> <size> ...  (whole units): which set piece sizes the outline map draws
+        const char* p = line + 7; while (*p == ' ') ++p;
+        if (!std::strcmp(p, "ALL")) { g_spMode = 0; g_spSizeCount = 0; }
         else
         {
-            g_spMode = 1; g_spSelCount = 0;
-            while (*p && g_spSelCount < kMaxSp) { char* e = nullptr; const unsigned long long v = std::strtoull(p, &e, 16); if (e == p) break; g_spSel[g_spSelCount++] = static_cast<uintptr_t>(v); p = e; while (*p == ' ') ++p; }
+            g_spMode = 1; g_spSizeCount = 0;
+            while (*p && g_spSizeCount < kMaxSp) { char* e = nullptr; const long v = std::strtol(p, &e, 10); if (e == p) break; g_spSizes[g_spSizeCount++] = static_cast<int>(v); p = e; while (*p == ' ') ++p; }
         }
         g_navLast = 0;
-        std::snprintf(answer, sizeof(answer), "OK SPSET mode=%d selected=%d\n", g_spMode, g_spSelCount);
+        std::snprintf(answer, sizeof(answer), "OK SPSIZES mode=%d sizes=%d\n", g_spMode, g_spSizeCount);
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
