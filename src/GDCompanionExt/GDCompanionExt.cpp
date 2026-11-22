@@ -5,7 +5,7 @@
 // official Gameplay Assists hook), Pet inherits the base one. When switched on, the entry of the Pet object table is replaced by a function that answers "yes";
 // switched off, the original entry is put back. Nothing in the game code is changed, only one table entry.
 //
-// Control: TCP 127.0.0.1:27632, one text line per command:   PING | STATUS | PETS 1 | PETS 0 | PROBE <vtable rva hex> | SHUTDOWN
+// Control: TCP 127.0.0.1:27632, one text line per command:   PING | STATUS | PETS 1 | PETS 0 | OUTLINE 1 | OUTLINE 0 | OUTLINE ? | PROBE <vtable rva hex> | SHUTDOWN
 //   FREEPLUGIN <name>.asi   (Mods page: unloads a plugin that was loaded into the game)
 //   ROLLS 1 | ROLLS 0 | ROLLS ?   | ROLLSTATS   (Perfect Rolls, see below; ROLLSTATS counts the calls of each patched function)
 //   MAPWATCH <table rva> <render rva> | MAPWATCH 0 | MAPSTATS | MAPDRAW <pins 0/1> <cross 0/1> | MAPPINS <n> x,z,k;x,z,k;...
@@ -862,49 +862,75 @@ static void RecFinish()
     Beep(660, 150); Beep(660, 150);
 }
 
-// ---- outline experiment (writes ONE byte per object): F9 switches "outline always on" on/off for the live Destructible and FixedItemContainer objects ----
-// It sets +0x475 (the byte the game sets itself while you hover an object, see the recorder) to 1 every tick and re-reads the object list every 8 s. Off again after 10 minutes or with F9.
-// F9 off sets the byte back to 0 on the objects it touched. Nothing else is written.
-static bool g_forceOn = false, g_forceKeyDown = false;
-static ULONGLONG g_forceStart = 0, g_forceListed = 0;
-static int g_forceCount = 0;
+// ---- Outline switch (1.22): the outline the game shows while you hover a destroyable or openable object (crates, barrels, jugs, chests, stumps, stone walls, ...), shown on all of them ----
+// The game itself switches the outline on by calling the virtual function Actor::EnableOutline(true) on the hovered object (it sets the byte +0x475 and passes the value to the meshes) and off again
+// when the mouse leaves. We call the same function for every live object of the classes below. Rules that keep it safe:
+//  - the object list comes from the game (ObjectManager::GetObjectList) and is read again whenever GetNumObjects changes (objects added or removed while you walk or load) and every 3 s anyway;
+//  - before every call the object's first qword is checked to still be the class vtable, and the vtable slot +0x338 must lead to the engine's own Actor::EnableOutline (an override is left alone);
+//  - every second the call is repeated for all objects (an object whose meshes were rebuilt keeps the byte but loses the outline), in between only for objects whose byte is 0;
+//  - switching off calls EnableOutline(false) for the same objects; SHUTDOWN and unloading switch it off first.
+static const char* const kOutlineClasses[] = { "Destructible", "FixedItemContainer", "FixedItemBlastContainer" };
+static const int kOutlineClassCount = 3;
+static bool g_forceOn = false;
+static ULONGLONG g_forceListed = 0, g_forceLastAll = 0;
+static int g_forceCount = 0, g_forceCalled = 0, g_forceSkipped = 0;
+static unsigned g_forceNum = 0;
 static uintptr_t g_forceAddr[kRecMaxObjects];
-static uintptr_t g_forceVt[2] = {0, 0};
+static uintptr_t g_forceVt[kOutlineClassCount] = {0, 0, 0};
+static unsigned char g_forceVec[64];            // the game's own vector object; kept between calls so the game reuses its buffer instead of allocating a new one each time
+static uintptr_t* g_forcePtrs = nullptr; static size_t g_forcePtrCap = 0;
+
+static void* ObjectManagerInstance()
+{
+    HMODULE engine = GetModuleHandleA("Engine.dll"); if (!engine) return nullptr;
+    ObjMgrGetFn get = reinterpret_cast<ObjMgrGetFn>(GetProcAddress(engine, "?Get@?$Singleton@VObjectManager@GAME@@@GAME@@SAPEAVObjectManager@2@XZ"));
+    return get ? get() : nullptr;
+}
+static unsigned ObjectCount(void* manager)
+{
+    typedef unsigned (__fastcall* CountFn)(void*);
+    static CountFn fn = nullptr;
+    if (!fn) fn = reinterpret_cast<CountFn>(GetProcAddress(GetModuleHandleA("Engine.dll"), "?GetNumObjects@ObjectManager@GAME@@QEBAIXZ"));
+    return fn && manager ? fn(manager) : 0;
+}
 static bool ForceList()
 {
-    HMODULE engine = GetModuleHandleA("Engine.dll");
-    if (!engine) return false;
-    ObjMgrGetFn get = reinterpret_cast<ObjMgrGetFn>(GetProcAddress(engine, "?Get@?$Singleton@VObjectManager@GAME@@@GAME@@SAPEAVObjectManager@2@XZ"));
+    HMODULE engine = GetModuleHandleA("Engine.dll"); if (!engine) return false;
     ObjMgrListFn list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
-    if (!get || !list) return false;
-    void* manager = get(); if (!manager) return false;
-    static unsigned char vec[64]; std::memset(vec, 0, sizeof(vec));
-    list(manager, vec);
-    uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
-    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) return false;
-    g_forceVt[0] = reinterpret_cast<uintptr_t>(FindObjectTable("Destructible")); g_forceVt[1] = reinterpret_cast<uintptr_t>(FindObjectTable("FixedItemContainer"));
-    g_forceCount = 0;
-    for (size_t i = 0; i < (end - begin) / 8 && g_forceCount < kRecMaxObjects; ++i)
+    void* manager = ObjectManagerInstance(); if (!list || !manager) return false;
+    list(manager, g_forceVec);
+    uintptr_t begin = *reinterpret_cast<uintptr_t*>(g_forceVec), end = *reinterpret_cast<uintptr_t*>(g_forceVec + 8);
+    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) { g_forceCount = 0; return false; }
+    const size_t total = (end - begin) / 8;
+    if (total > g_forcePtrCap)
     {
-        uintptr_t object = 0, vt = 0;
-        if (!ReadMem(reinterpret_cast<const void*>(begin + i * 8), &object, 8) || !object || !ReadMem(reinterpret_cast<const void*>(object), &vt, 8)) continue;
-        if ((g_forceVt[0] && vt == g_forceVt[0]) || (g_forceVt[1] && vt == g_forceVt[1])) g_forceAddr[g_forceCount++] = object;
+        if (g_forcePtrs) VirtualFree(g_forcePtrs, 0, MEM_RELEASE);
+        g_forcePtrCap = total + 20000;
+        g_forcePtrs = static_cast<uintptr_t*>(VirtualAlloc(nullptr, g_forcePtrCap * 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!g_forcePtrs) { g_forcePtrCap = 0; g_forceCount = 0; return false; }
+    }
+    if (total && !ReadMem(reinterpret_cast<const void*>(begin), g_forcePtrs, total * 8)) { g_forceCount = 0; return false; }
+    for (int c = 0; c < kOutlineClassCount; ++c) g_forceVt[c] = reinterpret_cast<uintptr_t>(FindObjectTable(kOutlineClasses[c]));
+    g_forceCount = 0; g_forceNum = ObjectCount(manager);
+    for (size_t i = 0; i < total && g_forceCount < kRecMaxObjects; ++i)
+    {
+        const uintptr_t object = g_forcePtrs[i]; uintptr_t vt = 0;
+        if (!object || !ReadMem(reinterpret_cast<const void*>(object), &vt, 8)) continue;
+        for (int c = 0; c < kOutlineClassCount; ++c) if (g_forceVt[c] && vt == g_forceVt[c]) { g_forceAddr[g_forceCount++] = object; break; }
     }
     return true;
 }
-// Writing the byte alone does nothing visible (test75): the game itself sets it by calling Actor::EnableOutline, which also passes the value on to the mesh instances. So the object's own
-// function is called, but ONLY when the object's vtable slot +0x338 is exactly the engine's Actor::EnableOutline (an override of a subclass is left alone), and only for objects whose byte is still 0
-// (the game clears the byte itself when you move the mouse away from an object you hovered).
-static void ForceApply(unsigned char value, bool all = false)
+static void ForceApply(unsigned char value, bool all)
 {
     static void* base = nullptr;
     if (!base) base = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("Engine.dll"), "?EnableOutline@Actor@GAME@@UEAAX_N@Z"));
-    static bool logged = false;
     int called = 0, skipped = 0;
     for (int i = 0; i < g_forceCount; ++i)
     {
         uintptr_t vt = 0, fn = 0; unsigned char cur = 0;
-        if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i]), &vt, 8) || (vt != g_forceVt[0] && vt != g_forceVt[1])) continue;   // freed or reused: leave it alone
+        if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i]), &vt, 8)) continue;
+        bool known = false; for (int c = 0; c < kOutlineClassCount; ++c) if (g_forceVt[c] && vt == g_forceVt[c]) known = true;
+        if (!known) continue;   // freed or reused: leave it alone
         if (!ReadMem(reinterpret_cast<const void*>(vt + 0x338), &fn, 8) || !base) { ++skipped; continue; }
         {   // in Game.dll the slot is a one-instruction thunk "jmp qword ptr [rip+rel32]" (FF 25) into the import table: follow it to the engine function (a plain slot is taken as is)
             unsigned char code[6] = {0};
@@ -919,24 +945,32 @@ static void ForceApply(unsigned char value, bool all = false)
         if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i] + 0x475), &cur, 1) || (cur == value && !all)) continue;
         reinterpret_cast<void (__fastcall*)(void*, bool)>(fn)(reinterpret_cast<void*>(g_forceAddr[i]), value != 0); ++called;
     }
-    if (!logged && (called || skipped)) { logged = true; Log("outline force: first pass called EnableOutline on %d objects, skipped %d (slot +0x338 is not the engine's Actor::EnableOutline)", called, skipped); }
+    g_forceCalled = called; g_forceSkipped = skipped;
+}
+// OUTLINE 1 / 0: returns false with a reason when it cannot start
+static bool OutlineSet(bool on, char* why, size_t whySize)
+{
+    if (!on)
+    {
+        if (g_forceOn) ForceApply(0, true);
+        g_forceOn = false; Log("outline: OFF"); return true;
+    }
+    if (g_forceOn) return true;
+    if (!ObjectManagerInstance()) { std::snprintf(why, whySize, "NO_OBJECT_MANAGER (is a game running?)"); return false; }
+    if (!ForceList()) { std::snprintf(why, whySize, "OBJECT_LIST_FAILED"); return false; }
+    g_forceOn = true; g_forceListed = g_forceLastAll = GetTickCount64();
+    ForceApply(1, true);
+    Log("outline: ON, %d objects, called %d, skipped %d", g_forceCount, g_forceCalled, g_forceSkipped);
+    return true;
 }
 static void ForceTick()
 {
-    const bool down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
-    if (down && !g_forceKeyDown)
-    {
-        if (g_forceOn) { ForceApply(0, true); g_forceOn = false; Log("outline force: OFF (F9)"); }
-        else if (ForceList()) { g_forceOn = true; g_forceStart = g_forceListed = GetTickCount64(); Log("outline force: ON for %d objects (Destructible + FixedItemContainer)", g_forceCount); }
-        else Log("outline force: could not read the object list");
-    }
-    g_forceKeyDown = down;
     if (!g_forceOn) return;
+    void* manager = ObjectManagerInstance();
+    if (!manager) { g_forceCount = 0; return; }   // no game running right now (menu, loading): nothing to touch, the switch stays on and works again in the next level
     const ULONGLONG now = GetTickCount64();
-    if (now - g_forceStart > 600000) { ForceApply(0, true); g_forceOn = false; Log("outline force: OFF (10 minutes over)"); return; }
-    if (now - g_forceListed > 3000) { ForceList(); g_forceListed = now; }
-    // once a second the function is called for every object again, also where the byte is already 1: an object whose meshes were rebuilt while you walked (streaming) keeps the byte but loses the outline
-    static ULONGLONG lastAll = 0; const bool all = now - lastAll > 1000; if (all) lastAll = now;
+    if (ObjectCount(manager) != g_forceNum || now - g_forceListed > 3000) { if (now - g_forceListed > 150) { ForceList(); g_forceListed = now; } }
+    const bool all = now - g_forceLastAll > 1000; if (all) g_forceLastAll = now;
     ForceApply(1, all);
 }
 
@@ -984,7 +1018,7 @@ static void Handle(SOCKET client, char* line)
     if (!std::strcmp(line, "PING") || !std::strcmp(line, "STATUS"))
     {
         if (!g_ready) { g_ready = Init(); }
-        if (g_ready) std::snprintf(answer, sizeof(answer), "PONG EXT 1 slot=%d pets=%d rolls=%d\n", g_slotIndex, g_enabled.load() ? 1 : 0, g_rollsOn ? 1 : 0);
+        if (g_ready) std::snprintf(answer, sizeof(answer), "PONG EXT 1 slot=%d pets=%d rolls=%d outline=%d\n", g_slotIndex, g_enabled.load() ? 1 : 0, g_rollsOn ? 1 : 0, g_forceOn ? 1 : 0);
         else std::snprintf(answer, sizeof(answer), "PONG EXT 0 %s\n", g_initError);
     }
     else if (!std::strcmp(line, "PETS 1") || !std::strcmp(line, "PETS 0"))
@@ -1089,8 +1123,16 @@ static void Handle(SOCKET client, char* line)
             }
         }
     }
+    else if (!std::strcmp(line, "OUTLINE 1") || !std::strcmp(line, "OUTLINE 0") || !std::strcmp(line, "OUTLINE ?"))
+    {
+        char why[160] = "";
+        if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK OUTLINE %d n=%d called=%d skipped=%d\n", g_forceOn ? 1 : 0, g_forceCount, g_forceCalled, g_forceSkipped);
+        else if (!OutlineSet(line[8] == '1', why, sizeof(why))) std::snprintf(answer, sizeof(answer), "ERROR %s\n", why);
+        else std::snprintf(answer, sizeof(answer), "OK OUTLINE %c n=%d called=%d skipped=%d\n", line[8], g_forceCount, g_forceCalled, g_forceSkipped);
+    }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
+        { char d[8]; OutlineSet(false, d, sizeof(d)); }
         // every switch must be put back before the module may go; a failure keeps it loaded (the others are already off, SHUTDOWN can be repeated)
         if (g_enabled && !SetPets(false)) { Reply(client, "ERROR PETS_RESTORE_FAILED (module stays loaded)\n"); return; }
         { char d[200]; if (SetRolls(false, d, sizeof(d))) { Reply(client, "ERROR ROLLS_RESTORE_FAILED (module stays loaded)\n"); return; } }

@@ -494,6 +494,13 @@
                     <TextBlock x:Name="PerfectRollsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
                   </StackPanel>
                 </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <CheckBox x:Name="OutlineBox" Content="Show destroyable and openable objects (outline, experimental)" Click="ToggleOutline" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
+                    <TextBlock Text="Crates, barrels, jugs, chests, stumps and breakable stone walls (secret passages) get the same outline the game shows when you hover them, without hovering. Start or load a game first. Works through the game's own outline function; switch it off here and the outlines go away again." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
+                    <TextBlock x:Name="OutlineStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
+                  </StackPanel>
+                </Border>
                 <Border Classes="card">
                   <StackPanel>
                     <TextBlock Text="Uncheck an assist to turn it off. Stopping restores normal behavior." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>

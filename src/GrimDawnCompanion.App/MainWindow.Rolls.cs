@@ -24,6 +24,23 @@ public partial class MainWindow
         finally { PerfectRollsBox.IsEnabled = _viewModel.IsConnected; }
     }
 
+    private async void ToggleOutline(object sender, RoutedEventArgs e)
+    {
+        var on = OutlineBox.IsChecked == true;
+        OutlineBox.IsEnabled = false;
+        try
+        {
+            var answer = await _bridge.SetOutlineAsync(AppContext.BaseDirectory, on, _lifetime.Token);
+            OutlineStatusText.Text = on ? "On (" + answer["OK OUTLINE 1".Length..].Trim() + "). New objects are picked up while you walk. Leave it on for the whole session or switch it off here." : "Off.";
+        }
+        catch (Exception ex)
+        {
+            OutlineBox.IsChecked = !on;
+            OutlineStatusText.Text = "Not available: " + ex.Message;
+        }
+        finally { OutlineBox.IsEnabled = _viewModel.IsConnected; }
+    }
+
     private async void ShowPerfectRollsStats(object sender, RoutedEventArgs e)
     {
         try

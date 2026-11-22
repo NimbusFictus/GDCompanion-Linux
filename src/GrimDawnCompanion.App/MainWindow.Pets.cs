@@ -29,6 +29,8 @@ public partial class MainWindow
         if (state is null) return;
         PetsInvincibleBox.IsChecked = state.Value.Pets;
         PerfectRollsBox.IsChecked = state.Value.Rolls;
+        var outline = await GameBridgeClient.ExtOutlineAsync(_lifetime.Token);
+        if (outline == true && OutlineBox is not null) { OutlineBox.IsChecked = true; OutlineStatusText.Text = "Already on (the module was still loaded in the game)."; }
         if (state.Value.Pets) PetsStatusText.Text = "Already on (the module was still loaded in the game).";
         if (state.Value.Rolls) PerfectRollsStatusText.Text = "Already on (the module was still loaded in the game).";
     }
@@ -40,6 +42,8 @@ public partial class MainWindow
         if (PetsStatusText is not null) PetsStatusText.Text = "";
         if (PerfectRollsBox is not null) PerfectRollsBox.IsChecked = false;
         if (PerfectRollsStatusText is not null) PerfectRollsStatusText.Text = "";
+        if (OutlineBox is not null) OutlineBox.IsChecked = false;
+        if (OutlineStatusText is not null) OutlineStatusText.Text = "";
         if (MapCrossBox is not null) MapCrossBox.IsChecked = false;
         if (MapPinsBox is not null) MapPinsBox.IsChecked = false;
         string? answer = null;

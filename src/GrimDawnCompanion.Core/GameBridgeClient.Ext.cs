@@ -127,6 +127,33 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
+    /// <summary>Switches the outline of all destroyable and openable objects (crates, barrels, jugs, chests, stumps, stone walls) on or off in the running game. Returns the extension's answer ("OK OUTLINE 1 n=250 called=250 skipped=0"); throws with its reason otherwise.</summary>
+    public async Task<string> SetOutlineAsync(string appDirectory, bool on, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync(on ? "OUTLINE 1" : "OUTLINE 0", cancellationToken);
+        if (!answer.StartsWith("OK OUTLINE", StringComparison.Ordinal)) throw new InvalidOperationException(OutlineErrorText(answer));
+        return answer;
+    }
+
+    /// <summary>True when the module reports the outline as switched on (after a reconnect), null when it does not answer.</summary>
+    public static async Task<bool?> ExtOutlineAsync(CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var pong = await ExtCommandAsync("PING", cancellationToken);
+            return pong.StartsWith("PONG EXT 1", StringComparison.Ordinal) ? pong.Contains("outline=1", StringComparison.Ordinal) : null;
+        }
+        catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException) { return null; }
+    }
+
+    /// <summary>Plain-words text for an error answer of the OUTLINE command.</summary>
+    public static string OutlineErrorText(string answer) =>
+        answer.Contains("NO_OBJECT_MANAGER", StringComparison.Ordinal) ? "Start or load a game first: the outline needs a running level (main menu has no objects)."
+        : answer.Contains("OBJECT_LIST_FAILED", StringComparison.Ordinal) ? "The game's object list could not be read. Try again in a level; if it keeps failing, leave it off."
+        : answer;
+
     /// <summary>How often each patched function was called since Perfect Rolls was switched on (lines "name count", ends with END).</summary>
     public static async Task<string> PerfectRollsStatsAsync(CancellationToken cancellationToken = default) => await ExtLinesAsync("ROLLSTATS", TimeSpan.FromSeconds(6), cancellationToken);
 
