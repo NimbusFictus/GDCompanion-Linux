@@ -316,17 +316,39 @@ public sealed class MainViewModel : INotifyPropertyChanged
         SelectedDropItem = DropItems.FirstOrDefault(x => x.RecordPath == item.RecordPath) ?? DropItems.FirstOrDefault();
     }
 
-    private bool _showDropSummary = false;   // off by default: switch it on per item when needed
-    public bool ShowDropSummary { get => _showDropSummary; set { if (Set(ref _showDropSummary, value)) OnPropertyChanged(nameof(HasDropText)); } }
     private SetIndex _setIndex = SetIndex.Empty;
     private DropIndex _dropIndex = DropIndex.Empty;
-    public string DropText => _selectedItem is null ? "" : _dropIndex.Describe(_selectedItem.RecordPath);
-    public bool HasDropText => _showDropSummary && DropText.Length > 0;
+    // "Dropped by" under the item details: the monster names only (no chests or loot pools, those are ids nobody can place), the first few as buttons that open the Where It Drops tab on that monster
+    public ObservableCollection<DropIndex.DropMonster> DroppedBy { get; } = [];
+    private int _droppedByMore; private string _droppedByNote = "";
+    private readonly Dictionary<string, DropIndex.DropInfo> _droppedByCache = new();
+    public const int DroppedByShown = 8;
+    public bool HasDroppedBy => DroppedBy.Count > 0;
+    public bool HasDroppedByPanel => DroppedBy.Count > 0 || _droppedByNote.Length > 0;
+    public string DroppedByMoreText => _droppedByMore > 0 ? $"… and {_droppedByMore} more" : "";
+    public string DroppedByNote => _droppedByNote;
+    private void RefreshDroppedBy()
+    {
+        DroppedBy.Clear(); _droppedByMore = 0; _droppedByNote = "";
+        if (_selectedItem is { } item && _dropIndex.IsKnown(item.RecordPath))
+        {
+            if (!_droppedByCache.TryGetValue(item.RecordPath, out var info))
+            {
+                if (_droppedByCache.Count >= 64) _droppedByCache.Clear();
+                _droppedByCache[item.RecordPath] = info = _dropIndex.Analyse(item.RecordPath);
+            }
+            var names = info.Bosses.Concat(info.Heroes).Concat(info.Champions).Concat(info.Regular).DistinctBy(m => m.Name).ToList();   // bosses first, then heroes, champions, regular
+            foreach (var monster in names.Take(DroppedByShown)) DroppedBy.Add(monster);
+            _droppedByMore = Math.Max(0, names.Count - DroppedByShown);
+            if (names.Count == 0 && info.Chests.Count + info.Pools.Count > 0) _droppedByNote = "No monster drops it directly (chests and loot pools only).";
+        }
+        foreach (var n in new[] { nameof(HasDroppedBy), nameof(HasDroppedByPanel), nameof(DroppedByMoreText), nameof(DroppedByNote) }) OnPropertyChanged(n);
+    }
     public IReadOnlyList<ItemRecord> SelectedSetPieces => _setIndex.PiecesOf(_selectedItem);
     public bool HasSet => SelectedSetPieces.Count > 1;
     public string SetText => !HasSet ? "" : $"{_selectedItem!.SetName} ({SelectedSetPieces.Count} pieces)\n" + string.Join("\n", SelectedSetPieces.Select(p => "• " + p.Name + (p.Slot.Length > 0 ? " — " + p.Slot : "")));
     public string SpawnSetButtonText => HasSet ? $"Spawn Entire Set ({SelectedSetPieces.Count} pieces)" : "Spawn Entire Set";
-    public ItemRecord? SelectedItem { get => _selectedItem; set { if(Set(ref _selectedItem, value)) { RefreshAffixes(); OnPropertyChanged(nameof(SelectedSetPieces)); OnPropertyChanged(nameof(HasSet)); OnPropertyChanged(nameof(SetText)); OnPropertyChanged(nameof(SpawnSetButtonText)); OnPropertyChanged(nameof(DropText)); OnPropertyChanged(nameof(HasDropText)); } } }
+    public ItemRecord? SelectedItem { get => _selectedItem; set { if(Set(ref _selectedItem, value)) { RefreshAffixes(); OnPropertyChanged(nameof(SelectedSetPieces)); OnPropertyChanged(nameof(HasSet)); OnPropertyChanged(nameof(SetText)); OnPropertyChanged(nameof(SpawnSetButtonText)); RefreshDroppedBy(); } } }
     private void RefreshAffixes()
     {
         SelectedPrefix=SelectedSuffix=AffixChoice.None;
@@ -369,7 +391,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         AffixIndex=new(document.AffixRecords);
         var (resolved, setIndex) = SetIndex.Build(BlueprintResolver.Apply(document.Items), document.SetRecords);
         _setIndex = setIndex;
-        _dropIndex = new DropIndex(document.LootNodes);
+        _dropIndex = new DropIndex(document.LootNodes); _droppedByCache.Clear();
         _monsterDb = new MonsterDatabase(document.LootNodes, resolved);
         _pets = document.Pets; _catalogSchema = document.SchemaVersion; _selectedPet = null;
         RefreshPets(); OnPropertyChanged(nameof(SelectedPet)); OnPropertyChanged(nameof(PetTitle)); OnPropertyChanged(nameof(PetSubtitle)); OnPropertyChanged(nameof(PetDetailText));

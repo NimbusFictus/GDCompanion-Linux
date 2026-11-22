@@ -61,18 +61,12 @@
           <TextBlock x:Name="SidebarVersionText" Text="{x:Static local:AppVersion.Display}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,5,0,0"/>
         </StackPanel>
         <StackPanel Grid.Row="2">
-          <Button x:Name="CatalogNav" Classes="nav" Content="⌕   Item Catalog" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
-          <Button x:Name="DropsNav" Classes="nav" Content="◎   Where It Drops" Click="ShowDrops"/>
-          <Button x:Name="MonstersNav" Classes="nav" Content="☠   Monsters" Click="ShowMonsters"/>
-          <Button x:Name="PetsNav" Classes="nav" Content="❖   Pets" Click="ShowPets"/>
+          <Button x:Name="DatabaseNav" Classes="nav" Content="⌕   Database" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
           <Button x:Name="BuildsNav" Classes="nav" Content="⚒   Builds" Click="ShowBuilds"/>
-          <Button x:Name="ProfilesNav" Classes="nav" Content="★   Spawn Profiles" Click="ShowProfiles"/>
           <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
           <Button x:Name="ChecklistNav" Classes="nav" Content="☑   Checklist" Click="ShowChecklist"/>
-          <Button x:Name="QuestsNav" Classes="nav" Content="✔   Quests (progress)" Click="ShowQuests"/>
           <Button x:Name="ModsNav" Classes="nav" Content="⧉   Mods (experimental)" Click="ShowMods"/>
-          <Button x:Name="CompatibilityNav" Classes="nav" Content="✓   Compatibility" Click="ShowCompatibility"/>
           <Button x:Name="SettingsNav" Classes="nav" Content="⚙   Settings" Click="ShowSettings"/>
         </StackPanel>
         <Border Grid.Row="3" Classes="card" Padding="14" ToolTip.Tip="{Binding StatusDetail}">
@@ -88,7 +82,7 @@
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="18"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <DockPanel>
         <StackPanel DockPanel.Dock="Left">
-          <TextBlock x:Name="PageTitle" Text="Item Catalog" FontSize="28" FontWeight="SemiBold"/>
+          <TextBlock x:Name="PageTitle" Text="Database" FontSize="28" FontWeight="SemiBold"/>
           <TextBlock x:Name="PageSubtitle" Text="Search installed items and deliver your selection to the loaded character." Foreground="{StaticResource SecondaryText}" Margin="0,4,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
@@ -99,7 +93,22 @@
       <ProgressBar Grid.Row="1" Value="{Binding Progress}" Maximum="100" Height="3" VerticalAlignment="Center" Background="{StaticResource PanelRaised}" Foreground="{StaticResource Accent}" BorderThickness="0"/>
 
       <Grid Grid.Row="2">
-        <!-- Catalog -->
+        <!-- Database -->
+        <TabControl x:Name="DatabasePage" SelectedIndex="1" SelectionChanged="GroupTabChanged">
+          <TabItem Header="Blueprint Catalog">
+            <Grid Margin="0,18,0,0">
+              <Border Classes="card" Padding="0" ClipToBounds="True">
+                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+                  <StackPanel Margin="18"><TextBlock Text="Crafting Blueprints" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Search installed recipes and spawn a blueprint. Use it from the character's inventory to learn it." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,5,0,12"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Text="{Binding BlueprintSearch}" Watermark="Search name, created item or ingredient" ToolTip.Tip="Search blueprints" Margin="0,0,8,0"/><ComboBox Grid.Column="1" ItemsSource="{Binding BlueprintTypes}" SelectedItem="{Binding SelectedBlueprintType}" HorizontalAlignment="Stretch" Margin="0,0,8,0" ToolTip.Tip="Type of the item the blueprint creates"/><ComboBox Grid.Column="2" ItemsSource="{Binding BlueprintKinds}" SelectedItem="{Binding SelectedBlueprintKind}" HorizontalAlignment="Stretch" Margin="0,0,8,0" ToolTip.Tip="Group of the recipe in the game files"/><ComboBox Grid.Column="3" ItemsSource="{Binding BlueprintSources}" SelectedItem="{Binding SelectedBlueprintSource}" HorizontalAlignment="Stretch" Margin="0,0,12,0"/><TextBlock Grid.Column="4" Text="{Binding BlueprintCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/></Grid></StackPanel>
+
+                  <DataGrid x:Name="BlueprintGrid" Grid.Row="1" ItemsSource="{Binding FilteredBlueprints}" SelectedItem="{Binding SelectedBlueprint}" AutoGenerateColumns="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"><DataGrid.Columns><DataGridTextColumn Header="BLUEPRINT" Binding="{Binding Name}" Width="1.6*"/><DataGridTemplateColumn Header="CREATES" Width="1.6*" SortMemberPath="BlueprintCreates"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BlueprintCreates}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding BlueprintCreates}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="TYPE" Binding="{Binding BlueprintType}" Width="0.9*"/><DataGridTextColumn Header="GROUP" Binding="{Binding BlueprintKind}" Width="0.8*"/><DataGridTemplateColumn Header="INGREDIENTS" Width="2.2*" SortMemberPath="BlueprintIngredients"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BlueprintIngredients}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding BlueprintIngredients}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="COST" Binding="{Binding BlueprintCost}" Width="1.1*"/><DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="*"/></DataGrid.Columns></DataGrid>
+                  <StackPanel Grid.Row="2" Margin="18"><TextBlock Text="{Binding SelectedBlueprint.RecordPath}" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap"/><Button Classes="primary" Content="Spawn Selected Blueprint" Click="SpawnBlueprint" Margin="0,12,0,0"/></StackPanel>
+                </Grid>
+              </Border>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Item Catalog">
+            <Grid Margin="0,18,0,0">
         <Grid x:Name="CatalogPage">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <Grid>
@@ -151,10 +160,14 @@
                     <TextBlock Text="Properties" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                     <TextBlock Text="{Binding SelectedItem.Properties}" TextWrapping="Wrap" Margin="0,4,0,14"/>
                     <TextBlock Text="{Binding SelectedItem.DpsBreakdown}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,-6,0,14"/>
-                    <CheckBox Content="Show where it drops" IsChecked="{Binding ShowDropSummary}" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,6"/>
-                    <StackPanel IsVisible="{Binding HasDropText}" Margin="0,0,0,14">
-                      <TextBlock Text="Where it drops" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
-                      <TextBlock Text="{Binding DropText}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                    <StackPanel IsVisible="{Binding HasDroppedByPanel}" Margin="0,0,0,14">
+                      <TextBlock Text="Dropped by" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                      <TextBlock Text="{Binding DroppedByNote}" IsVisible="{Binding !HasDroppedBy}" TextWrapping="Wrap" Margin="0,4,0,6"/>
+                      <ItemsControl ItemsSource="{Binding DroppedBy}" Margin="0,6,0,0">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate><DataTemplate><Button Classes="secondary" Content="{Binding Name}" Click="DroppedByClicked" Margin="0,0,6,6" Padding="10,3" ToolTip.Tip="Open this monster in Where It Drops"/></DataTemplate></ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                      <TextBlock Text="{Binding DroppedByMoreText}" IsVisible="{Binding HasDroppedBy}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,0,0,6"/>
                       <Button Classes="secondary" Content="Full list: Where It Drops" Click="OpenDropsPage" HorizontalAlignment="Left"/>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding HasSet}" Margin="0,0,0,14">
@@ -188,9 +201,68 @@
             </Border>
           </Grid>
         </Grid>
-
-        <!-- Where It Drops -->
-        <Grid x:Name="DropsPage" IsVisible="False">
+            </Grid>
+          </TabItem>
+          <TabItem Header="Monster Catalog">
+            <Grid Margin="0,18,0,0">
+        <Grid x:Name="MonstersPage">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBox Text="{Binding MonsterSearch}" Watermark="Monster name" Margin="0,0,0,8"/>
+              <ComboBox Grid.Row="1" ItemsSource="{Binding MonsterGroups}" SelectedItem="{Binding MonsterGroup}" HorizontalAlignment="Stretch" Margin="0,0,0,10" ToolTip.Tip="Boss includes quest monsters and super bosses"/>
+              <ListBox Grid.Row="2" ItemsSource="{Binding MonsterList}" SelectedItem="{Binding SelectedMonster}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding KindLabel}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="3" Text="{Binding MonsterCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBlock Text="{Binding MonsterTitle}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Grid.Row="1" Text="{Binding MonsterSubtitle}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+              <TextBox Grid.Row="2" Text="{Binding MonsterDropSearch}" Watermark="Filter the drops: name, slot or classification" Margin="0,0,0,8"/>
+              <ListBox Grid.Row="3" ItemsSource="{Binding MonsterDrops}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Foreground="{StaticResource SecondaryText}" FontSize="11"><Run Text="{Binding Classification}"/><Run Text="  ·  "/><Run Text="{Binding Slot}"/><Run Text="  ·  item level "/><Run Text="{Binding ItemLevel}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="4" Text="{Binding MonsterDropCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
+          </Border>
+        </Grid>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Pet Catalog">
+            <Grid Margin="0,18,0,0">
+        <Grid x:Name="PetsPage">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBox Text="{Binding PetSearch}" Watermark="Skill, mastery or pet name" Margin="0,0,0,8"/>
+              <ComboBox Grid.Row="1" ItemsSource="{Binding PetGroups}" SelectedItem="{Binding PetGroup}" HorizontalAlignment="Stretch" Margin="0,0,0,10" ToolTip.Tip="Mastery skills, devotion skills or skills granted by items"/>
+              <ListBox Grid.Row="2" ItemsSource="{Binding PetList}" SelectedItem="{Binding SelectedPet}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Source}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="3" Text="{Binding PetCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel>
+                <TextBlock Text="{Binding PetTitle}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding PetSubtitle}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+                <TextBlock Text="{Binding PetDetailText}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Where It Drops">
+            <Grid Margin="0,18,0,0">
+        <Grid x:Name="DropsPage">
           <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Border Classes="card">
             <Grid>
@@ -228,62 +300,15 @@
             </ScrollViewer>
           </Border>
         </Grid>
-
-        <!-- Monsters -->
-        <Grid x:Name="MonstersPage" IsVisible="False">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Classes="card">
-            <Grid>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <TextBox Text="{Binding MonsterSearch}" Watermark="Monster name" Margin="0,0,0,8"/>
-              <ComboBox Grid.Row="1" ItemsSource="{Binding MonsterGroups}" SelectedItem="{Binding MonsterGroup}" HorizontalAlignment="Stretch" Margin="0,0,0,10" ToolTip.Tip="Boss includes quest monsters and super bosses"/>
-              <ListBox Grid.Row="2" ItemsSource="{Binding MonsterList}" SelectedItem="{Binding SelectedMonster}">
-                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding KindLabel}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Grid.Row="3" Text="{Binding MonsterCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
             </Grid>
-          </Border>
-          <Border Grid.Column="2" Classes="card">
-            <Grid>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <TextBlock Text="{Binding MonsterTitle}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-              <TextBlock Grid.Row="1" Text="{Binding MonsterSubtitle}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,12"/>
-              <TextBox Grid.Row="2" Text="{Binding MonsterDropSearch}" Watermark="Filter the drops: name, slot or classification" Margin="0,0,0,8"/>
-              <ListBox Grid.Row="3" ItemsSource="{Binding MonsterDrops}">
-                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Foreground="{StaticResource SecondaryText}" FontSize="11"><Run Text="{Binding Classification}"/><Run Text="  ·  "/><Run Text="{Binding Slot}"/><Run Text="  ·  item level "/><Run Text="{Binding ItemLevel}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Grid.Row="4" Text="{Binding MonsterDropCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
-            </Grid>
-          </Border>
-        </Grid>
-
-        <!-- Pets -->
-        <Grid x:Name="PetsPage" IsVisible="False">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Classes="card">
-            <Grid>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <TextBox Text="{Binding PetSearch}" Watermark="Skill, mastery or pet name" Margin="0,0,0,8"/>
-              <ComboBox Grid.Row="1" ItemsSource="{Binding PetGroups}" SelectedItem="{Binding PetGroup}" HorizontalAlignment="Stretch" Margin="0,0,0,10" ToolTip.Tip="Mastery skills, devotion skills or skills granted by items"/>
-              <ListBox Grid.Row="2" ItemsSource="{Binding PetList}" SelectedItem="{Binding SelectedPet}">
-                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Text="{Binding Source}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Grid.Row="3" Text="{Binding PetCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
-            </Grid>
-          </Border>
-          <Border Grid.Column="2" Classes="card">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel>
-                <TextBlock Text="{Binding PetTitle}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding PetSubtitle}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
-                <TextBlock Text="{Binding PetDetailText}" TextWrapping="Wrap"/>
-              </StackPanel>
-            </ScrollViewer>
-          </Border>
-        </Grid>
+          </TabItem>
+        </TabControl>
 
         <!-- Builds -->
-        <Grid x:Name="BuildsPage" IsVisible="False">
+        <TabControl x:Name="BuildsGroupPage" IsVisible="False" SelectionChanged="GroupTabChanged">
+          <TabItem Header="Builds">
+            <Grid Margin="0,18,0,0">
+        <Grid x:Name="BuildsPage">
           <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="12"/><RowDefinition Height="*"/></Grid.RowDefinitions>
           <Border Classes="card">
             <StackPanel>
@@ -313,9 +338,11 @@
             </Grid>
           </Border>
         </Grid>
-
-        <!-- Spawn Profiles -->
-        <Grid x:Name="ProfilesPage" IsVisible="False">
+            </Grid>
+          </TabItem>
+          <TabItem Header="Spawn Profiles">
+            <Grid Margin="0,18,0,0">
+        <Grid x:Name="ProfilesPage">
           <Grid.ColumnDefinitions><ColumnDefinition Width="300"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
           <Border Classes="card">
             <Grid>
@@ -352,6 +379,9 @@
             </Grid>
           </Border>
         </Grid>
+            </Grid>
+          </TabItem>
+        </TabControl>
 
         <!-- Navigation -->
         <TabControl x:Name="NavigationPage" IsVisible="False">
@@ -454,7 +484,7 @@
 
         <!-- Character Utilities -->
         <TabControl x:Name="UtilitiesPage" IsVisible="False">
-          <TabItem Header="Gameplay Assists">
+          <TabItem Header="Assists">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <StackPanel Margin="0,18,0,0">
                 <Border Classes="card" Margin="0,0,0,16">
@@ -509,36 +539,6 @@
               </StackPanel>
             </ScrollViewer>
           </TabItem>
-          <TabItem Header="Character Resources">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel Margin="0,18,0,0">
-                <Border Classes="card" Margin="0,0,0,16">
-                  <StackPanel>
-                    <TextBlock Text="Level Character" FontSize="19" FontWeight="SemiBold"/>
-                    <TextBlock Text="Raise the loaded character to the active game or mod's level cap using normal level-up rewards. Lowering levels is not supported. Remove bonus-XP equipment, and back up the character before continuing." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,12"/>
-                    <TextBlock x:Name="CharacterLevelCapText" TextWrapping="Wrap" Text="Connect and refresh to read the active level cap." Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/>
-                    <DockPanel><Button x:Name="SetCharacterLevelButton" DockPanel.Dock="Right" Content="Level Character" Click="SetCharacterLevel" Classes="primary" Margin="12,0,0,0"/><TextBox x:Name="CharacterLevelBox" Text="" MaxLength="4"/></DockPanel>
-                    <TextBlock x:Name="CharacterLevelStatusText" Text="Companion checks the loaded character before asking you to confirm. No changes are made until you confirm." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,12,0,0"/>
-                  </StackPanel>
-                </Border>
-                <Border Classes="card" Margin="0,0,0,16">
-                  <DockPanel>
-                    <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="secondary" Content="Refresh Values" Click="RefreshCharacterResources"/>
-                    <StackPanel><TextBlock Text="Current Character Resources" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Set money or an unspent point balance. Active mod rules take priority; otherwise, installed game and DLC rules apply. Allocated points count toward the full endgame limit and are not changed." Foreground="{StaticResource SecondaryText}" Margin="0,6,20,0" TextWrapping="Wrap"/>
-                      <CheckBox x:Name="ResourceCapBypassBox" Content="Natural Cap Bypass" Foreground="{StaticResource PrimaryText}" Margin="0,16,0,8" Click="ResourceCapBypassChanged"/>
-                      <TextBlock Text="Optional and session-only. Allows up to 10,000 total points per pool, or the active mod's higher limit. Money, character-level and individual skill-rank limits are unchanged. Though hard safety caps are in place, above-cap save and mod compatibility is not guaranteed. Use with caution." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,20,0"/>
-                    </StackPanel>
-                  </DockPanel>
-                </Border>
-                <WrapPanel>
-                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Money" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding MoneyText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="MoneyLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="MoneyAmountBox" Text=""/><Button Classes="primary" Content="Set Money" Tag="money" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
-                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Unspent Skill Points" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding SkillPointsText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="SkillLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="SkillAmountBox" Text=""/><Button Classes="primary" Content="Set Skill Points" Tag="skill" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
-                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Unspent Attribute Points" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding AttributePointsText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="AttributeLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="AttributeAmountBox" Text=""/><Button Classes="primary" Content="Set Attribute Points" Tag="attribute" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
-                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Unspent Devotion Points" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding DevotionPointsText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="DevotionLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="DevotionAmountBox" Text=""/><Button Classes="primary" Content="Set Devotion Points" Tag="devotion" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
-                </WrapPanel>
-              </StackPanel>
-            </ScrollViewer>
-          </TabItem>
 
           <TabItem Header="Mastery Respec">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -583,19 +583,6 @@
             </ScrollViewer>
           </TabItem>
 
-          <TabItem Header="Blueprints">
-            <Grid Margin="0,18,0,0">
-              <Border Classes="card" Padding="0" ClipToBounds="True">
-                <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-                  <StackPanel Margin="18"><TextBlock Text="Crafting Blueprints" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Search installed recipes and spawn a blueprint. Use it from the character's inventory to learn it." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,5,0,12"/><Grid><Grid.ColumnDefinitions><ColumnDefinition Width="1.4*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="1*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><TextBox Text="{Binding BlueprintSearch}" Watermark="Search name, created item or ingredient" ToolTip.Tip="Search blueprints" Margin="0,0,8,0"/><ComboBox Grid.Column="1" ItemsSource="{Binding BlueprintTypes}" SelectedItem="{Binding SelectedBlueprintType}" HorizontalAlignment="Stretch" Margin="0,0,8,0" ToolTip.Tip="Type of the item the blueprint creates"/><ComboBox Grid.Column="2" ItemsSource="{Binding BlueprintKinds}" SelectedItem="{Binding SelectedBlueprintKind}" HorizontalAlignment="Stretch" Margin="0,0,8,0" ToolTip.Tip="Group of the recipe in the game files"/><ComboBox Grid.Column="3" ItemsSource="{Binding BlueprintSources}" SelectedItem="{Binding SelectedBlueprintSource}" HorizontalAlignment="Stretch" Margin="0,0,12,0"/><TextBlock Grid.Column="4" Text="{Binding BlueprintCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center"/></Grid></StackPanel>
-
-                  <DataGrid x:Name="BlueprintGrid" Grid.Row="1" ItemsSource="{Binding FilteredBlueprints}" SelectedItem="{Binding SelectedBlueprint}" AutoGenerateColumns="False" CanUserReorderColumns="True" CanUserResizeColumns="True" CanUserSortColumns="True"><DataGrid.Columns><DataGridTextColumn Header="BLUEPRINT" Binding="{Binding Name}" Width="1.6*"/><DataGridTemplateColumn Header="CREATES" Width="1.6*" SortMemberPath="BlueprintCreates"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BlueprintCreates}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding BlueprintCreates}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="TYPE" Binding="{Binding BlueprintType}" Width="0.9*"/><DataGridTextColumn Header="GROUP" Binding="{Binding BlueprintKind}" Width="0.8*"/><DataGridTemplateColumn Header="INGREDIENTS" Width="2.2*" SortMemberPath="BlueprintIngredients"><DataGridTemplateColumn.CellTemplate><DataTemplate><TextBlock Text="{Binding BlueprintIngredients}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="12,0" ToolTip.Tip="{Binding BlueprintIngredients}"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn Header="COST" Binding="{Binding BlueprintCost}" Width="1.1*"/><DataGridTextColumn Header="SOURCE" Binding="{Binding Source}" Width="*"/></DataGrid.Columns></DataGrid>
-                  <StackPanel Grid.Row="2" Margin="18"><TextBlock Text="{Binding SelectedBlueprint.RecordPath}" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap"/><Button Classes="primary" Content="Spawn Selected Blueprint" Click="SpawnBlueprint" Margin="0,12,0,0"/></StackPanel>
-                </Grid>
-              </Border>
-            </Grid>
-          </TabItem>
-
           <TabItem Header="Quest-Token Inspector">
             <Grid Margin="0,18,0,0"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition/></Grid.RowDefinitions>
               <Border Classes="card"><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding TokenCountText}" Foreground="{StaticResource SecondaryText}" VerticalAlignment="Center" Margin="12,0,0,0"/><StackPanel><TextBlock Text="Installed Quest Tokens" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Warning: Quest-token changes can permanently break quests or character progression. Change only states you understand. Search for a quest token to inspect or change its state." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,5,0,12"/><TextBox Text="{Binding TokenSearch}" ToolTip.Tip="Search token name or source"/></StackPanel></DockPanel></Border>
@@ -606,34 +593,51 @@
             </Grid>
           </TabItem>
 
+          <TabItem Header="Resources">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="0,18,0,0">
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <TextBlock Text="Level Character" FontSize="19" FontWeight="SemiBold"/>
+                    <TextBlock Text="Raise the loaded character to the active game or mod's level cap using normal level-up rewards. Lowering levels is not supported. Remove bonus-XP equipment, and back up the character before continuing." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,12"/>
+                    <TextBlock x:Name="CharacterLevelCapText" TextWrapping="Wrap" Text="Connect and refresh to read the active level cap." Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/>
+                    <DockPanel><Button x:Name="SetCharacterLevelButton" DockPanel.Dock="Right" Content="Level Character" Click="SetCharacterLevel" Classes="primary" Margin="12,0,0,0"/><TextBox x:Name="CharacterLevelBox" Text="" MaxLength="4"/></DockPanel>
+                    <TextBlock x:Name="CharacterLevelStatusText" Text="Companion checks the loaded character before asking you to confirm. No changes are made until you confirm." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,12,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <DockPanel>
+                    <Button DockPanel.Dock="Right" VerticalAlignment="Top" Classes="secondary" Content="Refresh Values" Click="RefreshCharacterResources"/>
+                    <StackPanel><TextBlock Text="Current Character Resources" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Set money or an unspent point balance. Active mod rules take priority; otherwise, installed game and DLC rules apply. Allocated points count toward the full endgame limit and are not changed." Foreground="{StaticResource SecondaryText}" Margin="0,6,20,0" TextWrapping="Wrap"/>
+                      <CheckBox x:Name="ResourceCapBypassBox" Content="Natural Cap Bypass" Foreground="{StaticResource PrimaryText}" Margin="0,16,0,8" Click="ResourceCapBypassChanged"/>
+                      <TextBlock Text="Optional and session-only. Allows up to 10,000 total points per pool, or the active mod's higher limit. Money, character-level and individual skill-rank limits are unchanged. Though hard safety caps are in place, above-cap save and mod compatibility is not guaranteed. Use with caution." Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,0,20,0"/>
+                    </StackPanel>
+                  </DockPanel>
+                </Border>
+                <WrapPanel>
+                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Money" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding MoneyText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="MoneyLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="MoneyAmountBox" Text=""/><Button Classes="primary" Content="Set Money" Tag="money" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
+                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Unspent Skill Points" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding SkillPointsText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="SkillLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="SkillAmountBox" Text=""/><Button Classes="primary" Content="Set Skill Points" Tag="skill" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
+                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Unspent Attribute Points" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding AttributePointsText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="AttributeLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="AttributeAmountBox" Text=""/><Button Classes="primary" Content="Set Attribute Points" Tag="attribute" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
+                  <Border Classes="card" Width="240" Margin="0,0,14,14"><StackPanel><TextBlock Text="Unspent Devotion Points" Foreground="{StaticResource SecondaryText}"/><TextBlock Text="{Binding DevotionPointsText}" FontSize="28" FontWeight="SemiBold" Margin="0,4,0,14"/><TextBlock x:Name="DevotionLimitText" Text="Refresh to read the limit." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,0,0,10"/><TextBox x:Name="DevotionAmountBox" Text=""/><Button Classes="primary" Content="Set Devotion Points" Tag="devotion" Click="SetCharacterResource" Margin="0,10,0,0"/></StackPanel></Border>
+                </WrapPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
         </TabControl>
 
-        <!-- Compatibility -->
-        <Grid x:Name="CompatibilityPage" IsVisible="False">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <Border Classes="card">
-            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-              <StackPanel><TextBlock Text="Export-Based Patch Verification" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Required game functions are checked by name. Addresses and file checks update automatically when the game files change." Foreground="{StaticResource SecondaryText}" Margin="0,7,20,0" TextWrapping="Wrap"/></StackPanel>
-              <StackPanel Grid.Column="1" HorizontalAlignment="Right"><TextBlock Text="{Binding Compatibility.Level}" Foreground="{StaticResource Accent}" FontSize="18" FontWeight="Bold" HorizontalAlignment="Right"/><TextBlock Text="{Binding Compatibility.VerifiedAt, StringFormat=\{0:g\}}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel>
-            </Grid>
-          </Border>
-          <Border Grid.Row="2" Classes="card" Padding="0" ClipToBounds="True">
-            <DataGrid ItemsSource="{Binding Symbols}" AutoGenerateColumns="False">
-              <DataGrid.Columns>
-                <DataGridCheckBoxColumn Header="OK" Binding="{Binding Found}" Width="55"/>
-                <DataGridTextColumn Header="MODULE" Binding="{Binding Module}" Width="95"/>
-                <DataGridTextColumn Header="SYMBOL" Binding="{Binding FriendlyName}" Width="1.4*"/>
-                <DataGridTextColumn Header="RVA" Binding="{Binding Rva, StringFormat=X}" Width="95"/>
-                <DataGridTextColumn Header="SECTION" Binding="{Binding Section}" Width="85"/>
-                <DataGridTextColumn Header="RESULT" Binding="{Binding Message}" Width="2*"/>
-              </DataGrid.Columns>
-            </DataGrid>
-          </Border>
-        </Grid>
-
-        <!-- Settings -->
-        <!-- Mods (experimental) -->
-        <ScrollViewer x:Name="ChecklistPage" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <!-- Checklist (with Quests) -->
+        <Grid x:Name="ChecklistGroupPage" IsVisible="False">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <TabControl x:Name="ChecklistTabs" SelectionChanged="GroupTabChanged">
+            <TabItem Header="Blueprints"/>
+            <TabItem Header="Devotion Shrines"/>
+            <TabItem Header="Lore Notes"/>
+            <TabItem Header="One-Shot Chests"/>
+            <TabItem Header="Quests"/>
+            <TabItem Header="Rift Gates"/>
+          </TabControl>
+          <Grid Grid.Row="1" Margin="0,14,0,0">
+        <ScrollViewer x:Name="ChecklistPage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,16,16">
             <Border Classes="card">
               <StackPanel>
@@ -692,6 +696,9 @@
             </Border>
           </StackPanel>
         </ScrollViewer>
+          </Grid>
+        </Grid>
+
         <ScrollViewer x:Name="ModsPage" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
           <StackPanel Margin="0,0,16,16">
             <Border Classes="card">
@@ -723,7 +730,36 @@
           </StackPanel>
         </ScrollViewer>
 
-        <ScrollViewer x:Name="SettingsPage" IsVisible="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <!-- Settings (with Compatibility) -->
+        <TabControl x:Name="SettingsGroupPage" IsVisible="False" SelectedIndex="1" SelectionChanged="GroupTabChanged">
+          <TabItem Header="Compatibility">
+            <Grid Margin="0,18,0,0">
+        <Grid x:Name="CompatibilityPage">
+          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+          <Border Classes="card">
+            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <StackPanel><TextBlock Text="Export-Based Patch Verification" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Required game functions are checked by name. Addresses and file checks update automatically when the game files change." Foreground="{StaticResource SecondaryText}" Margin="0,7,20,0" TextWrapping="Wrap"/></StackPanel>
+              <StackPanel Grid.Column="1" HorizontalAlignment="Right"><TextBlock Text="{Binding Compatibility.Level}" Foreground="{StaticResource Accent}" FontSize="18" FontWeight="Bold" HorizontalAlignment="Right"/><TextBlock Text="{Binding Compatibility.VerifiedAt, StringFormat=\{0:g\}}" Foreground="{StaticResource SecondaryText}" FontSize="11"/></StackPanel>
+            </Grid>
+          </Border>
+          <Border Grid.Row="2" Classes="card" Padding="0" ClipToBounds="True">
+            <DataGrid ItemsSource="{Binding Symbols}" AutoGenerateColumns="False">
+              <DataGrid.Columns>
+                <DataGridCheckBoxColumn Header="OK" Binding="{Binding Found}" Width="55"/>
+                <DataGridTextColumn Header="MODULE" Binding="{Binding Module}" Width="95"/>
+                <DataGridTextColumn Header="SYMBOL" Binding="{Binding FriendlyName}" Width="1.4*"/>
+                <DataGridTextColumn Header="RVA" Binding="{Binding Rva, StringFormat=X}" Width="95"/>
+                <DataGridTextColumn Header="SECTION" Binding="{Binding Section}" Width="85"/>
+                <DataGridTextColumn Header="RESULT" Binding="{Binding Message}" Width="2*"/>
+              </DataGrid.Columns>
+            </DataGrid>
+          </Border>
+        </Grid>
+            </Grid>
+          </TabItem>
+          <TabItem Header="General">
+            <Grid Margin="0,18,0,0">
+        <ScrollViewer x:Name="SettingsPage" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left">
             <StackPanel>
@@ -776,7 +812,7 @@
               <TextBlock Text="Reads, without changing anything, how the game keeps its map windows in memory, to learn how radar pins could also be drawn on the big map (M). Do this three times with different things on screen: 1) only the minimap, 2) the big map (M) open, 3) the big map open and zoomed or moved. Write what you see in the box, press 'Probe Now', and upload the file shown below. Needs the connection to the game; the module is loaded the same way as for the pets." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,12" TextWrapping="Wrap"/>
               <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Classes="secondary" Content="Probe Now" Click="ProbeMapNow" Margin="12,0,0,0"/><TextBox x:Name="ProbeLabelBox" Watermark="What is on screen? e.g. big map open"/></DockPanel>
               <TextBlock x:Name="ProbeStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
-              <TextBlock Text="Big map drawing (the pin switch is on the Where It Drops page)" FontWeight="SemiBold" Margin="0,16,0,4"/>
+              <TextBlock Text="Big map drawing (the pin switch is on the Where It Drops tab of Database)" FontWeight="SemiBold" Margin="0,16,0,4"/>
               <TextBlock Text="From the probe: the big map is a second instance of the same map widget. This lets GDCompanion watch the widget's drawing calls and, if you switch it on, draw small squares on the big map (M) with the game's own drawing functions. Nothing is written to the game's data; switching it off or disconnecting removes it." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
               <WrapPanel>
                 <Button Classes="secondary" Content="Start Watching" Click="MapWatchStart" Margin="0,0,8,6"/>
@@ -807,6 +843,9 @@
           </Border>
         </StackPanel>
         </ScrollViewer>
+            </Grid>
+          </TabItem>
+        </TabControl>
       </Grid>
     </Grid>
     </Grid>

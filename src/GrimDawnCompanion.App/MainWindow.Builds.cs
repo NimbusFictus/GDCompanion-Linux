@@ -10,9 +10,8 @@ public partial class MainWindow
 
     private List<(string Name, string Folder)> _buildCharacters = [];
 
-    private async void ShowBuilds(object sender, RoutedEventArgs e)
+    private async Task LoadBuildCharactersAsync()
     {
-        ShowPage(BuildsPage, "Builds", "Enter the link of a Grim Tools build: the Companion loads it, lists the gear, skills and devotion, finds the items in your catalog and compares the build with a saved character.", BuildsNav);
         try
         {
             var keep = _viewModel.SelectedBuildCharacter;
@@ -82,6 +81,6 @@ public partial class MainWindow
         await SaveProfilesAsync();
         var missing = resolved.Gear.Count - resolved.FoundCount;
         SetStatus("Spawn profile created", $"{profile.Name}: {profile.Entries.Count} entries" + (missing > 0 ? $", {missing} gear item(s) were not in your catalog" : ""), 100);
-        ShowProfiles(sender, e);
+        OpenGroup(BuildsGroupPage, "Spawn Profiles");
     }
 }

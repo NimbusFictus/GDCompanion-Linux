@@ -37,16 +37,16 @@ PERFECT ROLLS (experimental)
   Every random item stat takes its highest possible value (the game's own "maximum" function is used instead of the random one; nothing is written to your save by the app).
   Confirmed in single player: damage, defense, health, offensive ability, skill cooldown reduction, item conversion.
   Multiplayer: unknown, not recommended. Do not use it there.
-    1. Connect, open Character Utilities > Gameplay Assists, tick "Perfect Rolls".
+    1. Connect, open Character Utilities > Assists, tick "Perfect Rolls".
     2. In the game: Exit to Main Menu and load the character again. Items you already hold keep their values until you do this.
     3. To switch it off: untick, then re-load the character the same way.
   After a game update it reports "build differs" and changes nothing until a new package comes.
 
 CHECKLIST (lore notes, devotion shrines, one-shot chests, blueprints, rift gates)
-  Compares the lore notes of the game with those a saved character has found (read from the character file, nothing is written). Open Item Catalog once first.
+  Compares the lore notes of the game with those a saved character has found (read from the character file, nothing is written). Open Database > Item Catalog once first.
   Shrines: choose the difficulty; the two shrine lists of the save are restored and found (confirmed on one character). Blueprints and chests follow later. Only compared with one save so far.
 
-QUESTS (progress)
+QUESTS (Checklist > Quests tab)
   Shows what is done, in progress or not started for every quest, read from the quest file of a saved character (nothing is written, the game need not run).
   Choose the character and the difficulty, filter by kind or state, select a quest for its tasks. Press Refresh after playing (the game saves while it runs).
   New and only compared with one save so far: report it if a state looks wrong.

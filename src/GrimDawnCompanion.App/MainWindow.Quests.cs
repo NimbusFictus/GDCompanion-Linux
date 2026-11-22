@@ -16,9 +16,8 @@ public partial class MainWindow
     private List<QuestRow> _questRows = new();
     private bool _questLoading;
 
-    private async void ShowQuests(object sender, RoutedEventArgs e)
+    private async Task ActivateQuestsAsync()
     {
-        ShowPage(QuestsPage, "Quests (progress)", "What is done, in progress or not started, read from a saved character.", QuestsNav);
         if (QuestKindBox.ItemCount == 0)
         {
             QuestKindBox.ItemsSource = new[] { "All kinds", "Main quests", "Side quests", "Bounties" }; QuestKindBox.SelectedIndex = 0;

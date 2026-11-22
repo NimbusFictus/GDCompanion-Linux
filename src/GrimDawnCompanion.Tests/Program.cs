@@ -139,9 +139,22 @@ await Section("source and unit checks", async () =>
             .SequenceEqual(new[] { "In-Game Radar", "Position Bookmarks" }),
         "Navigation contains In-Game Radar and Position Bookmarks in order");
     Require(utilitiesPage.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header"))
-            .SequenceEqual(new[] { "Gameplay Assists", "Character Resources", "Mastery Respec", "Blueprints", "Quest-Token Inspector" }),
-        "Character Utilities retains only character and progression tabs");
-    var assistsTab = utilitiesPage.Elements(presentation + "TabItem").Single(tab => (string?)tab.Attribute("Header") == "Gameplay Assists");
+            .SequenceEqual(new[] { "Assists", "Mastery Respec", "Quest-Token Inspector", "Resources" }),
+        "Character Utilities retains only character and progression tabs, in alphabetical order (Blueprints moved to Database)");
+    foreach (var (pageName, headers) in new[] {
+        ("DatabasePage", new[] { "Blueprint Catalog", "Item Catalog", "Monster Catalog", "Pet Catalog", "Where It Drops" }),
+        ("BuildsGroupPage", new[] { "Builds", "Spawn Profiles" }),
+        ("ChecklistTabs", new[] { "Blueprints", "Devotion Shrines", "Lore Notes", "One-Shot Chests", "Quests", "Rift Gates" }),
+        ("SettingsGroupPage", new[] { "Compatibility", "General" }) })
+    {
+        var group = mainWindowMarkup.Descendants(presentation + "TabControl").Single(page => (string?)page.Attribute(xaml + "Name") == pageName);
+        var actual = group.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header")).ToArray();
+        Require(actual.SequenceEqual(headers) && actual.SequenceEqual(actual.OrderBy(h => h, StringComparer.OrdinalIgnoreCase)), pageName + " has its tabs in alphabetical order: " + string.Join(", ", headers));
+    }
+    Require(mainWindowMarkup.Descendants(presentation + "Button").Where(button => ((string?)button.Attribute("Classes")) == "nav").Select(button => (string?)button.Attribute(xaml + "Name"))
+            .SequenceEqual(new[] { "DatabaseNav", "BuildsNav", "NavigationNav", "UtilitiesNav", "ChecklistNav", "ModsNav", "SettingsNav" }),
+        "the sidebar has seven entries: Database, Builds, Navigation, Character Utilities, Checklist, Mods, Settings");
+    var assistsTab = utilitiesPage.Elements(presentation + "TabItem").Single(tab => (string?)tab.Attribute("Header") == "Assists");
     WpfSource.Check(Require, assistsTab.Descendants(presentation + "CheckBox").Count() == 4 &&
             assistsTab.Descendants(presentation + "CheckBox").All(box => (string?)box.Attribute("IsChecked") != "True") &&
             assistsTab.Descendants(presentation + "StackPanel").Single(panel => (string?)panel.Attribute(xaml + "Name") == "AssistOptionsPanel").Attribute("IsEnabled")?.Value == "False",
@@ -269,11 +282,11 @@ await Section("source and unit checks", async () =>
         !resetPlan.IsVerifiedResponse("OK FULL_RESPEC_RESET 100 42 55 8 0") && !resetPlan.IsVerifiedResponse("OK FULL_RESPEC_RESET 100 42 55 5 1"),
         "reset result rejects mismatched transactions, duplicate refunds and leftover classes");
     var catalogNav = mainWindowMarkup.Descendants(presentation + "Button")
-        .Single(button => (string?)button.Attribute(xaml + "Name") == "CatalogNav");
-    var navigationNav = catalogNav.ElementsAfterSelf().First();
+        .Single(button => (string?)button.Attribute(xaml + "Name") == "DatabaseNav");
+    var navigationNav = catalogNav.ElementsAfterSelf().ElementAt(1);
     WpfSource.Check(Require, (string?)navigationNav.Attribute(xaml + "Name") == "NavigationNav" &&
             (string?)navigationNav.Attribute("Click") == "ShowNavigation",
-        "Navigation sidebar entry follows Item Catalog and has a page handler");
+        "Navigation sidebar entry follows Database and Builds and has a page handler");
     WpfSource.Check(Require, (string?)navigationNav.Attribute("Content") == "Navigation" &&
             navigationNav.Descendants(presentation + "Viewbox").Any(icon =>
                 (string?)icon.Attribute(xaml + "Name") == "NavigationCompassIcon" &&
@@ -285,8 +298,8 @@ await Section("source and unit checks", async () =>
             navigationPage.Descendants(presentation + "Button").Any(button => (string?)button.Attribute("Click") == "DeletePositionBookmark"),
         "migrated bookmarks retain existing action handlers");
     var blueprintTab = mainWindowMarkup.Descendants(presentation + "TabItem")
-        .SingleOrDefault(tab => (string?)tab.Attribute("Header") == "Blueprints");
-    Require(blueprintTab is not null, "utilities tab is named Blueprints");
+        .SingleOrDefault(tab => (string?)tab.Attribute("Header") == "Blueprint Catalog");
+    Require(blueprintTab is not null, "database tab is named Blueprint Catalog");
     var blueprintLayout = blueprintTab!.Element(presentation + "Grid")!;
     Require(blueprintLayout.Element(presentation + "Grid.ColumnDefinitions") is null &&
             blueprintLayout.Elements(presentation + "Border").Count() == 1,

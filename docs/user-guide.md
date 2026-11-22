@@ -16,7 +16,7 @@ and x64 game process.
 
 ## Items and blueprints
 
-Search Item Catalog, select a record, and connect to a loaded single-player
+Search **Database > Item Catalog**, select a record, and connect to a loaded single-player
 character before spawning (filters: see the next section). Quantity is limited to 1–1000. The game handles delivery;
 if inventory space is insufficient, an item may drop nearby.
 
@@ -32,7 +32,7 @@ ordinary loot. Being listed does not mean they are safe or useful to equip.
 **Name unavailable** means localization was missing, not necessarily that the
 item is internal. Record paths remain available for identifying variants.
 
-Blueprints has a separate searchable recipe list. Spawn a blueprint, then use
+**Database > Blueprint Catalog** has a separate searchable recipe list. Spawn a blueprint, then use
 it in the character's inventory to learn it. Equipment stays in Item Catalog.
 Affix spawning (prefix and suffix) is confirmed in the game on the Linux fork (GrindlessMax campaign); other campaigns are untested.
 After an uncertain delivery, do not retry blindly: check the game first.
@@ -59,9 +59,8 @@ other filters you set.
 
 The count to the right shows how many items match.
 
-In the item details, **Show where it drops** is **off** by default, so selecting
-an item stays fast. Tick it to see a short drop summary for the selected item.
-**Full list: Where It Drops** opens the Where It Drops page with every monster,
+The item details show **Dropped by**: the monsters that can drop the item (bosses first, up to eight names, then "and N more"; no chests or loot pools, which are only ids).
+Click a name to open **Database > Where It Drops** on that monster. **Full list: Where It Drops** opens the same tab with every monster,
 hero, champion, and (optionally) chest and loot pool that can drop the item;
 from there you can pin monsters on the radar and, optionally, on the big map (M).
 
@@ -195,7 +194,7 @@ cooldown reduction, and item conversion. Whether it works in multiplayer is
 **unknown, and it is not recommended there**. Do not use it in multiplayer.
 
 1. Start Grim Dawn and press **Connect to Game** in the app.
-2. Open **Character Utilities > Gameplay Assists**.
+2. Open **Character Utilities > Assists**.
 3. Tick **Perfect Rolls: maximum item stat rolls (experimental)**.
 4. Re-load your character: in Grim Dawn choose **Exit to Main Menu**, then load
    the character again. Items you already held keep their old values until you
@@ -304,7 +303,7 @@ unloaded plugin is loaded again at the next connect; untick Auto to keep it out.
 
 ## Spawn profiles: import and export (new, Linux fork)
 
-On the **Spawn Profiles** page, **Export…** writes the selected profile to a file (`*.gdc-profile.json`) that you can keep or give to
+On **Builds > Spawn Profiles**, **Export…** writes the selected profile to a file (`*.gdc-profile.json`) that you can keep or give to
 someone else, and **Import…** reads such a file. Imported profiles are added next to your own (a profile with the same name gets a number).
 The file is checked before it is used (size, record paths, quantities). Entries whose items are not in your catalog (another game version
 or a mod) are reported before the import. A file made by the app has affix proofs for your game build; after a game update, check the
@@ -312,9 +311,9 @@ affixed entries before you spawn them.
 
 ## Collection checklist (new, Linux fork)
 
-The **Checklist** page compares the lore notes of the game (from the item catalog) with the lore notes a saved
+The **Checklist** (tabs: Blueprints, Devotion Shrines, Lore Notes, One-Shot Chests, Quests, Rift Gates) compares the lore notes of the game (from the item catalog) with the lore notes a saved
 character has found (read from `player.gdc`). It shows "found X of Y", and a list you can filter by Found or Missing and search.
-Nothing is written to the save; press **Refresh** after playing. Open **Item Catalog** once first so that the catalog is loaded.
+Nothing is written to the save; press **Refresh** after playing. Open **Database > Item Catalog** once first so that the catalog is loaded.
 
 - **Lore notes**, **Devotion shrines**, **One-shot chests** **Rift gates** (72 in the game; activated = the id is in the third list of the rift gate block of the character file, 5 for a character that has activated 5 gates) and **Blueprints** (learned formulas, from `formulas.gst` / `formulas.gsh` in the main save folder next to `main` and `user`; hardcore characters use `.gsh`, and the formulas are shared by all characters of that kind) (choose the type; for shrines and chests also the difficulty). A one-shot chest counts as opened when its quest token `DUNGEONCHEST…` is set in the quest file of the difficulty; the chest names are made from the token names (the game has no readable names for them), so they differ from the names on other sites and the list may contain chests that other lists do not count. Shrines come from the index of the game
   maps (67 in the game) and are compared with the shrine lists of the character file.
@@ -325,7 +324,7 @@ Nothing is written to the save; press **Refresh** after playing. Open **Item Cat
 
 ## Quest progress (new, Linux fork)
 
-The **Quests (progress)** page reads the quest file of a saved character (`quests.gdd`) and shows every quest
+The **Checklist > Quests** tab reads the quest file of a saved character (`quests.gdd`) and shows every quest
 as done, in progress or not started, with its tasks. Nothing is written to the save and the game does not have to
 run; press **Refresh** after playing, because the game saves while it runs.
 
@@ -342,7 +341,7 @@ run; press **Refresh** after playing, because the game saves while it runs.
 - **Set items:** the details of an item that belongs to a set show the set.
 - **Blueprints:** the blueprint list shows what a blueprint needs and costs.
 - **Weapon DPS:** weapons show a DPS value in the list and its breakdown in the details.
-- **Spawn Profiles** (left menu): save a combination of items as a profile and spawn it at once.
+- **Builds > Spawn Profiles**: save a combination of items as a profile and spawn it at once.
 - **Settings > Automation:** *Connect automatically* when Grim Dawn runs, and *Start together with Grim Dawn*
   (needs one Steam launch option, shown and copyable on that page).
 

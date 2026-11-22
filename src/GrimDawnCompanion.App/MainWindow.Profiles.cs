@@ -9,9 +9,6 @@ namespace GrimDawnCompanion.App;
 
 public partial class MainWindow
 {
-    private void ShowProfiles(object sender, RoutedEventArgs e) =>
-        ShowPage(ProfilesPage, "Spawn Profiles", "Named lists of items (with quantity, prefix and suffix) that you can deliver to the character in one go.", ProfilesNav);
-
     private void LoadSpawnProfiles()
     {
         _viewModel.Profiles.Clear();

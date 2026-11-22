@@ -131,7 +131,7 @@ public partial class MainWindow : Window
             if (_game is null)
             {
                 SetStatus("Game not found", "Choose the Grim Dawn installation folder in Settings.", 0);
-                ShowPage(SettingsPage, "Settings", "Choose the installed game directory and manage local data.", SettingsNav);
+                OpenGroup(SettingsGroupPage, "General");
                 return;
             }
             _viewModel.GameDirectory = _game.RootDirectory;
@@ -1040,33 +1040,110 @@ public partial class MainWindow : Window
         _viewModel.Progress = progress;
     }
 
-    private void ShowCatalog(object sender, RoutedEventArgs e) => ShowPage(CatalogPage, "Item Catalog", "Search installed items and deliver your selection to the loaded character.", CatalogNav);
+    // Sidebar: one entry per group; the groups with several tabs are TabControls (the Checklist uses a tab strip over two bodies). A click opens the group on the tab that was last used.
+    private void ShowCatalog(object sender, RoutedEventArgs e) => OpenGroup(DatabasePage);
+    private void ShowBuilds(object sender, RoutedEventArgs e) => OpenGroup(BuildsGroupPage);
+    private void ShowChecklist(object sender, RoutedEventArgs e) => OpenGroup(ChecklistGroupPage);
     private void ShowNavigation(object sender, RoutedEventArgs e) => ShowPage(NavigationPage, "Navigation", "Track quest objectives and points of interest, or return to saved locations.", NavigationNav);
     private void ShowUtilities(object sender, RoutedEventArgs e) => ShowPage(UtilitiesPage, "Character Utilities", "Character and progression tools.", UtilitiesNav);
-    private void ShowCompatibility(object sender, RoutedEventArgs e) => ShowPage(CompatibilityPage, "Compatibility", "Patch-aware symbol verification and local module fingerprints.", CompatibilityNav);
-    private void ShowDrops(object sender, RoutedEventArgs e) =>
-        ShowPage(DropsPage, "Where It Drops", "Which bosses and monsters drop an item (from the game's monster and loot data).", DropsNav);
-
-    private void ShowMonsters(object sender, RoutedEventArgs e) =>
-        ShowPage(MonstersPage, "Monsters", "Every monster type of the game data and the items its loot tables can produce (the reverse of Where It Drops).", MonstersNav);
-
-    private void ShowPets(object sender, RoutedEventArgs e) =>
-        ShowPage(PetsPage, "Pets", "Pet-summoning skills of the masteries, devotion and items: the pets, how many can be out and for how long.", PetsNav);
+    private void ShowSettings(object sender, RoutedEventArgs e) => OpenGroup(SettingsGroupPage);
 
     private void OpenDropsPage(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedItem is { } item) _viewModel.ShowDropsFor(item);
-        ShowDrops(sender, e);
+        OpenGroup(DatabasePage, "Where It Drops");
     }
 
-    private void ShowSettings(object sender, RoutedEventArgs e) { RefreshBackupList(); ShowPage(SettingsPage, "Settings", "Choose the installed game directory and review the safety model.", SettingsNav); }
+    // A monster name under "Dropped by": open Where It Drops for the item and select that monster in its list
+    private async void DroppedByClicked(object? sender, RoutedEventArgs e)
+    {
+        if ((sender as Control)?.DataContext is not DropIndex.DropMonster monster) return;
+        OpenDropsPage(sender!, e);
+        await Task.Delay(120);   // let the lists fill
+        foreach (var list in new[] { DropBossList, DropHeroList, DropChampionList, DropRegularList })
+        {
+            list.SelectedItems?.Clear();
+            var match = list.Items.OfType<DropIndex.DropMonster>().FirstOrDefault(m => m.Name == monster.Name);
+            if (match is null) continue;
+            if (list.Parent is Expander expander) expander.IsExpanded = true;
+            list.SelectedItem = match;
+            list.ScrollIntoView(match);
+            list.BringIntoView();
+        }
+    }
+
+    private static readonly Dictionary<string, string> TabSubtitles = new()
+    {
+        ["Database|Blueprint Catalog"] = "Search installed recipes and spawn a blueprint.",
+        ["Database|Item Catalog"] = "Search installed items and deliver your selection to the loaded character.",
+        ["Database|Monster Catalog"] = "Every monster type of the game data and the items its loot tables can produce (the reverse of Where It Drops).",
+        ["Database|Pet Catalog"] = "Pet-summoning skills of the masteries, devotion and items: the pets, how many can be out and for how long.",
+        ["Database|Where It Drops"] = "Which bosses and monsters drop an item (from the game's monster and loot data).",
+        ["Builds|Builds"] = "Enter the link of a Grim Tools build: the Companion loads it, lists the gear, skills and devotion, finds the items in your catalog and compares the build with a saved character.",
+        ["Builds|Spawn Profiles"] = "Named lists of items (with quantity, prefix and suffix) that you can deliver to the character in one go.",
+        ["Checklist|Quests"] = "What is done, in progress or not started, read from a saved character.",
+        ["Settings|Compatibility"] = "Patch-aware symbol verification and local module fingerprints.",
+        ["Settings|General"] = "Choose the installed game directory and manage local data.",
+    };
+
+    private TabControl? TabsOf(Control page) => ReferenceEquals(page, ChecklistGroupPage) ? ChecklistTabs : page as TabControl;
+
+    private (string Title, Button Nav) GroupInfo(Control page) =>
+        ReferenceEquals(page, DatabasePage) ? ("Database", DatabaseNav) :
+        ReferenceEquals(page, BuildsGroupPage) ? ("Builds", BuildsNav) :
+        ReferenceEquals(page, ChecklistGroupPage) ? ("Checklist", ChecklistNav) : ("Settings", SettingsNav);
+
+    private void SelectTab(Control page, string header)
+    {
+        if (TabsOf(page) is not { } tabs) return;
+        foreach (var item in tabs.Items.OfType<TabItem>())
+            if ((item.Header as string) == header) { tabs.SelectedItem = item; return; }
+    }
+
+    private async void OpenGroup(Control page, string? tab = null)
+    {
+        var tabs = TabsOf(page);
+        var wasVisible = page.IsVisible;
+        var before = tabs?.SelectedItem;
+        if (tab is not null) SelectTab(page, tab);
+        var changed = !ReferenceEquals(before, tabs?.SelectedItem);
+        var (title, nav) = GroupInfo(page);
+        ShowPage(page, title, "", nav);
+        if (!(wasVisible && changed)) await ActivateTabAsync(page);   // a tab change on a visible group is activated by GroupTabChanged
+    }
+
+    private async void GroupTabChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.Source, sender) || sender is not TabControl tabs) return;   // selections inside the tab content bubble up: ignore them
+        var page = ReferenceEquals(tabs, ChecklistTabs) ? (Control)ChecklistGroupPage : tabs;
+        if (!page.IsVisible) return;
+        await ActivateTabAsync(page);
+    }
+
+    // Subtitle of the selected tab, and whatever the tab needs when it comes up (load the checklist, the saved characters, the backup list)
+    private async Task ActivateTabAsync(Control page)
+    {
+        var header = (TabsOf(page)?.SelectedItem as TabItem)?.Header as string ?? "";
+        var (title, _) = GroupInfo(page);
+        if (PageTitle is not null) PageTitle.Text = title;
+        if (PageSubtitle is not null && TabSubtitles.TryGetValue(title + "|" + header, out var subtitle)) PageSubtitle.Text = subtitle;
+        else if (PageSubtitle is not null && title == "Checklist") PageSubtitle.Text = "What a saved character has already collected.";
+        if (title == "Checklist")
+        {
+            var quests = header == "Quests";
+            ChecklistPage.IsVisible = !quests; QuestsPage.IsVisible = quests;
+            if (quests) await ActivateQuestsAsync(); else await ActivateChecklistAsync(header);
+        }
+        else if (title == "Builds" && header == "Builds") await LoadBuildCharactersAsync();
+        else if (title == "Settings" && header == "General") RefreshBackupList();
+    }
 
     private void ShowPage(Control page, string title, string subtitle, Button active)
     {
-        var pages = new Control[] { CatalogPage, DropsPage, MonstersPage, PetsPage, BuildsPage, ProfilesPage, NavigationPage, UtilitiesPage, ChecklistPage, QuestsPage, ModsPage, CompatibilityPage, SettingsPage };
+        var pages = new Control[] { DatabasePage, BuildsGroupPage, NavigationPage, UtilitiesPage, ChecklistGroupPage, ModsPage, SettingsGroupPage };
         foreach (var element in pages)
             if (element is not null) element.IsVisible = element == page;
-        var navs = new[] { CatalogNav, DropsNav, MonstersNav, PetsNav, BuildsNav, ProfilesNav, NavigationNav, UtilitiesNav, ChecklistNav, QuestsNav, ModsNav, CompatibilityNav, SettingsNav };
+        var navs = new[] { DatabaseNav, BuildsNav, NavigationNav, UtilitiesNav, ChecklistNav, ModsNav, SettingsNav };
         var accent = new SolidColorBrush(Color.Parse("#163F43"));
         foreach (var button in navs)
             if (button is not null) button.Background = button == active ? accent : Brushes.Transparent;

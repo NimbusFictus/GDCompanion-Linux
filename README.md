@@ -23,7 +23,7 @@ separate port of it. Neither is affiliated with or endorsed by Crate Entertainme
   or record path. Filter by slot, damage type (or pet bonus), resistance, level
   range, and whether an item can take a prefix or suffix. Compatible equipment
   supports prefix and suffix selection, with readable affix names and bonus summaries.
-- **See where an item drops.** The Where It Drops page lists the monsters that
+- **See where an item drops.** Database > Where It Drops lists the monsters that
   can drop an item and can pin them on the radar.
 - **Keep track of quests and places.** The radar shows active quest targets and
   points of interest around the minimap, with hover labels, POI filters, and
@@ -33,7 +33,7 @@ separate port of it. Neither is affiliated with or endorsed by Crate Entertainme
   restarts and characters, with location labels and optional hotkeys. Returns
   require a compatible campaign world and installed map data.
 - **Rework a character.** Respec Character inspects your build before offering
-  a confirmed reset of skills, masteries, and devotions. Character Resources
+  a confirmed reset of skills, masteries, and devotions. Character Utilities > Resources
   lets you set money and unspent point balances within checked limits, or raise
   your level up to the loaded campaign's cap.
 - **Use optional gameplay assists.** Invincibility, unlimited available energy,
@@ -128,7 +128,7 @@ from a terminal prints more detail.
 4. Run `GDCompanion.exe`. The first launch builds a local catalog and can take
    several minutes. Later launches reuse and check the cache.
 5. Wait for compatibility and catalog status to show **Ready**, then choose
-   **Connect to Game**. Use Item Catalog, Navigation, or Character Utilities
+   **Connect to Game**. Use Database, Navigation, or Character Utilities
    depending on what you want to do.
 
 ### Both versions

@@ -20,7 +20,7 @@ internal static class CharacterLevelRegressionTests
         var doc = XDocument.Load(Path.Combine(root, "src/GrimDawnCompanion.App/MainWindow.axaml"));
         XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
         var button = doc.Descendants().Single(e => (string?)e.Attribute(x + "Name") == "SetCharacterLevelButton");
-        require(button.Ancestors().Any(e => (string?)e.Attribute("Header") == "Character Resources") &&
+        require(button.Ancestors().Any(e => (string?)e.Attribute("Header") == "Resources") &&
             (string?)button.Attribute("Click") == "SetCharacterLevel", "level control is under Character Utilities / Character Resources");
         var code = File.ReadAllText(Path.Combine(root, "src/GrimDawnCompanion.App/MainWindow.CharacterLevel.cs"));
         WpfSource.Check(require, code.IndexOf("PrepareCharacterLevelAsync", StringComparison.Ordinal) < code.IndexOf("MessageBox.Show($", StringComparison.Ordinal) &&

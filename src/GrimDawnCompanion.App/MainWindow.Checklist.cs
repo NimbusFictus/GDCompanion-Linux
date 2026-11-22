@@ -17,17 +17,19 @@ public partial class MainWindow
     private bool _checklistLoading;
     private IReadOnlyList<QuestTokenRecord>? _chestTokens;
     private static readonly string[] ChecklistTypes = { "Lore notes", "Devotion shrines", "One-shot chests", "Blueprints", "Rift gates" };
+    private static readonly string[] ChecklistTabTypes = { "Lore Notes", "Devotion Shrines", "One-Shot Chests", "Blueprints", "Rift Gates" };   // tab headers in the order of ChecklistTypes
     private static readonly string[] ChecklistDifficulties = { "Normal", "Elite", "Ultimate" };
 
-    private async void ShowChecklist(object sender, RoutedEventArgs e)
+    private async Task ActivateChecklistAsync(string tab)
     {
-        ShowPage(ChecklistPage, "Checklist", "What a saved character has already collected.", ChecklistNav);
         if (ChecklistTypeBox.ItemCount == 0)
         {
-            ChecklistTypeBox.ItemsSource = ChecklistTypes; ChecklistTypeBox.SelectedIndex = 0;
+            ChecklistTypeBox.ItemsSource = ChecklistTypes;
             ChecklistDifficultyBox.ItemsSource = ChecklistDifficulties; ChecklistDifficultyBox.SelectedIndex = 2;
             ChecklistStateBox.ItemsSource = new[] { "All", "Found or restored", "Missing" }; ChecklistStateBox.SelectedIndex = 0;
         }
+        var want = Array.FindIndex(ChecklistTabTypes, name => name == tab);
+        if (want >= 0) ChecklistTypeBox.SelectedIndex = want;   // the tab is the type; changing it reads the checklist by itself
         await LoadChecklistAsync();
     }
 
