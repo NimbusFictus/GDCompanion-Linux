@@ -1561,7 +1561,7 @@ static const char* NavCalibrate(float wx, float wz)
 struct ObsRect { float x0, z0, x1, z1; };
 static const int kMaxObs = 2000;
 static ObsRect g_obs[kMaxObs]; static int g_obsCount = 0;
-static std::atomic<int> g_obsMask{15};   // 1 = decorations the game places later, 2 = breakables and containers, 4 = doors, 8 = scripted objects and path blockers
+static std::atomic<int> g_obsMask{3};   // 1 = decorations the game places later, 2 = breakables and containers (doors are breakable walls), 8 = scripted objects and path blockers (off by default: it also marks signposts and other props)
 static void NavCollectObstacles(void* player, float px, float pz)
 {
     NavApi& api = Api(); HMODULE engine = GetModuleHandleA("Engine.dll");
@@ -1572,7 +1572,7 @@ static void NavCollectObstacles(void* player, float px, float pz)
     void* manager = ObjectManagerInstance();
     struct Kind { const char* name; int cat; };
     static const Kind kinds[] = { { "Decoration", 1 }, { "Destructible", 2 }, { "FixedItem", 2 }, { "FixedItemContainer", 2 }, { "FixedItemBlastContainer", 2 },
-        { "FixedDoor", 4 }, { "DynamicDoor", 4 }, { "FixedItemDoor", 4 }, { "FixedItemDoorSwapping", 4 }, { "ScriptEntity", 8 }, { "NavBlocker", 8 } };
+        { "ScriptEntity", 8 }, { "NavBlocker", 8 } };
     const int mask = g_obsMask.load();
     uintptr_t vts[16]; int cats[16]; const char* nm[16]; int n = 0;
     for (const Kind& k : kinds) if ((mask & k.cat) && n < 16) if (void* v = FindObjectTable(k.name)) { vts[n] = reinterpret_cast<uintptr_t>(v); cats[n] = k.cat; nm[n] = k.name; ++n; }
@@ -2074,7 +2074,7 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strncmp(line, "MAPOBS ", 7))
     {   // MAPOBS <kinds: 1 decorations placed later + 2 breakables and containers + 4 doors + 8 scripted objects and blockers>: which obstacles the outline map draws as boxes
         const int m = std::atoi(line + 7);
-        if (m < 0 || m > 15) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBS 0-15)\n");
+        if (m < 0 || m > 15) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBS 0-15: 1 decorations placed later, 2 breakables and containers, 8 scripted objects and blockers)\n");
         else { g_obsMask.store(m); g_navLast = 0; Log("outline map: obstacle kinds %d", m); std::snprintf(answer, sizeof(answer), "OK MAPOBS %d\n", m); }
     }
     else if (!std::strcmp(line, "SHUTDOWN"))

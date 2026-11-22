@@ -602,8 +602,7 @@
                     <StackPanel Margin="24,0,0,0">
                       <CheckBox x:Name="ObsDecorationsBox" Content="Decorations the game places later (tables, chairs, fences)" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
                       <CheckBox x:Name="ObsBreakablesBox" Content="Breakable objects and containers" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
-                      <CheckBox x:Name="ObsDoorsBox" Content="Doors" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
-                      <CheckBox x:Name="ObsScriptedBox" Content="Scripted objects and path blockers (burning piles)" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="ObsScriptedBox" Content="Scripted objects and path blockers (also signposts and other props)" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
                     </StackPanel>
                     <TextBlock Text="The outline map draws the walkable areas of the level you are in (the game's path data) as lines around your character, without a window, and is not clickable. Fog of war is not applied yet; only the level you stand in is known, so it ends at the level's edge. Press Apply after changing the sliders." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,8,0,0"/>
                     <TextBlock x:Name="MinimapModesStatusText" TextWrapping="Wrap" Margin="24,8,0,0"/>
