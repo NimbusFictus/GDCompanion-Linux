@@ -1370,6 +1370,24 @@ static NavApi& Api()
     return api;
 }
 
+// Entity::GetRegion follows the parent pointer at +0x130 without any check and then reads the region at +0xD8 of the topmost parent: called on something that is not an entity it crashes the game (test101 did that
+// for every object of the list). This reads the same fields with checked reads and gives nullptr instead.
+static void* SafeRegionOf(void* entity)
+{
+    unsigned char* p = static_cast<unsigned char*>(entity);
+    for (int i = 0; i < 16; ++i)
+    {
+        unsigned char* parent = nullptr;
+        if (!ReadMem(p + 0x130, &parent, 8)) return nullptr;
+        if (!parent) break;
+        if (!Readable(parent)) return nullptr;
+        p = parent;
+    }
+    void* region = nullptr;
+    if (!ReadMem(p + 0xD8, &region, 8) || !Readable(region)) return nullptr;
+    return region;
+}
+
 static unsigned NavSignature(const unsigned char* data, unsigned size)
 {   // cheap fingerprint of a blob (size plus a stride through it), to notice a rebuilt mesh in the same memory
     unsigned h = size;
@@ -1493,7 +1511,7 @@ static bool NavPlayerWorld(float* wx, float* wz)
     float x = v[0], z = v[2];
     if (g_posRelative)
     {
-        void* region = api.region(g_navPlayer); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+        void* region = SafeRegionOf(g_navPlayer); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
         if (!off || !ReadMem(off, o, 12)) return false;
         x += static_cast<float>(o[0]); z += static_cast<float>(o[2]);
     }
@@ -1509,7 +1527,7 @@ static const char* NavCalibrate(float wx, float wz)
     g_navPlayer = player;
     const unsigned char* c = api.coords(player); if (!Readable(c)) return "no coordinates";
     unsigned char buf[160]; if (!ReadMem(c, buf, sizeof(buf))) return "coordinates unreadable";
-    void* region = api.region(player); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+    void* region = SafeRegionOf(player); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
     if (!off || !ReadMem(off, o, 12)) return "region offset unreadable";
     // The entity's origin is a WorldVec3 (a region and a position RELATIVE to it): try "relative to the region offset" first. In a region whose offset is 0 (Devil's Crossing) both readings give the same
     // numbers; the relative one is the right one by the type, and taking the world reading there would put the map on Devil's Crossing again in every other region.
@@ -1560,7 +1578,7 @@ static void NavCollectObstacles(void* player, float px, float pz)
             bool known = false; for (int k = 0; k < n; ++k) if (vt == vts[k]) known = true;
             if (!known) continue;
             void* e = reinterpret_cast<void*>(all[i]);
-            void* region = api.region(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+            void* region = SafeRegionOf(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
             const float* box = boxOf(e, false); float b[6];
             if (!off || !ReadMem(off, o, 12) || !Readable(box) || !ReadMem(box, b, 24)) continue;
             const float x0 = b[0] + o[0], z0 = b[2] + o[2], x1 = b[3] + o[0], z1 = b[5] + o[2];   // ABBox = min (x, y, z), max (x, y, z), relative to the region
@@ -1631,7 +1649,7 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
     {
         uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8)) continue;
         void* e = reinterpret_cast<void*>(all[i]);
-        void* region = api.region(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0}; float b[6];
+        void* region = SafeRegionOf(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0}; float b[6];
         if (!off || !ReadMem(off, o, 12) || !ReadMem(boxOf(e, false), b, 24)) continue;
         const float x0 = b[0] + o[0], z0 = b[2] + o[2], x1 = b[3] + o[0], z1 = b[5] + o[2];
         if (!(x1 >= x0 && z1 >= z0) || x1 - x0 > 200.f || z1 - z0 > 200.f) continue;
@@ -1656,7 +1674,7 @@ static void NavTick()
     NavApi& api = Api(); if (!api.ok) return;
     void* player = NavFindPlayer(); if (!player) return;
     g_navPlayer = player;
-    void* region = api.region(player); if (!Readable(region)) return;
+    void* region = SafeRegionOf(player); if (!Readable(region)) return;
     { float ox = 0, oz = 0; if (NavPlayerWorld(&ox, &oz)) NavCollectObstacles(player, ox, oz); }
     HMODULE engine = GetModuleHandleA("Engine.dll");
     typedef const void* (__fastcall* NavDataFn)(void*); typedef unsigned (__fastcall* NavSizeFn)(void*);
