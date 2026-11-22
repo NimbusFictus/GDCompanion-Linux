@@ -1527,6 +1527,54 @@ static const char* NavCalibrate(float wx, float wz)
     return "position not found in the entity";
 }
 
+// Objects that block the way at run time (the saved mesh does not know them: the game adds them to its path finder when they appear): destructibles, fixed items and doors near the player. Their footprints (the
+// x/z extent of Entity::GetRegionBoundingBox plus the region offset) are drawn as boxes. Which of them really block is not checked: small ones are left out.
+struct ObsRect { float x0, z0, x1, z1; };
+static const int kMaxObs = 2000;
+static ObsRect g_obs[kMaxObs]; static int g_obsCount = 0;
+static void NavCollectObstacles(void* player, float px, float pz)
+{
+    NavApi& api = Api(); HMODULE engine = GetModuleHandleA("Engine.dll");
+    typedef const float* (__fastcall* BoxFn)(void*, bool);
+    static BoxFn boxOf = nullptr; static ObjMgrListFn list = nullptr;
+    if (!boxOf) boxOf = reinterpret_cast<BoxFn>(GetProcAddress(engine, "?GetRegionBoundingBox@Entity@GAME@@QEBAAEBVABBox@2@_N@Z"));
+    if (!list) list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
+    void* manager = ObjectManagerInstance();
+    static const char* const classes[] = { "Destructible", "FixedItem", "FixedItemContainer", "FixedItemBlastContainer", "FixedDoor" };
+    uintptr_t vts[5]; int n = 0;
+    for (const char* c : classes) if (void* v = FindObjectTable(c)) vts[n++] = reinterpret_cast<uintptr_t>(v);
+    if (!api.ok || !boxOf || !list || !manager || n == 0) return;
+    static unsigned char vec[64];
+    *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);
+    list(manager, vec);
+    const uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
+    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) return;
+    const size_t total = (end - begin) / 8;
+    uintptr_t* all = static_cast<uintptr_t*>(VirtualAlloc(nullptr, total * 8 + 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!all) return;
+    static ObsRect tmp[kMaxObs]; int count = 0;
+    if (total && ReadMem(reinterpret_cast<const void*>(begin), all, total * 8))
+        for (size_t i = 0; i < total && count < kMaxObs; ++i)
+        {
+            uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8)) continue;
+            bool known = false; for (int k = 0; k < n; ++k) if (vt == vts[k]) known = true;
+            if (!known) continue;
+            void* e = reinterpret_cast<void*>(all[i]);
+            void* region = api.region(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+            const float* box = boxOf(e, false); float b[6];
+            if (!off || !ReadMem(off, o, 12) || !Readable(box) || !ReadMem(box, b, 24)) continue;
+            const float x0 = b[0] + o[0], z0 = b[2] + o[2], x1 = b[3] + o[0], z1 = b[5] + o[2];   // ABBox = min (x, y, z), max (x, y, z), relative to the region
+            if (!(x1 > x0 && z1 > z0) || x1 - x0 > 40.f || z1 - z0 > 40.f || (x1 - x0 < 0.8f && z1 - z0 < 0.8f)) continue;   // implausible or too small to matter
+            const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz;
+            if (dx * dx + dz * dz > 120.f * 120.f) continue;
+            tmp[count].x0 = x0; tmp[count].z0 = z0; tmp[count].x1 = x1; tmp[count].z1 = z1; ++count;
+        }
+    VirtualFree(all, 0, MEM_RELEASE);
+    AcquireSRWLockExclusive(&g_navLock);
+    std::memcpy(g_obs, tmp, sizeof(ObsRect) * count); g_obsCount = count;
+    ReleaseSRWLockExclusive(&g_navLock);
+}
+
 // control thread, every 50 ms: while mode 3 is on, look every 1.5 s whether the player's level or its neighbours (or their meshes) changed and rebuild the lines
 static void NavTick()
 {
@@ -1538,6 +1586,7 @@ static void NavTick()
     void* player = NavFindPlayer(); if (!player) return;
     g_navPlayer = player;
     void* region = api.region(player); if (!Readable(region)) return;
+    { float ox = 0, oz = 0; if (NavPlayerWorld(&ox, &oz)) NavCollectObstacles(player, ox, oz); }
     HMODULE engine = GetModuleHandleA("Engine.dll");
     typedef const void* (__fastcall* NavDataFn)(void*); typedef unsigned (__fastcall* NavSizeFn)(void*);
     NavDataFn navData = reinterpret_cast<NavDataFn>(GetProcAddress(engine, "?GetNavigationData@Level@GAME@@QEBAPEBXXZ"));
@@ -1614,6 +1663,21 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         if (ax * ax + az * az > r2 && bx * bx + bz * bz > r2) continue;
         const float a[2] = { sx + ex[0] * ax + ez[0] * az, sy + ex[1] * ax + ez[1] * az }, b[2] = { sx + ex[0] * bx + ez[0] * bz, sy + ex[1] * bx + ez[1] * bz };
         line(canvas, a, b, color);
+    }
+    const float obsColor[4] = { 1.0f, 0.72f, 0.35f, g_outAlpha.load(std::memory_order_relaxed) };
+    for (int i = 0; i < g_obsCount; ++i)
+    {   // footprints of objects that block the way: four lines each
+        const ObsRect& r = g_obs[i];
+        const float xs[4] = { r.x0, r.x1, r.x1, r.x0 }, zs[4] = { r.z0, r.z0, r.z1, r.z1 };
+        const float cx0 = (r.x0 + r.x1) * 0.5f - cx, cz0 = (r.z0 + r.z1) * 0.5f - cz;
+        if (cx0 * cx0 + cz0 * cz0 > r2) continue;
+        for (int c = 0; c < 4; ++c)
+        {
+            const int d = (c + 1) & 3;
+            const float ax = xs[c] - cx, az = zs[c] - cz, bx = xs[d] - cx, bz = zs[d] - cz;
+            const float a[2] = { sx + ex[0] * ax + ez[0] * az, sy + ex[1] * ax + ez[1] * az }, b[2] = { sx + ex[0] * bx + ez[0] * bz, sy + ex[1] * bx + ez[1] * bz };
+            line(canvas, a, b, obsColor);
+        }
     }
     ReleaseSRWLockShared(&g_navLock);
     DrawMarker(canvas, sx, sy, 7);   // the player
