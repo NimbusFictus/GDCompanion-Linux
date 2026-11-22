@@ -606,7 +606,7 @@
                       <StackPanel Margin="24,2,0,6">
                         <StackPanel Orientation="Horizontal" Spacing="10">
                           <Button Classes="secondary" Content="Find set piece sizes near me" Click="RefreshSetPieces" IsEnabled="{Binding IsConnected}"/>
-                          <TextBlock Text="tick the sizes to draw (so far: 10 x 10 = burning barricades, 6 x 6 = wooden and metal barricades); it applies everywhere on the map" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                          <TextBlock Text="tick the sizes to draw (10 x 10: mostly burning barricades, also junk piles; 6 x 6: mostly wooden or metal barricades, sometimes bushes); it applies everywhere on the map" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                         </StackPanel>
                         <ListBox x:Name="SetPieceList" MaxHeight="150" Margin="0,6,0,0">
                           <ListBox.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}" Click="SetPieceSizeClicked"/></DataTemplate></ListBox.ItemTemplate>
