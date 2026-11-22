@@ -835,6 +835,13 @@ static void RecFinish()
     for (int i = 0; i < g_recCount; ++i)
         for (int o = 0; o < kHlBytes; ++o) { unsigned char n = g_recFlips[(size_t)i * kHlBytes + o]; if (n > 8) ++noisy[g_recClass[i]]; else if (n > 0) ++rare[g_recClass[i]]; }
     for (int c = 0; c < kRecClassCount; ++c) std::fprintf(f, "class %s: noisy pairs=%d rare pairs=%d\n", kRecClasses[c], noisy[c], rare[c]);
+    std::fprintf(f, "-- every change of +0x474 / +0x475 (highlight / outline byte), all objects --\n");
+    for (int e = 0; e < g_recEvents; ++e)
+    {
+        const RecEvent& ev = g_recLog[e];
+        if (ev.off == 0x474 || ev.off == 0x475) std::fprintf(f, "FLAG t=%5u ms %p %s +0x%X: %02X -> %02X\n", ev.ms, reinterpret_cast<void*>(g_recAddr[ev.obj]), kRecClasses[g_recClass[ev.obj]], ev.off, ev.from, ev.to);
+    }
+    std::fprintf(f, "-- all other rare changes --\n");
     int lines = 0;
     for (int i = 0; i < g_recCount && lines < 600; ++i)
     {
@@ -852,9 +859,66 @@ static void RecFinish()
     Beep(660, 150); Beep(660, 150);
 }
 
+// ---- outline experiment (writes ONE byte per object): F9 switches "outline always on" on/off for the live Destructible and FixedItemContainer objects ----
+// It sets +0x475 (the byte the game sets itself while you hover an object, see the recorder) to 1 every tick and re-reads the object list every 8 s. Off again after 120 s or with F9.
+// F9 off sets the byte back to 0 on the objects it touched. Nothing else is written.
+static bool g_forceOn = false, g_forceKeyDown = false;
+static ULONGLONG g_forceStart = 0, g_forceListed = 0;
+static int g_forceCount = 0;
+static uintptr_t g_forceAddr[kRecMaxObjects];
+static uintptr_t g_forceVt[2] = {0, 0};
+static bool ForceList()
+{
+    HMODULE engine = GetModuleHandleA("Engine.dll");
+    if (!engine) return false;
+    ObjMgrGetFn get = reinterpret_cast<ObjMgrGetFn>(GetProcAddress(engine, "?Get@?$Singleton@VObjectManager@GAME@@@GAME@@SAPEAVObjectManager@2@XZ"));
+    ObjMgrListFn list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
+    if (!get || !list) return false;
+    void* manager = get(); if (!manager) return false;
+    static unsigned char vec[64]; std::memset(vec, 0, sizeof(vec));
+    list(manager, vec);
+    uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
+    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) return false;
+    g_forceVt[0] = reinterpret_cast<uintptr_t>(FindObjectTable("Destructible")); g_forceVt[1] = reinterpret_cast<uintptr_t>(FindObjectTable("FixedItemContainer"));
+    g_forceCount = 0;
+    for (size_t i = 0; i < (end - begin) / 8 && g_forceCount < kRecMaxObjects; ++i)
+    {
+        uintptr_t object = 0, vt = 0;
+        if (!ReadMem(reinterpret_cast<const void*>(begin + i * 8), &object, 8) || !object || !ReadMem(reinterpret_cast<const void*>(object), &vt, 8)) continue;
+        if ((g_forceVt[0] && vt == g_forceVt[0]) || (g_forceVt[1] && vt == g_forceVt[1])) g_forceAddr[g_forceCount++] = object;
+    }
+    return true;
+}
+static void ForceApply(unsigned char value)
+{
+    for (int i = 0; i < g_forceCount; ++i)
+    {
+        uintptr_t vt = 0;
+        if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i]), &vt, 8) || (vt != g_forceVt[0] && vt != g_forceVt[1])) continue;   // freed or reused: leave it alone
+        SIZE_T w = 0; WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_forceAddr[i] + 0x475), &value, 1, &w);
+    }
+}
+static void ForceTick()
+{
+    const bool down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
+    if (down && !g_forceKeyDown)
+    {
+        if (g_forceOn) { ForceApply(0); g_forceOn = false; Log("outline force: OFF (F9)"); }
+        else if (ForceList()) { g_forceOn = true; g_forceStart = g_forceListed = GetTickCount64(); Log("outline force: ON for %d objects (Destructible + FixedItemContainer)", g_forceCount); }
+        else Log("outline force: could not read the object list");
+    }
+    g_forceKeyDown = down;
+    if (!g_forceOn) return;
+    const ULONGLONG now = GetTickCount64();
+    if (now - g_forceStart > 120000) { ForceApply(0); g_forceOn = false; Log("outline force: OFF (120 s over)"); return; }
+    if (now - g_forceListed > 8000) { ForceList(); g_forceListed = now; }
+    ForceApply(1);
+}
+
 // called every ~50 ms from the server loop
 static void HoverTick()
 {
+    ForceTick();
     const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
     if (down && !g_recKeyDown && !g_recActive)
     {
@@ -875,7 +939,7 @@ static void HoverTick()
             if (cur[o] != prev[o])
             {
                 unsigned char& n = g_recFlips[(size_t)i * kHlBytes + o]; if (n < 255) ++n;
-                if (g_recEvents < kRecMaxEvents) { RecEvent& ev = g_recLog[g_recEvents++]; ev.obj = static_cast<unsigned short>(i); ev.off = static_cast<unsigned short>(o); ev.from = prev[o]; ev.to = cur[o]; ev.ms = static_cast<unsigned>(now - g_recStart); }
+                if (n <= 8 && g_recEvents < kRecMaxEvents) { RecEvent& ev = g_recLog[g_recEvents++]; ev.obj = static_cast<unsigned short>(i); ev.off = static_cast<unsigned short>(o); ev.from = prev[o]; ev.to = cur[o]; ev.ms = static_cast<unsigned>(now - g_recStart); }
             }
         std::memcpy(prev, cur, kHlBytes);
     }
