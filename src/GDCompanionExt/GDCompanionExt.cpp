@@ -905,7 +905,17 @@ static void ForceApply(unsigned char value)
     {
         uintptr_t vt = 0, fn = 0; unsigned char cur = 0;
         if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i]), &vt, 8) || (vt != g_forceVt[0] && vt != g_forceVt[1])) continue;   // freed or reused: leave it alone
-        if (!ReadMem(reinterpret_cast<const void*>(vt + 0x338), &fn, 8) || !base || fn != reinterpret_cast<uintptr_t>(base)) { ++skipped; continue; }
+        if (!ReadMem(reinterpret_cast<const void*>(vt + 0x338), &fn, 8) || !base) { ++skipped; continue; }
+        {   // in Game.dll the slot is a one-instruction thunk "jmp qword ptr [rip+rel32]" (FF 25) into the import table: follow it to the engine function (a plain slot is taken as is)
+            unsigned char code[6] = {0};
+            if (ReadMem(reinterpret_cast<const void*>(fn), code, 6) && code[0] == 0xFF && code[1] == 0x25)
+            {
+                int rel = 0; std::memcpy(&rel, code + 2, 4); uintptr_t target = 0;
+                if (!ReadMem(reinterpret_cast<const void*>(fn + 6 + rel), &target, 8)) { ++skipped; continue; }
+                fn = target;
+            }
+        }
+        if (fn != reinterpret_cast<uintptr_t>(base)) { ++skipped; continue; }
         if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i] + 0x475), &cur, 1) || cur == value) continue;
         reinterpret_cast<void (__fastcall*)(void*, bool)>(fn)(reinterpret_cast<void*>(g_forceAddr[i]), value != 0); ++called;
     }
