@@ -916,12 +916,15 @@ static bool ForceList()
     if (total && !ReadMem(reinterpret_cast<const void*>(begin), g_forcePtrs, total * 8)) { g_forceCount = 0; return false; }
     for (int c = 0; c < kOutlineClassCount; ++c) g_forceVt[c] = reinterpret_cast<uintptr_t>(FindObjectTable(kOutlineClasses[c]));
     g_forceCount = 0; g_forceNum = ObjectCount(manager);
-    for (size_t i = 0; i < total && g_forceCount < kForceMax; ++i)
+    int over = 0;   // objects of the three classes beyond the capacity: they get no outline (counted so the log can say so)
+    for (size_t i = 0; i < total; ++i)
     {
         const uintptr_t object = g_forcePtrs[i]; uintptr_t vt = 0;
         if (!object || !ReadMem(reinterpret_cast<const void*>(object), &vt, 8)) continue;
-        for (int c = 0; c < kOutlineClassCount; ++c) if (g_forceVt[c] && vt == g_forceVt[c]) { g_forceAddr[g_forceCount++] = object; break; }
+        for (int c = 0; c < kOutlineClassCount; ++c) if (g_forceVt[c] && vt == g_forceVt[c]) { if (g_forceCount < kForceMax) g_forceAddr[g_forceCount++] = object; else ++over; break; }
     }
+    static int lastOver = 0;
+    if (over != lastOver) { if (over > 0) Log("outline: LIMIT of %d objects reached, %d more objects of these classes get no outline", kForceMax, over); lastOver = over; }
     return true;
 }
 static void ForceApply(unsigned char value, bool all)
