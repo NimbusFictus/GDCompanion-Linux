@@ -29,6 +29,7 @@
 #include <cstdarg>
 #include <cstdlib>
 #include <cmath>
+#include <initializer_list>
 
 static const int kPort = 27632;
 using IsInvincibleFn = bool(__fastcall*)(const void*);
@@ -481,7 +482,7 @@ static std::atomic<float> g_bigAlpha{1.0f};
 static std::atomic<int> g_miniMode{1};
 static std::atomic<float> g_miniFactor{2.0f};
 static std::atomic<bool> g_miniKeyOn{false};
-static std::atomic<float> g_miniSize{1.5f};
+static std::atomic<float> g_miniSize{1.7f};
 // Window size of the minimap in mode 2: the game's own widget methods are called (Grim Dawn.exe + 0x175080 SetSize(widget, w, h): writes the size at +0xAA8/+0xAAC, destroys the picture surface so that the
 // next drawing makes a new one of that size; + 0x175790 SetPosition(widget, vec2*): writes +0xAC4/+0xAC8). They are called from the minimap's own drawing call (same thread as the game's), the window keeps its
 // right edge and top, so it grows to the left and downwards. What the game stores when it sets the mode itself is taken as the base size again.
@@ -501,6 +502,22 @@ static bool MiniWidgetCodeOk(uintptr_t* setSize, uintptr_t* setPos)
     if (std::memcmp(a, sizeHead, 10) != 0 || std::memcmp(b, posHead, 10) != 0) return false;
     *setSize = exe + 0x175080; *setPos = exe + 0x175790; return true;
 }
+// The silver ring (and the marker on it) around the minimap are two bitmap widgets inside the minimap widget (+0xBF8 and +0xC58). SetSize puts them into the middle of the window at their own size, so in the bigger
+// window they would sit small in the middle. In mode 2 both are moved far outside the screen through their own SetPosition (vtable slot +0x90, the call the game makes in SetSize); back in mode 1 the SetSize
+// of the base size puts them where they belong.
+static void MiniHideFrames(unsigned char* w)
+{
+    const uintptr_t exe = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+    const auto dos = reinterpret_cast<const IMAGE_DOS_HEADER*>(exe); const auto nt = reinterpret_cast<const IMAGE_NT_HEADERS64*>(exe + dos->e_lfanew);
+    const uintptr_t end = exe + nt->OptionalHeader.SizeOfImage;
+    static const float away[2] = { -20000.f, -20000.f };
+    for (const size_t offset : { static_cast<size_t>(0xBF8), static_cast<size_t>(0xC58) })
+    {
+        uintptr_t vtable = 0, fn = 0;
+        if (!ReadMem(w + offset, &vtable, 8) || !vtable || !ReadMem(reinterpret_cast<const void*>(vtable + 0x90), &fn, 8) || fn < exe || fn >= end) continue;   // not what it should be: leave it
+        reinterpret_cast<void(__fastcall*)(void*, const float*, int, bool)>(fn)(w + offset, away, 0, true);
+    }
+}
 static void MiniWindow(unsigned char* w, bool on)
 {
     uintptr_t setSize = 0, setPos = 0;
@@ -519,7 +536,7 @@ static void MiniWindow(unsigned char* w, bool on)
     const float k = g_miniSize.load(std::memory_order_relaxed);
     g_miniNow[2] = cur[2] * k; g_miniNow[3] = cur[3] * k;
     g_miniNow[0] = cur[0] + cur[2] - g_miniNow[2]; g_miniNow[1] = cur[1];   // right edge and top stay
-    setBoth(g_miniNow); g_miniApplied = true;
+    setBoth(g_miniNow); MiniHideFrames(w); g_miniApplied = true;
     Log("minimap window %.0f x %.0f -> %.0f x %.0f at %.0f,%.0f", cur[2], cur[3], g_miniNow[2], g_miniNow[3], g_miniNow[0], g_miniNow[1]);
 }
 static void MapRenderBody(void* map, void* canvas, const float* offset);
