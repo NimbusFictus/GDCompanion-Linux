@@ -1644,21 +1644,31 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
     if (!all || !ReadMem(reinterpret_cast<const void*>(begin), all, total * 8)) { if (all) VirtualFree(all, 0, MEM_RELEASE); std::fclose(out); std::snprintf(answer, cap, "ERROR NAVOBJ object list unreadable\n"); return; }
     std::fprintf(out, "player (world) %.2f, %.2f, radius %.1f; %zu objects in the list; %d vtable names known\n", px, pz, radius, total, g_vtCount);
     std::fprintf(out, "class  x0 z0 x1 z1 (world)  y0 y1  size_x size_z  distance  object\n");
-    int shown = 0;
-    for (size_t i = 0; i < total && shown < 700; ++i)
+    int shown = 0, noVt = 0, noRegion = 0, noOffset = 0, noBox = 0, implausible = 0, tooFar = 0, valid = 0, samples = 0;
+    struct Near { float d; char text[220]; }; static Near nearest[40]; int nearCount = 0;
+    for (size_t i = 0; i < total; ++i)
     {
-        uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8)) continue;
+        uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8)) { ++noVt; continue; }
         void* e = reinterpret_cast<void*>(all[i]);
-        void* region = SafeRegionOf(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0}; float b[6];
-        if (!off || !ReadMem(off, o, 12) || !ReadMem(boxOf(e, false), b, 24)) continue;
+        void* region = SafeRegionOf(e); if (!region) { ++noRegion; continue; }
+        const int* off = api.offset(region); int o[3] = {0, 0, 0}; float b[6];
+        if (!off || !ReadMem(off, o, 12)) { ++noOffset; continue; }
+        if (!ReadMem(boxOf(e, false), b, 24)) { ++noBox; continue; }
         const float x0 = b[0] + o[0], z0 = b[2] + o[2], x1 = b[3] + o[0], z1 = b[5] + o[2];
-        if (!(x1 >= x0 && z1 >= z0) || x1 - x0 > 200.f || z1 - z0 > 200.f) continue;
-        const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz, d = std::sqrt(dx * dx + dz * dz);
-        if (d > radius) continue;
         char cls[80]; VtClassName(vt, cls, sizeof(cls));
-        std::fprintf(out, "%s  %.2f %.2f %.2f %.2f  %.2f %.2f  %.2f %.2f  d=%.1f  %p\n", cls, x0, z0, x1, z1, b[1], b[4], x1 - x0, z1 - z0, d, e);
-        ++shown;
+        if (samples < 12) { ++samples; std::fprintf(out, "sample: %s object %p region %p offset (%d,%d,%d) raw box %.2f %.2f %.2f / %.2f %.2f %.2f\n", cls, e, region, o[0], o[1], o[2], b[0], b[1], b[2], b[3], b[4], b[5]); }
+        if (!(x1 >= x0 && z1 >= z0) || x1 - x0 > 200.f || z1 - z0 > 200.f) { ++implausible; continue; }
+        ++valid;
+        const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz, d = std::sqrt(dx * dx + dz * dz);
+        char line[220]; std::snprintf(line, sizeof(line), "%s  %.2f %.2f %.2f %.2f  %.2f %.2f  %.2f %.2f  d=%.1f  %p\n", cls, x0, z0, x1, z1, b[1], b[4], x1 - x0, z1 - z0, d, e);
+        if (d <= radius && shown < 700) { std::fputs(line, out); ++shown; } else if (d > radius) ++tooFar;
+        // the 40 nearest valid objects whatever the radius (to see whether the coordinates fit at all)
+        int at = nearCount; while (at > 0 && nearest[at - 1].d > d) --at;
+        if (at < 40) { const int last = nearCount < 40 ? nearCount : 39; for (int k = last; k > at; --k) nearest[k] = nearest[k - 1]; nearest[at].d = d; std::memcpy(nearest[at].text, line, sizeof(line)); if (nearCount < 40) ++nearCount; }
     }
+    std::fprintf(out, "\ncounts: no vtable %d, no region %d, no region offset %d, no box %d, implausible box %d, valid %d (within radius %d, farther %d)\n", noVt, noRegion, noOffset, noBox, implausible, valid, shown, tooFar);
+    std::fprintf(out, "-- the 40 nearest valid objects, whatever the radius --\n");
+    for (int k = 0; k < nearCount; ++k) std::fputs(nearest[k].text, out);
     VirtualFree(all, 0, MEM_RELEASE);
     std::fclose(out);
     std::snprintf(answer, cap, "OK NAVOBJ %d objects within %.0f units written to Z:\\tmp\\gdc-navobj.txt\n", shown, radius);
