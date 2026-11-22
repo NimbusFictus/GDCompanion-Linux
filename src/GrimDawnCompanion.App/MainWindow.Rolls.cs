@@ -40,7 +40,7 @@ public partial class MainWindow
 
     private async void ObstacleKindsChanged(object sender, RoutedEventArgs e)
     {
-        var kinds = (ObsDecorationsBox.IsChecked == true ? 1 : 0) | (ObsBreakablesBox.IsChecked == true ? 2 : 0) | (ObsScriptedBox.IsChecked == true ? 8 : 0);
+        var kinds = (ObsDecorationsBox.IsChecked == true ? 1 : 0) | (ObsBreakablesBox.IsChecked == true ? 2 : 0) | (ObsScriptedBox.IsChecked == true ? 8 : 0) | (ObsLargeMonstersBox.IsChecked == true ? 16 : 0);
         try { await _bridge.SetObstacleKindsAsync(AppContext.BaseDirectory, kinds, _lifetime.Token); MinimapModesStatusText.Text = "Obstacle kinds changed (" + kinds + ")."; }
         catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
     }

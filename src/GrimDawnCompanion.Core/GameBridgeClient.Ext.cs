@@ -192,12 +192,12 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
-    /// <summary>Which obstacles the outline map draws as boxes: 1 decorations the game places later, 2 breakables and containers, 4 doors, 8 scripted objects and path blockers.</summary>
+    /// <summary>Which obstacles the outline map draws as boxes: 1 decorations the game places later, 2 breakables and containers, 4 doors, 8 scripted objects and path blockers, 16 large monsters (barricades).</summary>
     public async Task<string> SetObstacleKindsAsync(string appDirectory, int kinds, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
-        var answer = await ExtCommandAsync("MAPOBS " + Math.Clamp(kinds, 0, 15), cancellationToken);
+        var answer = await ExtCommandAsync("MAPOBS " + Math.Clamp(kinds, 0, 31), cancellationToken);
         if (!answer.StartsWith("OK MAPOBS", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
         return answer.Trim();
     }

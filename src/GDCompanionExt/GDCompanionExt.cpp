@@ -1561,7 +1561,7 @@ static const char* NavCalibrate(float wx, float wz)
 struct ObsRect { float x0, z0, x1, z1; };
 static const int kMaxObs = 2000;
 static ObsRect g_obs[kMaxObs]; static int g_obsCount = 0;
-static std::atomic<int> g_obsMask{3};   // 1 = decorations the game places later, 2 = breakables and containers (doors are breakable walls), 8 = scripted objects and path blockers (off by default: it also marks signposts and other props)
+static std::atomic<int> g_obsMask{19};   // 1 = decorations the game places later, 2 = breakables and containers (doors are breakable walls), 8 = scripted objects and path blockers (off by default: it also marks signposts and other props), 16 = large monsters (3.5 units and more: barricades)
 static void NavCollectObstacles(void* player, float px, float pz)
 {
     NavApi& api = Api(); HMODULE engine = GetModuleHandleA("Engine.dll");
@@ -1572,9 +1572,9 @@ static void NavCollectObstacles(void* player, float px, float pz)
     void* manager = ObjectManagerInstance();
     struct Kind { const char* name; int cat; };
     static const Kind kinds[] = { { "Decoration", 1 }, { "Destructible", 2 }, { "FixedItem", 2 }, { "FixedItemContainer", 2 }, { "FixedItemBlastContainer", 2 },
-        { "ScriptEntity", 8 }, { "NavBlocker", 8 } };
+        { "ScriptEntity", 8 }, { "NavBlocker", 8 }, { "Monster", 16 } };
     const int mask = g_obsMask.load();
-    uintptr_t vts[16]; int cats[16]; const char* nm[16]; int n = 0;
+    uintptr_t vts[16]; int cats[16]; const char* nm[16]; int n = 0;   // (cats: the kind of each class, kept for later use)
     for (const Kind& k : kinds) if ((mask & k.cat) && n < 16) if (void* v = FindObjectTable(k.name)) { vts[n] = reinterpret_cast<uintptr_t>(v); cats[n] = k.cat; nm[n] = k.name; ++n; }
     if (!api.ok || !boxOf || !list || !manager) return;
     static unsigned char vec[64];
@@ -1597,6 +1597,7 @@ static void NavCollectObstacles(void* player, float px, float pz)
             if (!std::strcmp(nm[k], "Decoration")) { unsigned char notPartOfLevel = 0; if (!ReadMem(e + 0x460, &notPartOfLevel, 1) || notPartOfLevel == 0) continue; }   // decorations of the level are in the saved mesh; the ones placed later (+0x460 set) are not
             else if (!std::strcmp(nm[k], "ScriptEntity")) { unsigned char occludes = 0; if (!ReadMem(e + 0x538, &occludes, 1) || occludes == 0) continue; }     // ScriptEntity::OccludesPathing
             else if (!std::strcmp(nm[k], "NavBlocker")) { if (!ReadMem(e + 0x558, &extra, 4) || !(extra > 0.f && extra < 40.f)) extra = 0.f; }                // NavBlocker::GetExtents
+            const bool bigMonsterOnly = !std::strcmp(nm[k], "Monster");   // monsters count only when their footprint is large: the burning barricades of Devil's Crossing are 11 x 4 units, normal monsters 2 to 3
             void* region = SafeRegionOf(e); const int* off = region ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
             const float* box = boxOf(e, false); float b[6];
             if (!off || !ReadMem(off, o, 12) || !Readable(box) || !ReadMem(box, b, 24)) continue;
@@ -1604,6 +1605,7 @@ static void NavCollectObstacles(void* player, float px, float pz)
             const float hx = b[3] > extra ? b[3] : extra, hz = b[5] > extra ? b[5] : extra;
             const float x0 = b[0] - hx + o[0], z0 = b[2] - hz + o[2], x1 = b[0] + hx + o[0], z1 = b[2] + hz + o[2];
             if (!(x1 > x0 && z1 > z0) || x1 - x0 > 40.f || z1 - z0 > 40.f || (x1 - x0 < 0.8f && z1 - z0 < 0.8f)) continue;   // implausible or too small to matter
+            if (bigMonsterOnly && x1 - x0 < 3.5f && z1 - z0 < 3.5f) continue;
             const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz;
             if (dx * dx + dz * dz > 120.f * 120.f) continue;
             tmp[count].x0 = x0; tmp[count].z0 = z0; tmp[count].x1 = x1; tmp[count].z1 = z1; ++count;
@@ -2074,7 +2076,7 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strncmp(line, "MAPOBS ", 7))
     {   // MAPOBS <kinds: 1 decorations placed later + 2 breakables and containers + 4 doors + 8 scripted objects and blockers>: which obstacles the outline map draws as boxes
         const int m = std::atoi(line + 7);
-        if (m < 0 || m > 15) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBS 0-15: 1 decorations placed later, 2 breakables and containers, 8 scripted objects and blockers)\n");
+        if (m < 0 || m > 31) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBS 0-31: 1 decorations placed later, 2 breakables and containers, 8 scripted objects and blockers, 16 large monsters)\n");
         else { g_obsMask.store(m); g_navLast = 0; Log("outline map: obstacle kinds %d", m); std::snprintf(answer, sizeof(answer), "OK MAPOBS %d\n", m); }
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
