@@ -64,7 +64,7 @@ public sealed class DropIndex
         if (!_parents.ContainsKey(itemPath)) return "";
         var d = Analyse(itemPath);
         var total = d.MonsterCount;
-        if (total == 0) return d.Chests.Count + d.Pools.Count > 0 ? "No monster in the game data drops it directly (chests and loot pools only: see 'Where It Drops')." : "";
+        if (total == 0) return d.Chests.Count + d.Pools.Count > 0 ? "No monster in the game data drops it directly (chests and loot pools only: see 'Drop Catalog')." : "";
         var sb = new StringBuilder();
         if (total <= 40)
         {

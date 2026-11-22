@@ -1051,10 +1051,10 @@ public partial class MainWindow : Window
     private void OpenDropsPage(object sender, RoutedEventArgs e)
     {
         if (_viewModel.SelectedItem is { } item) _viewModel.ShowDropsFor(item);
-        OpenGroup(DatabasePage, "Where It Drops");
+        OpenGroup(DatabasePage, "Drop Catalog");
     }
 
-    // A monster name under "Dropped by": open Where It Drops for the item and select that monster in its list
+    // A monster name under "Dropped by": open Drop Catalog for the item and select that monster in its list
     private async void DroppedByClicked(object? sender, RoutedEventArgs e)
     {
         if ((sender as Control)?.DataContext is not DropIndex.DropMonster monster) return;
@@ -1076,9 +1076,9 @@ public partial class MainWindow : Window
     {
         ["Database|Blueprint Catalog"] = "Search installed recipes and spawn a blueprint.",
         ["Database|Item Catalog"] = "Search installed items and deliver your selection to the loaded character.",
-        ["Database|Monster Catalog"] = "Every monster type of the game data and the items its loot tables can produce (the reverse of Where It Drops).",
+        ["Database|Monster Catalog"] = "Every monster type of the game data and the items its loot tables can produce (the reverse of Drop Catalog).",
         ["Database|Pet Catalog"] = "Pet-summoning skills of the masteries, devotion and items: the pets, how many can be out and for how long.",
-        ["Database|Where It Drops"] = "Which bosses and monsters drop an item (from the game's monster and loot data).",
+        ["Database|Drop Catalog"] = "Which bosses and monsters drop an item (from the game's monster and loot data).",
         ["Builds|Builds"] = "Enter the link of a Grim Tools build: the Companion loads it, lists the gear, skills and devotion, finds the items in your catalog and compares the build with a saved character.",
         ["Builds|Spawn Profiles"] = "Named lists of items (with quantity, prefix and suffix) that you can deliver to the character in one go.",
         ["Checklist|Quests"] = "What is done, in progress or not started, read from a saved character.",

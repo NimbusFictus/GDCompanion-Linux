@@ -23,7 +23,7 @@ separate port of it. Neither is affiliated with or endorsed by Crate Entertainme
   or record path. Filter by slot, damage type (or pet bonus), resistance, level
   range, and whether an item can take a prefix or suffix. Compatible equipment
   supports prefix and suffix selection, with readable affix names and bonus summaries.
-- **See where an item drops.** Database > Where It Drops lists the monsters that
+- **See where an item drops.** Database > Drop Catalog lists the monsters that
   can drop an item and can pin them on the radar.
 - **Keep track of quests and places.** The radar shows active quest targets and
   points of interest around the minimap, with hover labels, POI filters, and

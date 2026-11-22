@@ -60,7 +60,7 @@ other filters you set.
 The count to the right shows how many items match.
 
 The item details show **Dropped by**: the monsters that can drop the item (bosses first, up to eight names, then "and N more"; no chests or loot pools, which are only ids).
-Click a name to open **Database > Where It Drops** on that monster. **Full list: Where It Drops** opens the same tab with every monster,
+Click a name to open **Database > Drop Catalog** on that monster. **Full list: Drop Catalog** opens the same tab with every monster,
 hero, champion, and (optionally) chest and loot pool that can drop the item;
 from there you can pin monsters on the radar and, optionally, on the big map (M).
 
@@ -246,6 +246,8 @@ continue without a backup).
 5. Start Grim Dawn and load the character.
 
 The `._<Name>.before-restore-…` folder stays next to your save until you remove it yourself.
+
+To remove a backup you no longer need, select it on **Settings > General > Character Backups** and press **Delete Selected**. After a confirmation the backup folder is deleted for good; the character itself is not touched. Only folders that the list shows can be deleted.
 
 ## Mods page (experimental, Linux fork)
 

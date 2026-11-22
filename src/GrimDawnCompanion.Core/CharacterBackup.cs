@@ -243,6 +243,20 @@ public static class CharacterBackup
         return moved ?? "(there was no current folder)";
     }
 
+    /// <summary>
+    /// Deletes one backup folder for good (the character's save is not touched). Only a folder that List() reports under the backup root is deleted:
+    /// anything else (another path, the character folder itself, a symbolic link) is refused.
+    /// </summary>
+    public static void Delete(CharacterBackupEntry entry)
+    {
+        var full = Path.GetFullPath(entry.Path);
+        var listed = List().FirstOrDefault(x => string.Equals(Path.GetFullPath(x.Path), full, StringComparison.Ordinal));
+        if (listed is null) throw new InvalidOperationException("This is not a backup of the Companion; nothing was deleted: " + entry.Path);
+        if (new DirectoryInfo(full).LinkTarget is not null || new DirectoryInfo(Path.GetDirectoryName(full)!).LinkTarget is not null)
+            throw new InvalidOperationException("The backup folder is a symbolic link; deleting it is refused: " + full);
+        Directory.Delete(full, true);   // a link inside the backup is removed as a link, its target is not followed
+    }
+
     private static void Prune(string safeName)
     {
         foreach (var old in List(safeName).Where(x => x.Character == safeName).Skip(KeepPerCharacter))

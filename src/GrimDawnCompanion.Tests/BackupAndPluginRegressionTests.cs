@@ -39,6 +39,16 @@ internal static class BackupAndPluginRegressionTests
             var refused = false;
             try { CharacterBackup.Restore(second); } catch (InvalidOperationException) { refused = true; }
             require(refused && File.Exists(Path.Combine(victim, "keep.txt")), "restore: a forged origin.txt is refused");
+
+            // delete: only a listed backup goes, nothing else
+            var outside = Path.Combine(prefix, "outside"); Directory.CreateDirectory(outside); File.WriteAllText(Path.Combine(outside, "keep.txt"), "k");
+            var wrong = 0;
+            foreach (var bad in new[] { new CharacterBackupEntry(tag, "x", DateTime.UtcNow, outside, 1), new CharacterBackupEntry(tag, "x", DateTime.UtcNow, Path.GetDirectoryName(second.Path)!, 1), new CharacterBackupEntry(tag, "x", DateTime.UtcNow, CharacterBackup.BackupRoot, 1) })
+                try { CharacterBackup.Delete(bad); } catch (InvalidOperationException) { wrong++; }
+            require(wrong == 3 && File.Exists(Path.Combine(outside, "keep.txt")) && Directory.Exists(second.Path), "backup delete: a path that is not a listed backup (outside, the character folder, the root) is refused and nothing is deleted");
+            var before = CharacterBackup.List(tag).Count;
+            CharacterBackup.Delete(second);
+            require(!Directory.Exists(second.Path) && CharacterBackup.List(tag).Count == before - 1 && File.Exists(Path.Combine(save, "player.gdc")), "backup delete: the selected backup is gone, the other one and the character stay");
         }
         finally
         {

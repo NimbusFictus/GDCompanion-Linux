@@ -142,7 +142,7 @@ await Section("source and unit checks", async () =>
             .SequenceEqual(new[] { "Assists", "Mastery Respec", "Quest-Token Inspector", "Resources" }),
         "Character Utilities retains only character and progression tabs, in alphabetical order (Blueprints moved to Database)");
     foreach (var (pageName, headers) in new[] {
-        ("DatabasePage", new[] { "Blueprint Catalog", "Item Catalog", "Monster Catalog", "Pet Catalog", "Where It Drops" }),
+        ("DatabasePage", new[] { "Blueprint Catalog", "Drop Catalog", "Item Catalog", "Monster Catalog", "Pet Catalog" }),
         ("BuildsGroupPage", new[] { "Builds", "Spawn Profiles" }),
         ("ChecklistTabs", new[] { "Blueprints", "Devotion Shrines", "Lore Notes", "One-Shot Chests", "Quests", "Rift Gates" }),
         ("SettingsGroupPage", new[] { "Compatibility", "General" }) })
@@ -152,8 +152,8 @@ await Section("source and unit checks", async () =>
         Require(actual.SequenceEqual(headers) && actual.SequenceEqual(actual.OrderBy(h => h, StringComparer.OrdinalIgnoreCase)), pageName + " has its tabs in alphabetical order: " + string.Join(", ", headers));
     }
     Require(mainWindowMarkup.Descendants(presentation + "Button").Where(button => ((string?)button.Attribute("Classes")) == "nav").Select(button => (string?)button.Attribute(xaml + "Name"))
-            .SequenceEqual(new[] { "DatabaseNav", "BuildsNav", "NavigationNav", "UtilitiesNav", "ChecklistNav", "ModsNav", "SettingsNav" }),
-        "the sidebar has seven entries: Database, Builds, Navigation, Character Utilities, Checklist, Mods, Settings");
+            .SequenceEqual(new[] { "BuildsNav", "UtilitiesNav", "ChecklistNav", "DatabaseNav", "ModsNav", "NavigationNav", "SettingsNav" }),
+        "the sidebar has seven entries in alphabetical order: Builds, Character Utilities, Checklist, Database, Mods, Navigation, Settings");
     var assistsTab = utilitiesPage.Elements(presentation + "TabItem").Single(tab => (string?)tab.Attribute("Header") == "Assists");
     WpfSource.Check(Require, assistsTab.Descendants(presentation + "CheckBox").Count() == 4 &&
             assistsTab.Descendants(presentation + "CheckBox").All(box => (string?)box.Attribute("IsChecked") != "True") &&
@@ -286,7 +286,7 @@ await Section("source and unit checks", async () =>
     var navigationNav = catalogNav.ElementsAfterSelf().ElementAt(1);
     WpfSource.Check(Require, (string?)navigationNav.Attribute(xaml + "Name") == "NavigationNav" &&
             (string?)navigationNav.Attribute("Click") == "ShowNavigation",
-        "Navigation sidebar entry follows Database and Builds and has a page handler");
+        "Navigation sidebar entry follows Database and Mods and has a page handler");
     WpfSource.Check(Require, (string?)navigationNav.Attribute("Content") == "Navigation" &&
             navigationNav.Descendants(presentation + "Viewbox").Any(icon =>
                 (string?)icon.Attribute(xaml + "Name") == "NavigationCompassIcon" &&

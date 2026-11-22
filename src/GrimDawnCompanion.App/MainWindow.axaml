@@ -61,12 +61,12 @@
           <TextBlock x:Name="SidebarVersionText" Text="{x:Static local:AppVersion.Display}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,5,0,0"/>
         </StackPanel>
         <StackPanel Grid.Row="2">
-          <Button x:Name="DatabaseNav" Classes="nav" Content="⌕   Database" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
           <Button x:Name="BuildsNav" Classes="nav" Content="⚒   Builds" Click="ShowBuilds"/>
-          <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
           <Button x:Name="ChecklistNav" Classes="nav" Content="☑   Checklist" Click="ShowChecklist"/>
+          <Button x:Name="DatabaseNav" Classes="nav" Content="⌕   Database" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
           <Button x:Name="ModsNav" Classes="nav" Content="⧉   Mods (experimental)" Click="ShowMods"/>
+          <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
           <Button x:Name="SettingsNav" Classes="nav" Content="⚙   Settings" Click="ShowSettings"/>
         </StackPanel>
         <Border Grid.Row="3" Classes="card" Padding="14" ToolTip.Tip="{Binding StatusDetail}">
@@ -83,7 +83,7 @@
       <DockPanel>
         <StackPanel DockPanel.Dock="Left">
           <TextBlock x:Name="PageTitle" Text="Database" FontSize="28" FontWeight="SemiBold"/>
-          <TextBlock x:Name="PageSubtitle" Text="Search installed items and deliver your selection to the loaded character." Foreground="{StaticResource SecondaryText}" Margin="0,4,0,0"/>
+          <TextBlock x:Name="PageSubtitle" Text="Search installed recipes and spawn a blueprint." Foreground="{StaticResource SecondaryText}" Margin="0,4,0,0"/>
         </StackPanel>
         <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right">
           <Button x:Name="ConnectButton" Classes="primary" Content="Connect to Game" Click="ConnectGame"/>
@@ -94,7 +94,7 @@
 
       <Grid Grid.Row="2">
         <!-- Database -->
-        <TabControl x:Name="DatabasePage" SelectedIndex="1" SelectionChanged="GroupTabChanged">
+        <TabControl x:Name="DatabasePage" SelectionChanged="GroupTabChanged">
           <TabItem Header="Blueprint Catalog">
             <Grid Margin="0,18,0,0">
               <Border Classes="card" Padding="0" ClipToBounds="True">
@@ -105,6 +105,48 @@
                   <StackPanel Grid.Row="2" Margin="18"><TextBlock Text="{Binding SelectedBlueprint.RecordPath}" FontFamily="Cascadia Mono, Consolas" Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap"/><Button Classes="primary" Content="Spawn Selected Blueprint" Click="SpawnBlueprint" Margin="0,12,0,0"/></StackPanel>
                 </Grid>
               </Border>
+            </Grid>
+          </TabItem>
+          <TabItem Header="Drop Catalog">
+            <Grid Margin="0,18,0,0">
+        <Grid x:Name="DropsPage">
+          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <Border Classes="card">
+            <Grid>
+              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+              <TextBox Text="{Binding DropSearch}" Watermark="Item name, set or type" Margin="0,0,0,10"/>
+              <ListBox Grid.Row="1" ItemsSource="{Binding DropItems}" SelectedItem="{Binding SelectedDropItem}">
+                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Foreground="{StaticResource SecondaryText}" FontSize="11"><Run Text="{Binding Slot}"/><Run Text="  •  level "/><Run Text="{Binding LevelRequirement}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate>
+              </ListBox>
+              <TextBlock Grid.Row="2" Text="{Binding DropItemCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
+            </Grid>
+          </Border>
+          <Border Grid.Column="2" Classes="card">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel>
+                <TextBlock Text="{Binding SelectedDropItem.Name, TargetNullValue=Where does it drop?}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="{Binding DropSummary}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
+                <Expander Header="{Binding DropBossesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox x:Name="DropBossList" ItemsSource="{Binding DropBosses}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropHeroesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox x:Name="DropHeroList" ItemsSource="{Binding DropHeroes}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropChampionsHeader}" Margin="0,0,0,6"><ListBox x:Name="DropChampionList" ItemsSource="{Binding DropChampions}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <Expander Header="{Binding DropRegularHeader}" Margin="0,0,0,6"><ListBox x:Name="DropRegularList" ItemsSource="{Binding DropRegular}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
+                <TextBlock Text="Pins on the radar: select monsters in the lists (click to select, click again to deselect), then pin them. Needs the In-Game Radar (Navigation) to be switched on." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,6"/>
+                <WrapPanel>
+                  <Button Classes="secondary" Content="Pin Selected on Radar" Click="PinSelectedMonsters" Margin="0,0,8,6"/>
+                  <Button Classes="secondary" Content="Pin All Bosses and Heroes" Click="PinAllBossesAndHeroes" Margin="0,0,8,6"/>
+                  <Button Classes="secondary" Content="Pin Monsters Near Me (test)" Click="PinNearMe" ToolTip.Tip="Pins every monster and spawn group within 120 units of your character, to check the pins on the radar and the big map" Margin="0,0,8,6"/>
+                  <Button Classes="secondary" Content="Clear Pins" Click="ClearMonsterPins" Margin="0,0,8,6"/>
+                </WrapPanel>
+                <CheckBox x:Name="MapPinsBox" Content="Also show the pins on the big map (M)" Click="MapDrawChanged" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,4"/>
+                <TextBlock Text="Colours on the big map: red = boss or quest monster, purple = hero, orange = champion, teal = regular monster, gold = spawn area or test pin. The radar shows gold stars with the name on hover." Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                <TextBlock x:Name="DropPinStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                <CheckBox Content="Also show chests and loot pools (technical, hard to read)" IsChecked="{Binding ShowDropTechnical}" Foreground="{StaticResource PrimaryText}" Margin="0,12,0,6"/>
+                <TextBlock Text="{Binding DropChestsText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
+                <TextBlock Text="{Binding DropPoolsText}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+              </StackPanel>
+            </ScrollViewer>
+          </Border>
+        </Grid>
             </Grid>
           </TabItem>
           <TabItem Header="Item Catalog">
@@ -165,10 +207,10 @@
                       <TextBlock Text="{Binding DroppedByNote}" IsVisible="{Binding !HasDroppedBy}" TextWrapping="Wrap" Margin="0,4,0,6"/>
                       <ItemsControl ItemsSource="{Binding DroppedBy}" Margin="0,6,0,0">
                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate><DataTemplate><Button Classes="secondary" Content="{Binding Name}" Click="DroppedByClicked" Margin="0,0,6,6" Padding="10,3" ToolTip.Tip="Open this monster in Where It Drops"/></DataTemplate></ItemsControl.ItemTemplate>
+                        <ItemsControl.ItemTemplate><DataTemplate><Button Classes="secondary" Content="{Binding Name}" Click="DroppedByClicked" Margin="0,0,6,6" Padding="10,3" ToolTip.Tip="Open this monster in Drop Catalog"/></DataTemplate></ItemsControl.ItemTemplate>
                       </ItemsControl>
                       <TextBlock Text="{Binding DroppedByMoreText}" IsVisible="{Binding HasDroppedBy}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,0,0,6"/>
-                      <Button Classes="secondary" Content="Full list: Where It Drops" Click="OpenDropsPage" HorizontalAlignment="Left"/>
+                      <Button Classes="secondary" Content="Full list: Drop Catalog" Click="OpenDropsPage" HorizontalAlignment="Left"/>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding HasSet}" Margin="0,0,0,14">
                       <TextBlock Text="Item Set" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
@@ -254,48 +296,6 @@
                 <TextBlock Text="{Binding PetTitle}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
                 <TextBlock Text="{Binding PetSubtitle}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
                 <TextBlock Text="{Binding PetDetailText}" TextWrapping="Wrap"/>
-              </StackPanel>
-            </ScrollViewer>
-          </Border>
-        </Grid>
-            </Grid>
-          </TabItem>
-          <TabItem Header="Where It Drops">
-            <Grid Margin="0,18,0,0">
-        <Grid x:Name="DropsPage">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="380"/><ColumnDefinition Width="16"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-          <Border Classes="card">
-            <Grid>
-              <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-              <TextBox Text="{Binding DropSearch}" Watermark="Item name, set or type" Margin="0,0,0,10"/>
-              <ListBox Grid.Row="1" ItemsSource="{Binding DropItems}" SelectedItem="{Binding SelectedDropItem}">
-                <ListBox.ItemTemplate><DataTemplate><StackPanel><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/><TextBlock Foreground="{StaticResource SecondaryText}" FontSize="11"><Run Text="{Binding Slot}"/><Run Text="  •  level "/><Run Text="{Binding LevelRequirement}"/></TextBlock></StackPanel></DataTemplate></ListBox.ItemTemplate>
-              </ListBox>
-              <TextBlock Grid.Row="2" Text="{Binding DropItemCountText}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,8,0,0"/>
-            </Grid>
-          </Border>
-          <Border Grid.Column="2" Classes="card">
-            <ScrollViewer VerticalScrollBarVisibility="Auto">
-              <StackPanel>
-                <TextBlock Text="{Binding SelectedDropItem.Name, TargetNullValue=Where does it drop?}" FontSize="22" FontWeight="SemiBold" TextWrapping="Wrap"/>
-                <TextBlock Text="{Binding DropSummary}" Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,14"/>
-                <Expander Header="{Binding DropBossesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox x:Name="DropBossList" ItemsSource="{Binding DropBosses}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
-                <Expander Header="{Binding DropHeroesHeader}" IsExpanded="True" Margin="0,0,0,6"><ListBox x:Name="DropHeroList" ItemsSource="{Binding DropHeroes}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
-                <Expander Header="{Binding DropChampionsHeader}" Margin="0,0,0,6"><ListBox x:Name="DropChampionList" ItemsSource="{Binding DropChampions}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
-                <Expander Header="{Binding DropRegularHeader}" Margin="0,0,0,6"><ListBox x:Name="DropRegularList" ItemsSource="{Binding DropRegular}" SelectionMode="Multiple,Toggle" MaxHeight="320"/></Expander>
-                <TextBlock Text="Pins on the radar: select monsters in the lists (click to select, click again to deselect), then pin them. Needs the In-Game Radar (Navigation) to be switched on." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,6"/>
-                <WrapPanel>
-                  <Button Classes="secondary" Content="Pin Selected on Radar" Click="PinSelectedMonsters" Margin="0,0,8,6"/>
-                  <Button Classes="secondary" Content="Pin All Bosses and Heroes" Click="PinAllBossesAndHeroes" Margin="0,0,8,6"/>
-                  <Button Classes="secondary" Content="Pin Monsters Near Me (test)" Click="PinNearMe" ToolTip.Tip="Pins every monster and spawn group within 120 units of your character, to check the pins on the radar and the big map" Margin="0,0,8,6"/>
-                  <Button Classes="secondary" Content="Clear Pins" Click="ClearMonsterPins" Margin="0,0,8,6"/>
-                </WrapPanel>
-                <CheckBox x:Name="MapPinsBox" Content="Also show the pins on the big map (M)" Click="MapDrawChanged" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,4"/>
-                <TextBlock Text="Colours on the big map: red = boss or quest monster, purple = hero, orange = champion, teal = regular monster, gold = spawn area or test pin. The radar shows gold stars with the name on hover." Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
-                <TextBlock x:Name="DropPinStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
-                <CheckBox Content="Also show chests and loot pools (technical, hard to read)" IsChecked="{Binding ShowDropTechnical}" Foreground="{StaticResource PrimaryText}" Margin="0,12,0,6"/>
-                <TextBlock Text="{Binding DropChestsText}" TextWrapping="Wrap" Margin="0,4,0,8"/>
-                <TextBlock Text="{Binding DropPoolsText}" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
               </StackPanel>
             </ScrollViewer>
           </Border>
@@ -731,7 +731,7 @@
         </ScrollViewer>
 
         <!-- Settings (with Compatibility) -->
-        <TabControl x:Name="SettingsGroupPage" IsVisible="False" SelectedIndex="1" SelectionChanged="GroupTabChanged">
+        <TabControl x:Name="SettingsGroupPage" IsVisible="False" SelectionChanged="GroupTabChanged">
           <TabItem Header="Compatibility">
             <Grid Margin="0,18,0,0">
         <Grid x:Name="CompatibilityPage">
@@ -784,6 +784,7 @@
               <WrapPanel>
                 <Button Classes="secondary" Content="Back Up Now" Click="BackupNow" Margin="0,0,12,0"/>
                 <Button Classes="secondary" Content="Restore Selected" Click="RestoreSelectedBackup" Margin="0,0,12,0"/>
+                <Button Classes="secondary" Content="Delete Selected" Click="DeleteSelectedBackup" Margin="0,0,12,0" ToolTip.Tip="Deletes the selected backup for good (the character itself is not touched)"/>
                 <Button Classes="secondary" Content="Refresh" Click="RefreshBackupListClick"/>
               </WrapPanel>
             </StackPanel>
@@ -812,7 +813,7 @@
               <TextBlock Text="Reads, without changing anything, how the game keeps its map windows in memory, to learn how radar pins could also be drawn on the big map (M). Do this three times with different things on screen: 1) only the minimap, 2) the big map (M) open, 3) the big map open and zoomed or moved. Write what you see in the box, press 'Probe Now', and upload the file shown below. Needs the connection to the game; the module is loaded the same way as for the pets." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,12" TextWrapping="Wrap"/>
               <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Classes="secondary" Content="Probe Now" Click="ProbeMapNow" Margin="12,0,0,0"/><TextBox x:Name="ProbeLabelBox" Watermark="What is on screen? e.g. big map open"/></DockPanel>
               <TextBlock x:Name="ProbeStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
-              <TextBlock Text="Big map drawing (the pin switch is on the Where It Drops tab of Database)" FontWeight="SemiBold" Margin="0,16,0,4"/>
+              <TextBlock Text="Big map drawing (the pin switch is on the Drop Catalog tab of Database)" FontWeight="SemiBold" Margin="0,16,0,4"/>
               <TextBlock Text="From the probe: the big map is a second instance of the same map widget. This lets GDCompanion watch the widget's drawing calls and, if you switch it on, draw small squares on the big map (M) with the game's own drawing functions. Nothing is written to the game's data; switching it off or disconnecting removes it." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
               <WrapPanel>
                 <Button Classes="secondary" Content="Start Watching" Click="MapWatchStart" Margin="0,0,8,6"/>

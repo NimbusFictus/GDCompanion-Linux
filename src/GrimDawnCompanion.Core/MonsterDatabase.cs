@@ -5,7 +5,7 @@ namespace GrimDawnCompanion.Core;
 /// <summary>One monster type of the game data (a record of records/creatures with a name, a classification and loot tables).</summary>
 public sealed record MonsterEntry(string Name, string Classification, string RecordPath, IReadOnlyList<string> LootTables)
 {
-    /// <summary>Boss and quest monsters are one group in the lists, as in "Where It Drops".</summary>
+    /// <summary>Boss and quest monsters are one group in the lists, as in "Drop Catalog".</summary>
     public string Group => Classification switch
     {
         "SuperBoss" or "Boss" or "Quest" => "Boss",

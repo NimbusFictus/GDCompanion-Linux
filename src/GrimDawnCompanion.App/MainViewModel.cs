@@ -144,7 +144,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public bool HasPrefixChoices => _allPrefix.Count>1;
     public bool HasSuffixChoices => _allSuffix.Count>1;
     public string AffixHint => HasPrefixChoices || HasSuffixChoices ? "Choose compatible prefixes and suffixes from the installed game data. Higher-tier affixes may increase item requirements. Select None to leave that affix unchanged from the base item." : "No compatible prefix or suffix options were found for this item.";
-    // --- "Where It Drops" page
+    // --- "Drop Catalog" page
     public ObservableCollection<ItemRecord> DropItems { get; } = [];
     private string _dropSearch = "";
     public string DropSearch { get => _dropSearch; set { if (Set(ref _dropSearch, value ?? "")) RefreshDropItems(); } }
@@ -169,7 +169,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public int DropCountShown => DropItems.Count;
     public string DropItemCountText => $"{DropItems.Count:N0} items" + (DropItems.Count >= 400 ? " (first 400, narrow the search)" : "");
 
-    // ---- Monsters: the reverse of "Where It Drops" (monster -> items its loot tables can produce) ----
+    // ---- Monsters: the reverse of "Drop Catalog" (monster -> items its loot tables can produce) ----
     private MonsterDatabase _monsterDb = MonsterDatabase.Empty;
     private string _monsterSearch = "";
     private string _monsterGroup = "All";
@@ -322,7 +322,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
 
     private SetIndex _setIndex = SetIndex.Empty;
     private DropIndex _dropIndex = DropIndex.Empty;
-    // "Dropped by" under the item details: the monster names only (no chests or loot pools, those are ids nobody can place), the first few as buttons that open the Where It Drops tab on that monster
+    // "Dropped by" under the item details: the monster names only (no chests or loot pools, those are ids nobody can place), the first few as buttons that open the Drop Catalog tab on that monster
     public ObservableCollection<DropIndex.DropMonster> DroppedBy { get; } = [];
     private int _droppedByMore; private string _droppedByNote = "";
     private readonly Dictionary<string, DropIndex.DropInfo> _droppedByCache = new();
