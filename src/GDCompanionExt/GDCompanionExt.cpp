@@ -981,6 +981,51 @@ static void ForceTick()
     ForceApply(1, all);
 }
 
+
+// ---- Map opacity (1.23 research): the game's HUD object holds the opacity of the floating map -------------------------------------------------------------------
+// In the HUD record (hud_mastertable.dbr) floatingMapTransparency (default 0.65) is copied by the game into the HUD object at +0x67A4 and, when the map is switched to the floating modes 3 and 4,
+// into +0x6780 (the value in use; modes 1 and 2 put 1.0 there). +0x67A0 holds floatingAreaNameY (6.0) and +0x67A8 the marker transparency (1.0). The object is found by that run of three floats.
+// MAPALPHA ? reports what was found; MAPALPHA <0.05..1.0> writes the value into +0x6780 and +0x67A4 of the objects found. Nothing else is touched.
+static uintptr_t g_hudAddr[4]; static int g_hudCount = 0; static float g_lastMapAlpha = 0.65f;
+static bool FloatNear(float a, float b) { return a > b - 0.001f && a < b + 0.001f; }
+static bool HudLooksRight(uintptr_t x)
+{
+    float f[3] = {0, 0, 0}, now[2] = {0, 0};
+    if (!ReadMem(reinterpret_cast<const void*>(x + 0x67A0), f, 12) || !ReadMem(reinterpret_cast<const void*>(x + 0x6780), now, 8)) return false;
+    return FloatNear(f[0], 6.f) && f[1] > 0.f && f[1] <= 1.0001f && FloatNear(f[2], 1.f) && now[0] > 0.f && now[0] <= 1.0001f && FloatNear(now[1], 1.f);
+}
+static int FindHud()
+{
+    g_hudCount = 0;
+    const float want[3] = { 6.f, 0.65f, 1.f };
+    SYSTEM_INFO info; GetSystemInfo(&info);
+    unsigned char* address = static_cast<unsigned char*>(info.lpMinimumApplicationAddress);
+    static unsigned char buffer[1 << 20];
+    while (address < static_cast<unsigned char*>(info.lpMaximumApplicationAddress) && g_hudCount < 4)
+    {
+        MEMORY_BASIC_INFORMATION mbi;
+        if (!VirtualQuery(address, &mbi, sizeof(mbi))) break;
+        unsigned char* next = static_cast<unsigned char*>(mbi.BaseAddress) + mbi.RegionSize;
+        if (mbi.State == MEM_COMMIT && mbi.Type == MEM_PRIVATE && mbi.Protect == PAGE_READWRITE)
+            for (size_t offset = 0; offset < mbi.RegionSize && g_hudCount < 4; offset += sizeof(buffer) - 16)
+            {
+                const size_t chunk = (mbi.RegionSize - offset < sizeof(buffer)) ? mbi.RegionSize - offset : sizeof(buffer);
+                if (!ReadMem(static_cast<unsigned char*>(mbi.BaseAddress) + offset, buffer, chunk)) break;
+                for (size_t i = 0; i + 12 <= chunk && g_hudCount < 4; i += 4)
+                    if (std::memcmp(buffer + i, want, 12) == 0)
+                    {
+                        const uintptr_t candidate = reinterpret_cast<uintptr_t>(mbi.BaseAddress) + offset + i - 0x67A0;
+                        if (HudLooksRight(candidate)) g_hudAddr[g_hudCount++] = candidate;
+                    }
+                if (chunk < sizeof(buffer)) break;
+            }
+        if (next <= address) break;
+        address = next;
+    }
+    Log("map opacity: %d HUD object(s) found", g_hudCount);
+    return g_hudCount;
+}
+
 // called every ~50 ms from the server loop
 static void HoverTick()
 {
@@ -1136,6 +1181,39 @@ static void Handle(SOCKET client, char* line)
         if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK OUTLINE %d n=%d called=%d skipped=%d\n", g_forceOn ? 1 : 0, g_forceCount, g_forceCalled, g_forceSkipped);
         else if (!OutlineSet(line[8] == '1', why, sizeof(why))) std::snprintf(answer, sizeof(answer), "ERROR %s\n", why);
         else std::snprintf(answer, sizeof(answer), "OK OUTLINE %c n=%d called=%d skipped=%d\n", line[8], g_forceCount, g_forceCalled, g_forceSkipped);
+    }
+    else if (!std::strncmp(line, "MAPALPHA ", 9))
+    {
+        int alive = 0; for (int i = 0; i < g_hudCount; ++i) if (HudLooksRight(g_hudAddr[i])) g_hudAddr[alive++] = g_hudAddr[i];
+        g_hudCount = alive;
+        if (g_hudCount == 0) FindHud();
+        if (g_hudCount == 0) std::snprintf(answer, sizeof(answer), "ERROR NO_HUD (start or load a game first)\n");
+        else if (line[9] == '?')
+        {
+            float cfg = 0, now = 0, marker = 0; ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x67A4), &cfg, 4); ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x6780), &now, 4); ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x67A8), &marker, 4);
+            std::snprintf(answer, sizeof(answer), "OK MAPALPHA found=%d configured=%.3f inUse=%.3f marker=%.3f\n", g_hudCount, cfg, now, marker);
+        }
+        else
+        {
+            char* end = nullptr; const float value = std::strtof(line + 9, &end);
+            if (end == line + 9 || !(value >= 0.05f && value <= 1.0f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (0.05 to 1.0)\n");
+            else
+            {
+                int done = 0;
+                for (int i = 0; i < g_hudCount; ++i)
+                {
+                    SIZE_T written = 0;
+                    if (WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_hudAddr[i] + 0x67A4), &value, 4, &written) && written == 4)
+                    {   // the value in use only while a floating mode (0.65 or less) is active; modes 1 and 2 keep 1.0
+                        float now = 0; if (ReadMem(reinterpret_cast<const void*>(g_hudAddr[i] + 0x6780), &now, 4) && (now < 0.9999f || FloatNear(now, g_lastMapAlpha))) WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_hudAddr[i] + 0x6780), &value, 4, &written);
+                        ++done;
+                    }
+                }
+                g_lastMapAlpha = value;
+                Log("map opacity: set %.3f on %d object(s)", value, done);
+                std::snprintf(answer, sizeof(answer), "OK MAPALPHA set=%.3f objects=%d\n", value, done);
+            }
+        }
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {
