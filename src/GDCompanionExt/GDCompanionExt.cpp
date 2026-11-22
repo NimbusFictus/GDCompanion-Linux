@@ -1558,9 +1558,9 @@ static void NavCollectObstacles(void* player, float px, float pz)
     if (!boxOf) boxOf = reinterpret_cast<BoxFn>(GetProcAddress(engine, "?GetRegionBoundingBox@Entity@GAME@@QEBAAEBVABBox@2@_N@Z"));
     if (!list) list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
     void* manager = ObjectManagerInstance();
-    static const char* const classes[] = { "Destructible", "FixedItem", "FixedItemContainer", "FixedItemBlastContainer", "FixedDoor" };
-    uintptr_t vts[5]; int n = 0;
-    for (const char* c : classes) if (void* v = FindObjectTable(c)) vts[n++] = reinterpret_cast<uintptr_t>(v);
+    static const char* const classes[] = { "Destructible", "FixedItem", "FixedItemContainer", "FixedItemBlastContainer", "FixedDoor", "Decoration" };
+    uintptr_t vts[6]; int n = 0; uintptr_t decoVt = 0;
+    for (const char* c : classes) if (void* v = FindObjectTable(c)) { vts[n++] = reinterpret_cast<uintptr_t>(v); if (!std::strcmp(c, "Decoration")) decoVt = reinterpret_cast<uintptr_t>(v); }
     if (!api.ok || !boxOf || !list || !manager || n == 0) return;
     static unsigned char vec[64];
     *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);
@@ -1578,10 +1578,12 @@ static void NavCollectObstacles(void* player, float px, float pz)
             bool known = false; for (int k = 0; k < n; ++k) if (vt == vts[k]) known = true;
             if (!known) continue;
             void* e = reinterpret_cast<void*>(all[i]);
-            void* region = SafeRegionOf(e); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+            if (vt == decoVt) { unsigned char notPartOfLevel = 0; if (!ReadMem(static_cast<unsigned char*>(e) + 0x460, &notPartOfLevel, 1) || notPartOfLevel == 0) continue; }   // decorations that belong to the level are in the saved mesh; the ones the game places later (Decoration+0x460 set) are not
+            void* region = SafeRegionOf(e); const int* off = region ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
             const float* box = boxOf(e, false); float b[6];
             if (!off || !ReadMem(off, o, 12) || !Readable(box) || !ReadMem(box, b, 24)) continue;
-            const float x0 = b[0] + o[0], z0 = b[2] + o[2], x1 = b[3] + o[0], z1 = b[5] + o[2];   // ABBox = min (x, y, z), max (x, y, z), relative to the region
+            // the box is a CENTRE (x, y, z) and HALF extents (x, y, z), relative to the region (checked: the player's centre plus the region offset is the position the bridge reports)
+            const float x0 = b[0] - b[3] + o[0], z0 = b[2] - b[5] + o[2], x1 = b[0] + b[3] + o[0], z1 = b[2] + b[5] + o[2];
             if (!(x1 > x0 && z1 > z0) || x1 - x0 > 40.f || z1 - z0 > 40.f || (x1 - x0 < 0.8f && z1 - z0 < 0.8f)) continue;   // implausible or too small to matter
             const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz;
             if (dx * dx + dz * dz > 120.f * 120.f) continue;
@@ -1645,28 +1647,39 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
     std::fprintf(out, "player (world) %.2f, %.2f, radius %.1f; %zu objects in the list; %d vtable names known\n", px, pz, radius, total, g_vtCount);
     std::fprintf(out, "class  x0 z0 x1 z1 (world)  y0 y1  size_x size_z  distance  object\n");
     int shown = 0, noVt = 0, noRegion = 0, noOffset = 0, noBox = 0, implausible = 0, tooFar = 0, valid = 0, samples = 0;
-    struct Near { float d; char text[220]; }; static Near nearest[40]; int nearCount = 0;
+    struct Near { float d; char text[240]; }; static Near nearest[40]; int nearCount = 0;
+    uintptr_t noRegionVt[60]; int noRegionCount[60]; int noRegionKinds = 0;
     for (size_t i = 0; i < total; ++i)
     {
         uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8)) { ++noVt; continue; }
         void* e = reinterpret_cast<void*>(all[i]);
-        void* region = SafeRegionOf(e); if (!region) { ++noRegion; continue; }
+        void* region = SafeRegionOf(e);
+        if (!region)
+        {   // which classes have no region (most of the list): counted per vtable, printed at the end
+            ++noRegion; bool seen = false;
+            for (int k = 0; k < noRegionKinds; ++k) if (noRegionVt[k] == vt) { ++noRegionCount[k]; seen = true; break; }
+            if (!seen && noRegionKinds < 60) { noRegionVt[noRegionKinds] = vt; noRegionCount[noRegionKinds] = 1; ++noRegionKinds; }
+            continue;
+        }
         const int* off = api.offset(region); int o[3] = {0, 0, 0}; float b[6];
         if (!off || !ReadMem(off, o, 12)) { ++noOffset; continue; }
         if (!ReadMem(boxOf(e, false), b, 24)) { ++noBox; continue; }
-        const float x0 = b[0] + o[0], z0 = b[2] + o[2], x1 = b[3] + o[0], z1 = b[5] + o[2];
+        const float x0 = b[0] - b[3] + o[0], z0 = b[2] - b[5] + o[2], x1 = b[0] + b[3] + o[0], z1 = b[2] + b[5] + o[2];   // centre +- half extents
         char cls[80]; VtClassName(vt, cls, sizeof(cls));
         if (samples < 12) { ++samples; std::fprintf(out, "sample: %s object %p region %p offset (%d,%d,%d) raw box %.2f %.2f %.2f / %.2f %.2f %.2f\n", cls, e, region, o[0], o[1], o[2], b[0], b[1], b[2], b[3], b[4], b[5]); }
         if (!(x1 >= x0 && z1 >= z0) || x1 - x0 > 200.f || z1 - z0 > 200.f) { ++implausible; continue; }
         ++valid;
         const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz, d = std::sqrt(dx * dx + dz * dz);
-        char line[220]; std::snprintf(line, sizeof(line), "%s  %.2f %.2f %.2f %.2f  %.2f %.2f  %.2f %.2f  d=%.1f  %p\n", cls, x0, z0, x1, z1, b[1], b[4], x1 - x0, z1 - z0, d, e);
+        char flag[24] = ""; if (!std::strcmp(cls, "Decoration")) { unsigned char dyn = 0; if (ReadMem(static_cast<unsigned char*>(e) + 0x460, &dyn, 1)) std::snprintf(flag, sizeof(flag), " dyn=%d", dyn ? 1 : 0); }
+        char line[240]; std::snprintf(line, sizeof(line), "%s%s  %.2f %.2f %.2f %.2f  y %.2f +- %.2f  size %.2f x %.2f  d=%.1f  %p\n", cls, flag, x0, z0, x1, z1, b[1], b[4], x1 - x0, z1 - z0, d, e);
         if (d <= radius && shown < 700) { std::fputs(line, out); ++shown; } else if (d > radius) ++tooFar;
         // the 40 nearest valid objects whatever the radius (to see whether the coordinates fit at all)
         int at = nearCount; while (at > 0 && nearest[at - 1].d > d) --at;
         if (at < 40) { const int last = nearCount < 40 ? nearCount : 39; for (int k = last; k > at; --k) nearest[k] = nearest[k - 1]; nearest[at].d = d; std::memcpy(nearest[at].text, line, sizeof(line)); if (nearCount < 40) ++nearCount; }
     }
     std::fprintf(out, "\ncounts: no vtable %d, no region %d, no region offset %d, no box %d, implausible box %d, valid %d (within radius %d, farther %d)\n", noVt, noRegion, noOffset, noBox, implausible, valid, shown, tooFar);
+    std::fprintf(out, "-- classes without a readable region (count) --\n");
+    for (int k = 0; k < noRegionKinds; ++k) { char cls[80]; VtClassName(noRegionVt[k], cls, sizeof(cls)); std::fprintf(out, "  %s %d\n", cls, noRegionCount[k]); }
     std::fprintf(out, "-- the 40 nearest valid objects, whatever the radius --\n");
     for (int k = 0; k < nearCount; ++k) std::fputs(nearest[k].text, out);
     VirtualFree(all, 0, MEM_RELEASE);
