@@ -24,6 +24,28 @@ public partial class MainWindow
         finally { PerfectRollsBox.IsEnabled = _viewModel.IsConnected; }
     }
 
+    private bool _mapAlphaChanged;
+
+    private void MapAlphaSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (MapAlphaValueText is not null) MapAlphaValueText.Text = $"{(int)Math.Round(e.NewValue)} %";
+    }
+
+    private async void ApplyMapAlpha(object sender, RoutedEventArgs e) => await SetMapAlphaUiAsync(MapAlphaSlider.Value);
+
+    private async void ResetMapAlpha(object sender, RoutedEventArgs e) { MapAlphaSlider.Value = 65; await SetMapAlphaUiAsync(65); _mapAlphaChanged = false; }
+
+    private async Task SetMapAlphaUiAsync(double percent)
+    {
+        try
+        {
+            await _bridge.SetMapAlphaAsync(AppContext.BaseDirectory, percent / 100.0, _lifetime.Token);
+            _mapAlphaChanged = Math.Abs(percent - 65) > 0.5;
+            MapAlphaStatusText.Text = $"Set to {(int)Math.Round(percent)} %. Open the big map (M) again to see it.";
+        }
+        catch (Exception ex) { MapAlphaStatusText.Text = "Not available: " + ex.Message; }
+    }
+
     private async void ToggleOutline(object sender, RoutedEventArgs e)
     {
         var on = OutlineBox.IsChecked == true;

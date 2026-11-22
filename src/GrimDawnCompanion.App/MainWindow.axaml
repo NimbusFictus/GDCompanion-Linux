@@ -531,6 +531,19 @@
                     <TextBlock x:Name="OutlineStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
                   </StackPanel>
                 </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <TextBlock Text="Map opacity (experimental)" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                    <TextBlock Text="How see-through the big map (M) is. The game uses 65 %. Lower values show more of the world behind the map. Start or load a game first; press Apply, then open the map again." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                      <Slider x:Name="MapAlphaSlider" Minimum="5" Maximum="100" Value="65" Width="280" IsEnabled="{Binding IsConnected}" ValueChanged="MapAlphaSliderChanged"/>
+                      <TextBlock x:Name="MapAlphaValueText" Text="65 %" VerticalAlignment="Center" MinWidth="44"/>
+                      <Button Classes="secondary" Content="Apply" Click="ApplyMapAlpha" IsEnabled="{Binding IsConnected}"/>
+                      <Button Classes="secondary" Content="Back to 65 %" Click="ResetMapAlpha" IsEnabled="{Binding IsConnected}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="MapAlphaStatusText" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </Border>
                 <Border Classes="card">
                   <StackPanel>
                     <TextBlock Text="Uncheck an assist to turn it off. Stopping restores normal behavior." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}"/>

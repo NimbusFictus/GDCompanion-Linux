@@ -137,6 +137,17 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
+    /// <summary>Sets the opacity of the game's floating map (0.05 to 1.0, the game's own value is 0.65). Needs a loaded character (the HUD exists then).</summary>
+    public async Task<string> SetMapAlphaAsync(string appDirectory, double value, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync("MAPALPHA " + Math.Clamp(value, 0.05, 1.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), cancellationToken, 90);
+        if (!answer.StartsWith("OK MAPALPHA", StringComparison.Ordinal))
+            throw new InvalidOperationException(answer.Contains("NO_HUD", StringComparison.Ordinal) ? "Load a character first: the map settings exist only in a running game." : answer);
+        return answer;
+    }
+
     /// <summary>True when the module reports the outline as switched on (after a reconnect), null when it does not answer.</summary>
     public static async Task<bool?> ExtOutlineAsync(CancellationToken cancellationToken = default)
     {
