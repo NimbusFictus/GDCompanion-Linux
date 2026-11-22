@@ -875,7 +875,8 @@ static bool g_forceOn = false;
 static ULONGLONG g_forceListed = 0, g_forceLastAll = 0;
 static int g_forceCount = 0, g_forceCalled = 0, g_forceSkipped = 0;
 static unsigned g_forceNum = 0;
-static uintptr_t g_forceAddr[kRecMaxObjects];
+static const int kForceMax = 40000;
+static uintptr_t g_forceAddr[kForceMax];
 static uintptr_t g_forceVt[kOutlineClassCount] = {0, 0, 0};
 static unsigned char g_forceVec[64];            // the game's own vector object; kept between calls so the game reuses its buffer instead of allocating a new one each time
 static uintptr_t* g_forcePtrs = nullptr; static size_t g_forcePtrCap = 0;
@@ -898,6 +899,9 @@ static bool ForceList()
     HMODULE engine = GetModuleHandleA("Engine.dll"); if (!engine) return false;
     ObjMgrListFn list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
     void* manager = ObjectManagerInstance(); if (!list || !manager) return false;
+    // GetObjectList APPENDS to the vector it is given (it reserves size()+count and push_backs): empty it first (end = begin, like clear(); the buffer is kept and reused),
+    // otherwise the list grows by every object on each call, the old entries crowd out the new level and after a few minutes the size check fails (test79)
+    *reinterpret_cast<uintptr_t*>(g_forceVec + 8) = *reinterpret_cast<uintptr_t*>(g_forceVec);
     list(manager, g_forceVec);
     uintptr_t begin = *reinterpret_cast<uintptr_t*>(g_forceVec), end = *reinterpret_cast<uintptr_t*>(g_forceVec + 8);
     if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) { g_forceCount = 0; return false; }
@@ -912,7 +916,7 @@ static bool ForceList()
     if (total && !ReadMem(reinterpret_cast<const void*>(begin), g_forcePtrs, total * 8)) { g_forceCount = 0; return false; }
     for (int c = 0; c < kOutlineClassCount; ++c) g_forceVt[c] = reinterpret_cast<uintptr_t>(FindObjectTable(kOutlineClasses[c]));
     g_forceCount = 0; g_forceNum = ObjectCount(manager);
-    for (size_t i = 0; i < total && g_forceCount < kRecMaxObjects; ++i)
+    for (size_t i = 0; i < total && g_forceCount < kForceMax; ++i)
     {
         const uintptr_t object = g_forcePtrs[i]; uintptr_t vt = 0;
         if (!object || !ReadMem(reinterpret_cast<const void*>(object), &vt, 8)) continue;
