@@ -40,9 +40,9 @@
         </Border>
         </StackPanel>
         <StackPanel Grid.Column="2" Orientation="Horizontal">
-          <Button Classes="titlebar" Click="MinimizeWindow" ToolTip.Tip="Minimize" Content="–" FontSize="14"/>
-          <Button x:Name="MaximizeButton" Classes="titlebar" Click="ToggleMaximize" ToolTip.Tip="Maximize" Content="□" FontSize="12"/>
-          <Button Classes="closeTitleBar" Click="CloseWindow" ToolTip.Tip="Exit" Content="✕" FontSize="12"/>
+          <Button Classes="titlebar" Click="MinimizeWindow" ToolTip.Tip="Minimize"><Path Data="M0,5 L10,5" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2"/></Button>
+          <Button x:Name="MaximizeButton" Classes="titlebar" Click="ToggleMaximize" ToolTip.Tip="Maximize"><Path Data="M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2"/></Button>
+          <Button Classes="closeTitleBar" Click="CloseWindow" ToolTip.Tip="Exit"><Path Data="M0,0 L10,10 M10,0 L0,10" Stroke="{Binding $parent[Button].Foreground}" StrokeThickness="1.2"/></Button>
         </StackPanel>
       </Grid>
     </Border>
@@ -61,13 +61,13 @@
           <TextBlock x:Name="SidebarVersionText" Text="{x:Static local:AppVersion.Display}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,5,0,0"/>
         </StackPanel>
         <StackPanel Grid.Row="2">
-          <Button x:Name="BuildsNav" Classes="nav" Content="⚒   Builds" Click="ShowBuilds"/>
-          <Button x:Name="UtilitiesNav" Classes="nav" Content="✦   Character Utilities" Click="ShowUtilities"/>
-          <Button x:Name="ChecklistNav" Classes="nav" Content="☑   Checklist" Click="ShowChecklist"/>
-          <Button x:Name="DatabaseNav" Classes="nav" Content="⌕   Database" Click="ShowCatalog" Background="{StaticResource AccentDark}"/>
-          <Button x:Name="ModsNav" Classes="nav" Content="⧉   Mods (experimental)" Click="ShowMods"/>
-          <Button x:Name="NavigationNav" Classes="nav" Content="➤   Navigation" Click="ShowNavigation"/>
-          <Button x:Name="SettingsNav" Classes="nav" Content="⚙   Settings" Click="ShowSettings"/>
+          <Button x:Name="BuildsNav" Classes="nav" Click="ShowBuilds"><StackPanel Orientation="Horizontal"><TextBlock Text="⚒" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Builds"/></StackPanel></Button>
+          <Button x:Name="UtilitiesNav" Classes="nav" Click="ShowUtilities"><StackPanel Orientation="Horizontal"><TextBlock Text="✦" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Character Utilities"/></StackPanel></Button>
+          <Button x:Name="ChecklistNav" Classes="nav" Click="ShowChecklist"><StackPanel Orientation="Horizontal"><TextBlock Text="☑" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Checklist"/></StackPanel></Button>
+          <Button x:Name="DatabaseNav" Classes="nav" Click="ShowCatalog" Background="{StaticResource AccentDark}"><StackPanel Orientation="Horizontal"><TextBlock Text="⌕" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Database"/></StackPanel></Button>
+          <Button x:Name="ModsNav" Classes="nav" Click="ShowMods"><StackPanel Orientation="Horizontal"><TextBlock Text="⧉" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Mods (experimental)"/></StackPanel></Button>
+          <Button x:Name="NavigationNav" Classes="nav" Click="ShowNavigation"><StackPanel Orientation="Horizontal"><TextBlock Text="➤" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Navigation"/></StackPanel></Button>
+          <Button x:Name="SettingsNav" Classes="nav" Click="ShowSettings"><StackPanel Orientation="Horizontal"><TextBlock Text="⚙" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Settings"/></StackPanel></Button>
         </StackPanel>
         <Border Grid.Row="3" Classes="card" Padding="14" ToolTip.Tip="{Binding StatusDetail}">
           <StackPanel>

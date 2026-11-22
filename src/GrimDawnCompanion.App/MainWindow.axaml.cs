@@ -101,7 +101,7 @@ public partial class MainWindow : Window
     {
         var isMaximized = WindowState == WindowState.Maximized;
         if (MaximizeButton != null)
-            MaximizeButton.Content = isMaximized ? "❐" : "□";
+            MaximizeButton.Content = MaximizeIcon(isMaximized);
         if (MaximizeButton != null)
             ToolTip.SetTip(MaximizeButton, isMaximized ? "Restore Down" : "Maximize");
     }
@@ -1149,6 +1149,18 @@ public partial class MainWindow : Window
             if (button is not null) button.Background = button == active ? accent : Brushes.Transparent;
         if (PageTitle is not null) PageTitle.Text = title;
         if (PageSubtitle is not null) PageSubtitle.Text = subtitle;
+    }
+
+    // window button icon drawn as lines (no font glyph): a square, or two overlapping squares when the window is maximized
+    private static Control MaximizeIcon(bool restore)
+    {
+        var path = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Geometry.Parse(restore ? "M2.5,0.5 L9.5,0.5 L9.5,7.5 M0.5,2.5 L7.5,2.5 L7.5,9.5 L0.5,9.5 Z" : "M0.5,0.5 L9.5,0.5 L9.5,9.5 L0.5,9.5 Z"),
+            StrokeThickness = 1.2,
+        };
+        path.Bind(Avalonia.Controls.Shapes.Shape.StrokeProperty, new Avalonia.Data.Binding("Foreground") { RelativeSource = new Avalonia.Data.RelativeSource(Avalonia.Data.RelativeSourceMode.FindAncestor) { AncestorType = typeof(Button) } });
+        return path;
     }
 
     private async Task ShowDialogAsync(string message, string title = "GDCompanion")
