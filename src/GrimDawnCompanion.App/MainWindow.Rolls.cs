@@ -43,6 +43,13 @@ public partial class MainWindow
         if (MinimapZoomValueText is not null) MinimapZoomValueText.Text = $"{e.NewValue:0.0} x";
     }
 
+    private void OutlineSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (ReferenceEquals(sender, OutlineAlphaSlider) && OutlineAlphaValueText is not null) OutlineAlphaValueText.Text = $"{(int)Math.Round(e.NewValue)} %";
+        else if (ReferenceEquals(sender, OutlineScaleSlider) && OutlineScaleValueText is not null) OutlineScaleValueText.Text = $"{(int)Math.Round(e.NewValue)} px/unit";
+        else if (ReferenceEquals(sender, OutlineRadiusSlider) && OutlineRadiusValueText is not null) OutlineRadiusValueText.Text = $"{(int)Math.Round(e.NewValue)} units";
+    }
+
     private void MinimapSizeSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (MinimapSizeValueText is not null) MinimapSizeValueText.Text = $"{e.NewValue:0.0} x";
@@ -54,7 +61,9 @@ public partial class MainWindow
         try
         {
             await _bridge.SetMinimapModesAsync(AppContext.BaseDirectory, on, Math.Round(MinimapZoomSlider.Value, 1), Math.Round(MinimapSizeSlider.Value, 1), _lifetime.Token);
-            MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap and {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window." : "Off.";
+            var outline = on && OutlineMapBox.IsChecked == true;
+            await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, outline, OutlineAlphaSlider.Value / 100.0, OutlineScaleSlider.Value, OutlineRadiusSlider.Value, _lifetime.Token);
+            MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap, {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window" + (outline ? " and the outline map." : ".") : "Off.";
         }
         catch (Exception ex) { MinimapKeyBox.IsChecked = false; MinimapModesStatusText.Text = "Not available: " + ex.Message; }
     }

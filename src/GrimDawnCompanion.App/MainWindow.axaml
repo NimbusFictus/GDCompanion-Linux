@@ -575,6 +575,23 @@
                       <Slider x:Name="MinimapSizeSlider" Minimum="1" Maximum="2.5" Value="1.7" Width="260" IsEnabled="{Binding IsConnected}" ValueChanged="MinimapSizeSliderChanged"/>
                       <TextBlock x:Name="MinimapSizeValueText" Text="1.7 x" VerticalAlignment="Center" MinWidth="44"/>
                     </StackPanel>
+                    <CheckBox x:Name="OutlineMapBox" Content="Outline map as a third mode (N cycles: minimap, more area, outline map)" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="24,12,0,5"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,0,0,0">
+                      <TextBlock Text="Outline opacity" VerticalAlignment="Center" Width="110"/>
+                      <Slider x:Name="OutlineAlphaSlider" Minimum="10" Maximum="100" Value="60" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
+                      <TextBlock x:Name="OutlineAlphaValueText" Text="60 %" VerticalAlignment="Center" MinWidth="44"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
+                      <TextBlock Text="Outline scale" VerticalAlignment="Center" Width="110"/>
+                      <Slider x:Name="OutlineScaleSlider" Minimum="2" Maximum="14" Value="6" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
+                      <TextBlock x:Name="OutlineScaleValueText" Text="6 px/unit" VerticalAlignment="Center" MinWidth="70"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
+                      <TextBlock Text="Outline radius" VerticalAlignment="Center" Width="110"/>
+                      <Slider x:Name="OutlineRadiusSlider" Minimum="30" Maximum="120" Value="60" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
+                      <TextBlock x:Name="OutlineRadiusValueText" Text="60 units" VerticalAlignment="Center" MinWidth="70"/>
+                    </StackPanel>
+                    <TextBlock Text="The outline map draws the walkable areas of the level you are in (the game's path data) as lines around your character, without a window, and is not clickable. Fog of war is not applied yet; only the level you stand in is known, so it ends at the level's edge. Press Apply after changing the sliders." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,8,0,0"/>
                     <TextBlock x:Name="MinimapModesStatusText" TextWrapping="Wrap" Margin="24,8,0,0"/>
                   </StackPanel>
                 </Border>

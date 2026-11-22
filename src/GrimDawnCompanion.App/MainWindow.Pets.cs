@@ -43,6 +43,7 @@ public partial class MainWindow
         if (PerfectRollsBox is not null) PerfectRollsBox.IsChecked = false;
         if (PerfectRollsStatusText is not null) PerfectRollsStatusText.Text = "";
         if (MinimapKeyBox is not null) MinimapKeyBox.IsChecked = false;
+        if (OutlineMapBox is not null) OutlineMapBox.IsChecked = false;
         if (MinimapModesStatusText is not null) MinimapModesStatusText.Text = "";
         if (OutlineBox is not null) OutlineBox.IsChecked = false;
         if (OutlineStatusText is not null) OutlineStatusText.Text = "";
