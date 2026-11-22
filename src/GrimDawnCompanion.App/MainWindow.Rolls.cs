@@ -26,6 +26,18 @@ public partial class MainWindow
 
     private bool _mapAlphaChanged, _bigMapAlphaChanged;
 
+    private async void RunWalkabilityProbe(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            WalkabilityStatusText.Text = "Reading …";
+            var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
+            var answer = await _bridge.ProbeWalkabilityAsync(AppContext.BaseDirectory, position.X, position.Z, _lifetime.Token);
+            WalkabilityStatusText.Text = answer + "\nThe text is in /tmp/gdc-navprobe.txt: copy it to the upload inbox.";
+        }
+        catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message + "\nIf the game module wrote details they are in /tmp/gdc-navprobe.txt: copy it to the upload inbox."; }
+    }
+
     private void MinimapZoomSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (MinimapZoomValueText is not null) MinimapZoomValueText.Text = $"{e.NewValue:0.0} x";

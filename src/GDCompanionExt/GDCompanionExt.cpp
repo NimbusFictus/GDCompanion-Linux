@@ -1139,6 +1139,121 @@ static int FindHud()
     return g_hudCount;
 }
 
+
+// ---- Walkability probe (1.23 mode 3, research): reads the engine's impassable grid around the player and writes it as text -----------------------------------------
+// Only exported engine getters are called, every pointer is checked for readability first: player (from the object list) -> Entity::GetRegion -> Region::GetLevel -> Level::GetTerrain (a Terrain in open areas)
+// -> TerrainBase::GetNumXSamples/GetNumYSamples, Terrain::GetTerrainVertex (cell size and position of a sample) and Terrain::IsImpassable(x, z). Writes Z:\tmp\gdc-navprobe.txt. Changes nothing in the game.
+static bool Readable(const void* p, size_t n = 8) { unsigned char tmp[16]; return p && n <= sizeof(tmp) && ReadMem(p, tmp, n); }
+static void NavProbe(float wx, float wz, char* answer, size_t cap)
+{
+    HMODULE engine = GetModuleHandleA("Engine.dll");
+    FILE* out = std::fopen("Z:\\tmp\\gdc-navprobe.txt", "w");
+    if (!engine || !out) { std::snprintf(answer, cap, "ERROR NO_ENGINE_OR_FILE\n"); if (out) std::fclose(out); return; }
+    auto fail = [&](const char* why) { std::fprintf(out, "STOP: %s\n", why); std::fclose(out); std::snprintf(answer, cap, "ERROR NAVPROBE %s (details in Z:\\tmp\\gdc-navprobe.txt)\n", why); };
+    typedef void*    (__fastcall* GetRegionFn)(void*);
+    typedef void*    (__fastcall* GetLevelFn)(void*, bool);
+    typedef void*    (__fastcall* GetTerrainFn)(void*);
+    typedef unsigned (__fastcall* CountFn2)(void*);
+    typedef void     (__fastcall* VertexFn)(void*, float*, unsigned, unsigned);
+    typedef bool     (__fastcall* ImpFn)(void*, unsigned, unsigned);
+    typedef const int* (__fastcall* OffsetFn)(void*);
+    GetRegionFn getRegion = reinterpret_cast<GetRegionFn>(GetProcAddress(engine, "?GetRegion@Entity@GAME@@QEBAPEAVRegion@2@XZ"));
+    GetLevelFn getLevel = reinterpret_cast<GetLevelFn>(GetProcAddress(engine, "?GetLevel@Region@GAME@@QEBAPEAVLevel@2@_N@Z"));
+    GetTerrainFn getTerrain = reinterpret_cast<GetTerrainFn>(GetProcAddress(engine, "?GetTerrain@Level@GAME@@QEAAPEAVTerrainBase@2@XZ"));
+    CountFn2 numX = reinterpret_cast<CountFn2>(GetProcAddress(engine, "?GetNumXSamples@TerrainBase@GAME@@QEBAIXZ"));
+    CountFn2 numY = reinterpret_cast<CountFn2>(GetProcAddress(engine, "?GetNumYSamples@TerrainBase@GAME@@QEBAIXZ"));
+    VertexFn vertex = reinterpret_cast<VertexFn>(GetProcAddress(engine, "?GetTerrainVertex@Terrain@GAME@@AEBAXAEAVVec3@2@II@Z"));
+    ImpFn impassable = reinterpret_cast<ImpFn>(GetProcAddress(engine, "?IsImpassable@Terrain@GAME@@QEBA_NII@Z"));
+    OffsetFn offsetFn = reinterpret_cast<OffsetFn>(GetProcAddress(engine, "?GetOffsetFromWorld@Region@GAME@@QEBAAEBVIntVec3@2@XZ"));
+    std::fprintf(out, "exports: region=%d level=%d terrain=%d nx=%d ny=%d vertex=%d impassable=%d offset=%d\n", getRegion != nullptr, getLevel != nullptr, getTerrain != nullptr, numX != nullptr, numY != nullptr, vertex != nullptr, impassable != nullptr, offsetFn != nullptr);
+    if (!getRegion || !getLevel || !getTerrain || !numX || !numY || !vertex || !impassable || !offsetFn) { fail("an engine function is missing"); return; }
+    // the player: first object of class Player in the object list
+    void* player = nullptr;
+    {
+        void* manager = ObjectManagerInstance(); void* playerVt = FindObjectTable("Player");
+        ObjMgrListFn list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
+        if (!manager || !playerVt || !list) { fail("no object manager or Player table (is a level loaded?)"); return; }
+        static unsigned char vec[64];
+        *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);   // the call appends: empty it first
+        list(manager, vec);
+        const uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
+        if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) { fail("object list has an unexpected layout"); return; }
+        const size_t total = (end - begin) / 8;
+        uintptr_t* all = static_cast<uintptr_t*>(VirtualAlloc(nullptr, total * 8 + 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!all) { fail("out of memory"); return; }
+        if (total && ReadMem(reinterpret_cast<const void*>(begin), all, total * 8))
+            for (size_t i = 0; i < total && !player; ++i)
+            {
+                uintptr_t vt = 0;
+                if (all[i] && ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8) && vt == reinterpret_cast<uintptr_t>(playerVt)) player = reinterpret_cast<void*>(all[i]);
+            }
+        VirtualFree(all, 0, MEM_RELEASE);
+    }
+    if (!player) { fail("no Player object found"); return; }
+    std::fprintf(out, "player object %p, world position given: x=%.2f z=%.2f\n", player, wx, wz);
+    void* region = getRegion(player);
+    if (!Readable(region)) { fail("Entity::GetRegion gave no readable region"); return; }
+    const int* off = offsetFn(region);
+    int offset[3] = {0, 0, 0};
+    if (!off || !ReadMem(off, offset, 12)) { fail("Region::GetOffsetFromWorld unreadable"); return; }
+    void* level = getLevel(region, false);
+    if (!Readable(level)) { fail("Region::GetLevel gave no readable level"); return; }
+    void* terrain = getTerrain(level);
+    if (!Readable(terrain)) { fail("Level::GetTerrain gave no readable terrain (a level without terrain?)"); return; }
+    uintptr_t vt = 0; ReadMem(terrain, &vt, 8);
+    void* terrainVt = FindObjectTable("Terrain");
+    std::fprintf(out, "region %p offset (%d, %d, %d), level %p, terrain %p vtable %p (Terrain class vtable %p)\n", region, offset[0], offset[1], offset[2], level, terrain, reinterpret_cast<void*>(vt), terrainVt);
+    if (!terrainVt || vt != reinterpret_cast<uintptr_t>(terrainVt)) { fail("this level has no open-area Terrain (a dungeon with a grid?): not handled by this probe yet"); return; }
+    const unsigned nx = numX(terrain), nz = numY(terrain);
+    std::fprintf(out, "samples: %u x %u\n", nx, nz);
+    if (nx < 2 || nz < 2 || nx > 4096 || nz > 4096) { fail("sample counts look wrong"); return; }
+    float v00[3] = {0}, v10[3] = {0}, v01[3] = {0}, vEnd[3] = {0};
+    vertex(terrain, v00, 0, 0); vertex(terrain, v10, 1, 0); vertex(terrain, v01, 0, 1); vertex(terrain, vEnd, nx - 1, nz - 1);
+    std::fprintf(out, "vertex(0,0)=(%.3f, %.3f, %.3f) vertex(1,0)=(%.3f, %.3f, %.3f) vertex(0,1)=(%.3f, %.3f, %.3f) vertex(last)=(%.3f, %.3f, %.3f)\n", v00[0], v00[1], v00[2], v10[0], v10[1], v10[2], v01[0], v01[1], v01[2], vEnd[0], vEnd[1], vEnd[2]);
+    const float sx = v10[0] - v00[0], sz = v01[2] - v00[2];
+    std::fprintf(out, "cell size: %.4f x %.4f\n", sx, sz);
+    if (!(sx > 0.01f && sz > 0.01f)) { fail("cell size looks wrong"); return; }
+    // player cell: try the position relative to the region offset first, then the plain world position
+    int cx = -1, cz = -1;
+    const float cands[2][2] = { { wx - static_cast<float>(offset[0]), wz - static_cast<float>(offset[2]) }, { wx, wz } };
+    for (int k = 0; k < 2; ++k)
+    {
+        const int tx = static_cast<int>((cands[k][0] - v00[0]) / sx + 0.5f), tz = static_cast<int>((cands[k][1] - v00[2]) / sz + 0.5f);
+        std::fprintf(out, "candidate %d (%s): local (%.2f, %.2f) -> cell (%d, %d)\n", k, k == 0 ? "world minus region offset" : "world as is", cands[k][0], cands[k][1], tx, tz);
+        if (cx < 0 && tx >= 0 && tz >= 0 && tx < static_cast<int>(nx) && tz < static_cast<int>(nz)) { cx = tx; cz = tz; std::fprintf(out, "  -> used\n"); }
+    }
+    // the whole terrain, downsampled to at most ~110 columns: # = impassable, . = passable, P = the player's cell
+    const unsigned step = (nx > nz ? nx : nz) / 110 + 1;
+    unsigned blocked = 0, total = 0;
+    std::fprintf(out, "\n-- whole terrain, one character per %u x %u cells (top row = low z) --\n", step, step);
+    for (unsigned z = 0; z < nz; z += step)
+    {
+        for (unsigned x = 0; x < nx; x += step)
+        {
+            const bool p = cx >= 0 && static_cast<int>(x) <= cx && cx < static_cast<int>(x + step) && static_cast<int>(z) <= cz && cz < static_cast<int>(z + step);
+            const bool b = impassable(terrain, x, z); ++total; if (b) ++blocked;
+            std::fputc(p ? 'P' : (b ? '#' : '.'), out);
+        }
+        std::fputc('\n', out);
+    }
+    std::fprintf(out, "impassable samples: %u of %u (%.1f %%)\n", blocked, total, total ? 100.0 * blocked / total : 0.0);
+    if (cx >= 0)
+    {
+        std::fprintf(out, "\n-- around the player, one character per cell (61 x 61, P = player) --\n");
+        for (int z = cz - 30; z <= cz + 30; ++z)
+        {
+            for (int x = cx - 30; x <= cx + 30; ++x)
+            {
+                if (x < 0 || z < 0 || x >= static_cast<int>(nx) || z >= static_cast<int>(nz)) { std::fputc(' ', out); continue; }
+                std::fputc((x == cx && z == cz) ? 'P' : (impassable(terrain, static_cast<unsigned>(x), static_cast<unsigned>(z)) ? '#' : '.'), out);
+            }
+            std::fputc('\n', out);
+        }
+    }
+    std::fclose(out);
+    std::snprintf(answer, cap, "OK NAVPROBE samples=%ux%u cell=%.3f player=%d,%d (Z:\\tmp\\gdc-navprobe.txt)\n", nx, nz, sx, cx, cz);
+}
+
 // called every ~50 ms from the server loop
 static void HoverTick()
 {
@@ -1366,6 +1481,12 @@ static void Handle(SOCKET client, char* line)
                 std::snprintf(answer, sizeof(answer), "OK MINIMAP key=%d zoom=%.2f size=%.2f mode=%d\n", key, factor, size, g_miniMode.load());
             }
         }
+    }
+    else if (!std::strncmp(line, "NAVPROBE ", 9))
+    {   // NAVPROBE <world x> <world z>: reads the walkability grid around the player into Z:\tmp\gdc-navprobe.txt (research, changes nothing)
+        float x = 0, z = 0;
+        if (std::sscanf(line + 9, "%f %f", &x, &z) != 2) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVPROBE <x> <z>)\n");
+        else NavProbe(x, z, answer, sizeof(answer));
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {

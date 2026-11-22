@@ -160,6 +160,16 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
+    /// <summary>Research probe: the module reads the walkability grid around the given world position and writes it as text to /tmp/gdc-navprobe.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
+    public async Task<string> ProbeWalkabilityAsync(string appDirectory, double x, double z, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync("NAVPROBE " + x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture) + " " + z.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), cancellationToken, 60);
+        if (!answer.StartsWith("OK NAVPROBE", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>True when the module reports the outline as switched on (after a reconnect), null when it does not answer.</summary>
     public static async Task<bool?> ExtOutlineAsync(CancellationToken cancellationToken = default)
     {

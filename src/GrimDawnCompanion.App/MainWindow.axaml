@@ -554,6 +554,14 @@
                 </Border>
                 <Border Classes="card" Margin="0,0,0,16">
                   <StackPanel>
+                    <TextBlock Text="Walkability probe (research for the outline map)" FontWeight="SemiBold" Margin="0,0,0,5"/>
+                    <TextBlock Text="Reads the game's walkable/blocked grid around your character and writes it as text to /tmp/gdc-navprobe.txt. Changes nothing in the game. Load a character, stand somewhere, press the button, then copy the file to the upload inbox." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <Button Classes="secondary" Content="Run probe" Click="RunWalkabilityProbe" IsEnabled="{Binding IsConnected}" HorizontalAlignment="Left"/>
+                    <TextBlock x:Name="WalkabilityStatusText" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
                     <CheckBox x:Name="MinimapKeyBox" Content="Switch the minimap with key N (experimental)" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
                     <TextBlock Text="N switches between the game's minimap and a minimap that shows more of the world around you in a bigger window (it grows to the left and downwards, so mind the quest list). Start or load a game first. The key is only used while this box is ticked. The silver ring around the minimap is hidden while the bigger window is on." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,0,0,8"/>
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,0,0,0">
