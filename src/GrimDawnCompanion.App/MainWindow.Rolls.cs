@@ -24,24 +24,27 @@ public partial class MainWindow
         finally { PerfectRollsBox.IsEnabled = _viewModel.IsConnected; }
     }
 
-    private bool _mapAlphaChanged;
+    private bool _mapAlphaChanged, _bigMapAlphaChanged;
 
     private void MapAlphaSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
-        if (MapAlphaValueText is not null) MapAlphaValueText.Text = $"{(int)Math.Round(e.NewValue)} %";
+        var text = $"{(int)Math.Round(e.NewValue)} %";
+        if (ReferenceEquals(sender, MapAlphaSlider) && MapAlphaValueText is not null) MapAlphaValueText.Text = text;
+        else if (ReferenceEquals(sender, BigMapAlphaSlider) && BigMapAlphaValueText is not null) BigMapAlphaValueText.Text = text;
     }
 
-    private async void ApplyMapAlpha(object sender, RoutedEventArgs e) => await SetMapAlphaUiAsync(MapAlphaSlider.Value);
+    private async void ApplyMapAlpha(object sender, RoutedEventArgs e) => await SetMapAlphaUiAsync(MapAlphaSlider.Value, false);
+    private async void ResetMapAlpha(object sender, RoutedEventArgs e) { MapAlphaSlider.Value = 65; await SetMapAlphaUiAsync(65, false); }
+    private async void ApplyBigMapAlpha(object sender, RoutedEventArgs e) => await SetMapAlphaUiAsync(BigMapAlphaSlider.Value, true);
+    private async void ResetBigMapAlpha(object sender, RoutedEventArgs e) { BigMapAlphaSlider.Value = 100; await SetMapAlphaUiAsync(100, true); }
 
-    private async void ResetMapAlpha(object sender, RoutedEventArgs e) { MapAlphaSlider.Value = 65; await SetMapAlphaUiAsync(65); _mapAlphaChanged = false; }
-
-    private async Task SetMapAlphaUiAsync(double percent)
+    private async Task SetMapAlphaUiAsync(double percent, bool bigMap)
     {
         try
         {
-            await _bridge.SetMapAlphaAsync(AppContext.BaseDirectory, percent / 100.0, _lifetime.Token);
-            _mapAlphaChanged = Math.Abs(percent - 65) > 0.5;
-            MapAlphaStatusText.Text = $"Set to {(int)Math.Round(percent)} %. Open the big map (M) again to see it.";
+            await _bridge.SetMapAlphaAsync(AppContext.BaseDirectory, percent / 100.0, bigMap, _lifetime.Token);
+            if (bigMap) _bigMapAlphaChanged = percent < 99.5; else _mapAlphaChanged = Math.Abs(percent - 65) > 0.5;
+            MapAlphaStatusText.Text = $"{(bigMap ? "Big map" : "Minimap")} set to {(int)Math.Round(percent)} %." + (bigMap ? " Open the big map (M) to see it." : "");
         }
         catch (Exception ex) { MapAlphaStatusText.Text = "Not available: " + ex.Message; }
     }

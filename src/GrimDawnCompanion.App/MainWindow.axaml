@@ -534,9 +534,17 @@
                 <Border Classes="card" Margin="0,0,0,16">
                   <StackPanel>
                     <TextBlock Text="Map opacity (experimental)" FontWeight="SemiBold" Margin="0,0,0,5"/>
-                    <TextBlock Text="How see-through the big map (M) is. The game uses 65 %. Lower values show more of the world behind the map. Start or load a game first; press Apply, then open the map again." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <TextBlock Text="How see-through the maps are: lower values show more of the world behind them. Start or load a game first and connect; press Apply, then look at the map again. The game uses 65 % for the minimap and 100 % for the big map (M)." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="0,0,0,6">
+                      <TextBlock Text="Big map (M)" VerticalAlignment="Center" Width="90"/>
+                      <Slider x:Name="BigMapAlphaSlider" Minimum="5" Maximum="100" Value="100" Width="260" IsEnabled="{Binding IsConnected}" ValueChanged="MapAlphaSliderChanged"/>
+                      <TextBlock x:Name="BigMapAlphaValueText" Text="100 %" VerticalAlignment="Center" MinWidth="44"/>
+                      <Button Classes="secondary" Content="Apply" Click="ApplyBigMapAlpha" IsEnabled="{Binding IsConnected}"/>
+                      <Button Classes="secondary" Content="Back to 100 %" Click="ResetBigMapAlpha" IsEnabled="{Binding IsConnected}"/>
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12">
-                      <Slider x:Name="MapAlphaSlider" Minimum="5" Maximum="100" Value="65" Width="280" IsEnabled="{Binding IsConnected}" ValueChanged="MapAlphaSliderChanged"/>
+                      <TextBlock Text="Minimap" VerticalAlignment="Center" Width="90"/>
+                      <Slider x:Name="MapAlphaSlider" Minimum="5" Maximum="100" Value="65" Width="260" IsEnabled="{Binding IsConnected}" ValueChanged="MapAlphaSliderChanged"/>
                       <TextBlock x:Name="MapAlphaValueText" Text="65 %" VerticalAlignment="Center" MinWidth="44"/>
                       <Button Classes="secondary" Content="Apply" Click="ApplyMapAlpha" IsEnabled="{Binding IsConnected}"/>
                       <Button Classes="secondary" Content="Back to 65 %" Click="ResetMapAlpha" IsEnabled="{Binding IsConnected}"/>

@@ -469,6 +469,10 @@ static void DrawMarker(void* canvas, float x, float y, int kind)
     g_rect(canvas, outer, outline); g_rect(canvas, inner, colors[kind < 0 || kind > 7 ? 1 : kind]);
 }
 
+// Opacity of the BIG map: the map widget keeps the opacity it draws its picture with at +0x1B70 (the colour {1,1,1,alpha} of the final quad, read in the render function at RVA 0x176EB5).
+// The minimap gets its value from the HUD (see MAPALPHA below), the big map keeps 1.0; while a value below 1 is set it is written into the big map widget before every draw.
+static std::atomic<bool> g_bigAlphaOn{false};
+static std::atomic<float> g_bigAlpha{1.0f};
 static void MapRenderBody(void* map, void* canvas, const float* offset);
 static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* offset)
 {
@@ -478,6 +482,18 @@ static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* of
 }
 static void MapRenderBody(void* map, void* canvas, const float* offset)
 {
+    if (g_bigAlphaOn.load(std::memory_order_relaxed) && map)
+    {
+        unsigned char* w = static_cast<unsigned char*>(map);
+        int camera = 0, vw = 0, vh = 0; float current = -1.f;
+        std::memcpy(&camera, w + 0x170, 4); std::memcpy(&vw, w + 0x1D0, 4); std::memcpy(&vh, w + 0x1D4, 4); std::memcpy(&current, w + 0x1B70, 4);
+        if (camera == 1 && vw >= 300 && vh >= 200 && vw <= 8000 && vh <= 8000 && current >= 0.f && current <= 1.0001f)   // the big map only, and only if the field looks like an opacity
+        {
+            const float alpha = g_bigAlpha.load(std::memory_order_relaxed);
+            std::memcpy(w + 0x1B70, &alpha, 4);
+            if (alpha >= 0.9999f) g_bigAlphaOn.store(false, std::memory_order_relaxed);   // 1.0 written once: the game's own value is back, nothing more to do
+        }
+    }
     g_renderOriginal(map, canvas, offset);   // the game's own drawing (and the official radar's hook behind it) first
     Record(map, offset);
     if (!g_project || !g_rect || !canvas || !(g_drawPins.load(std::memory_order_relaxed) || g_drawCross.load(std::memory_order_relaxed))) return;
@@ -518,6 +534,17 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
     if (!on)
     {
         g_drawPins = false; g_drawCross = false;
+        if (g_bigAlphaOn.exchange(false))
+        {   // the game may not rewrite the opacity of the big map by itself: put 1.0 back into the big map widget(s) seen so far (a write that fails is just skipped)
+            AcquireSRWLockShared(&g_statLock);
+            for (int i = 0; i < g_statCount; ++i)
+            {
+                if (g_stats[i].camera != 1 || !g_stats[i].map) continue;
+                unsigned char* w = static_cast<unsigned char*>(g_stats[i].map); float current = -1.f; const float one = 1.0f; SIZE_T written = 0;
+                if (ReadMem(w + 0x1B70, &current, 4) && current >= 0.f && current <= 1.0001f) WriteProcessMemory(GetCurrentProcess(), w + 0x1B70, &one, 4, &written);
+            }
+            ReleaseSRWLockShared(&g_statLock);
+        }
         if (g_renderSlot && g_renderOriginal)
         {
             // only put the original back when the slot still holds our wrapper (something else may have replaced it since); a failure is reported, the slot stays remembered
@@ -1184,34 +1211,46 @@ static void Handle(SOCKET client, char* line)
     }
     else if (!std::strncmp(line, "MAPALPHA ", 9))
     {
-        int alive = 0; for (int i = 0; i < g_hudCount; ++i) if (HudLooksRight(g_hudAddr[i])) g_hudAddr[alive++] = g_hudAddr[i];
-        g_hudCount = alive;
-        if (g_hudCount == 0) FindHud();
-        if (g_hudCount == 0) std::snprintf(answer, sizeof(answer), "ERROR NO_HUD (start or load a game first)\n");
-        else if (line[9] == '?')
+        // MAPALPHA ?  |  MAPALPHA <0.05..1.0> (minimap, through the HUD)  |  MAPALPHA big <0.05..1.0> (big map, through the map widget; needs MAPWATCH)
+        const bool big = !std::strncmp(line + 9, "big ", 4);
+        if (line[9] != '?' && big)
         {
-            float cfg = 0, now = 0, marker = 0; ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x67A4), &cfg, 4); ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x6780), &now, 4); ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x67A8), &marker, 4);
-            std::snprintf(answer, sizeof(answer), "OK MAPALPHA found=%d configured=%.3f inUse=%.3f marker=%.3f\n", g_hudCount, cfg, now, marker);
+            char* end = nullptr; const float value = std::strtof(line + 13, &end);
+            if (end == line + 13 || !(value >= 0.05f && value <= 1.0f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (0.05 to 1.0)\n");
+            else if (!g_renderSlot) std::snprintf(answer, sizeof(answer), "ERROR MAPWATCH_FIRST\n");
+            else { g_bigAlpha.store(value); g_bigAlphaOn.store(true); Log("map opacity: big map %.3f", value); std::snprintf(answer, sizeof(answer), "OK MAPALPHA big=%.3f\n", value); }
         }
         else
         {
-            char* end = nullptr; const float value = std::strtof(line + 9, &end);
-            if (end == line + 9 || !(value >= 0.05f && value <= 1.0f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (0.05 to 1.0)\n");
+            int alive = 0; for (int i = 0; i < g_hudCount; ++i) if (HudLooksRight(g_hudAddr[i])) g_hudAddr[alive++] = g_hudAddr[i];
+            g_hudCount = alive;
+            if (g_hudCount == 0) FindHud();
+            if (g_hudCount == 0) std::snprintf(answer, sizeof(answer), "ERROR NO_HUD (start or load a game first)\n");
+            else if (line[9] == '?')
+            {
+                float cfg = 0, now = 0, marker = 0; ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x67A4), &cfg, 4); ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x6780), &now, 4); ReadMem(reinterpret_cast<const void*>(g_hudAddr[0] + 0x67A8), &marker, 4);
+                std::snprintf(answer, sizeof(answer), "OK MAPALPHA found=%d configured=%.3f inUse=%.3f marker=%.3f big=%d %.3f\n", g_hudCount, cfg, now, marker, g_bigAlphaOn.load() ? 1 : 0, g_bigAlpha.load());
+            }
             else
             {
-                int done = 0;
-                for (int i = 0; i < g_hudCount; ++i)
+                char* end = nullptr; const float value = std::strtof(line + 9, &end);
+                if (end == line + 9 || !(value >= 0.05f && value <= 1.0f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (0.05 to 1.0)\n");
+                else
                 {
-                    SIZE_T written = 0;
-                    if (WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_hudAddr[i] + 0x67A4), &value, 4, &written) && written == 4)
-                    {   // the value in use only while a floating mode (0.65 or less) is active; modes 1 and 2 keep 1.0
-                        float now = 0; if (ReadMem(reinterpret_cast<const void*>(g_hudAddr[i] + 0x6780), &now, 4) && (now < 0.9999f || FloatNear(now, g_lastMapAlpha))) WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_hudAddr[i] + 0x6780), &value, 4, &written);
-                        ++done;
+                    int done = 0;
+                    for (int i = 0; i < g_hudCount; ++i)
+                    {
+                        SIZE_T written = 0;
+                        if (WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_hudAddr[i] + 0x67A4), &value, 4, &written) && written == 4)
+                        {   // the value in use only while a floating mode (0.65 or less) is active; modes 1 and 2 keep 1.0
+                            float now = 0; if (ReadMem(reinterpret_cast<const void*>(g_hudAddr[i] + 0x6780), &now, 4) && (now < 0.9999f || FloatNear(now, g_lastMapAlpha))) WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_hudAddr[i] + 0x6780), &value, 4, &written);
+                            ++done;
+                        }
                     }
+                    g_lastMapAlpha = value;
+                    Log("map opacity: minimap %.3f on %d object(s)", value, done);
+                    std::snprintf(answer, sizeof(answer), "OK MAPALPHA set=%.3f objects=%d\n", value, done);
                 }
-                g_lastMapAlpha = value;
-                Log("map opacity: set %.3f on %d object(s)", value, done);
-                std::snprintf(answer, sizeof(answer), "OK MAPALPHA set=%.3f objects=%d\n", value, done);
             }
         }
     }

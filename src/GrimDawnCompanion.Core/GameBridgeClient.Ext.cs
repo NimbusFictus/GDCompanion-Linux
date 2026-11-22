@@ -137,12 +137,13 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
-    /// <summary>Sets the opacity of the game's floating map (0.05 to 1.0, the game's own value is 0.65). Needs a loaded character (the HUD exists then).</summary>
-    public async Task<string> SetMapAlphaAsync(string appDirectory, double value, CancellationToken cancellationToken = default)
+    /// <summary>Sets the opacity of the minimap (the game's floating map; 0.05 to 1.0, the game's own value is 0.65, needs a loaded character) or, with bigMap, of the big map (M; the game's own value is 1.0).</summary>
+    public async Task<string> SetMapAlphaAsync(string appDirectory, double value, bool bigMap = false, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
-        var answer = await ExtCommandAsync("MAPALPHA " + Math.Clamp(value, 0.05, 1.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), cancellationToken, 90);
+        if (bigMap) await WatchMapAsync(appDirectory, true, cancellationToken);   // the big map's opacity is written from the module's map render hook
+        var answer = await ExtCommandAsync("MAPALPHA " + (bigMap ? "big " : "") + Math.Clamp(value, 0.05, 1.0).ToString("0.###", System.Globalization.CultureInfo.InvariantCulture), cancellationToken, 90);
         if (!answer.StartsWith("OK MAPALPHA", StringComparison.Ordinal))
             throw new InvalidOperationException(answer.Contains("NO_HUD", StringComparison.Ordinal) ? "Load a character first: the map settings exist only in a running game." : answer);
         return answer;
