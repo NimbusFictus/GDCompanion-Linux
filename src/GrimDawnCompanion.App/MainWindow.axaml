@@ -555,12 +555,17 @@
                 <Border Classes="card" Margin="0,0,0,16">
                   <StackPanel>
                     <CheckBox x:Name="MinimapKeyBox" Content="Switch the minimap with key N (experimental)" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
-                    <TextBlock Text="N switches between the game's minimap and the same minimap showing more of the world around you (same window, so it does not grow into the quest list). Start or load a game first. The key is only used while this box is ticked." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,0,0,8"/>
+                    <TextBlock Text="N switches between the game's minimap and a minimap that shows more of the world around you in a bigger window (it grows to the left and downwards, so mind the quest list). Start or load a game first. The key is only used while this box is ticked. The frame picture around the minimap is the game's and does not grow with the window." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,0,0,8"/>
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,0,0,0">
                       <TextBlock Text="More area" VerticalAlignment="Center" Width="90"/>
                       <Slider x:Name="MinimapZoomSlider" Minimum="1.2" Maximum="4" Value="2" Width="260" IsEnabled="{Binding IsConnected}" ValueChanged="MinimapZoomSliderChanged"/>
                       <TextBlock x:Name="MinimapZoomValueText" Text="2.0 x" VerticalAlignment="Center" MinWidth="44"/>
                       <Button Classes="secondary" Content="Apply" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
+                      <TextBlock Text="Window size" VerticalAlignment="Center" Width="90"/>
+                      <Slider x:Name="MinimapSizeSlider" Minimum="1" Maximum="2.5" Value="1.5" Width="260" IsEnabled="{Binding IsConnected}" ValueChanged="MinimapSizeSliderChanged"/>
+                      <TextBlock x:Name="MinimapSizeValueText" Text="1.5 x" VerticalAlignment="Center" MinWidth="44"/>
                     </StackPanel>
                     <TextBlock x:Name="MinimapModesStatusText" TextWrapping="Wrap" Margin="24,8,0,0"/>
                   </StackPanel>

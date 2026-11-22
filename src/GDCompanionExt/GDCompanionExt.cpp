@@ -28,6 +28,7 @@
 #include <cstring>
 #include <cstdarg>
 #include <cstdlib>
+#include <cmath>
 
 static const int kPort = 27632;
 using IsInvincibleFn = bool(__fastcall*)(const void*);
@@ -480,6 +481,47 @@ static std::atomic<float> g_bigAlpha{1.0f};
 static std::atomic<int> g_miniMode{1};
 static std::atomic<float> g_miniFactor{2.0f};
 static std::atomic<bool> g_miniKeyOn{false};
+static std::atomic<float> g_miniSize{1.5f};
+// Window size of the minimap in mode 2: the game's own widget methods are called (Grim Dawn.exe + 0x175080 SetSize(widget, w, h): writes the size at +0xAA8/+0xAAC, destroys the picture surface so that the
+// next drawing makes a new one of that size; + 0x175790 SetPosition(widget, vec2*): writes +0xAC4/+0xAC8). They are called from the minimap's own drawing call (same thread as the game's), the window keeps its
+// right edge and top, so it grows to the left and downwards. What the game stores when it sets the mode itself is taken as the base size again.
+using WidgetSetSizeFn = void(__fastcall*)(void*, int, int);
+using WidgetSetPosFn = void(__fastcall*)(void*, const float*);
+static void* g_miniWidget = nullptr;
+static bool g_miniApplied = false;
+static float g_miniBase[4] = {0, 0, 0, 0};       // x, y, w, h the game had set
+static float g_miniNow[4] = {0, 0, 0, 0};        // x, y, w, h we set
+static bool MiniWidgetCodeOk(uintptr_t* setSize, uintptr_t* setPos)
+{
+    const uintptr_t exe = reinterpret_cast<uintptr_t>(GetModuleHandleA(nullptr));
+    static const unsigned char sizeHead[10] = { 0x48, 0x89, 0x5C, 0x24, 0x10, 0x48, 0x89, 0x6C, 0x24, 0x18 };
+    static const unsigned char posHead[10] = { 0x40, 0x53, 0x48, 0x83, 0xEC, 0x40, 0xF2, 0x0F, 0x10, 0x02 };
+    unsigned char a[10] = {0}, b[10] = {0};
+    if (!ReadMem(reinterpret_cast<const void*>(exe + 0x175080), a, 10) || !ReadMem(reinterpret_cast<const void*>(exe + 0x175790), b, 10)) return false;
+    if (std::memcmp(a, sizeHead, 10) != 0 || std::memcmp(b, posHead, 10) != 0) return false;
+    *setSize = exe + 0x175080; *setPos = exe + 0x175790; return true;
+}
+static void MiniWindow(unsigned char* w, bool on)
+{
+    uintptr_t setSize = 0, setPos = 0;
+    if (!MiniWidgetCodeOk(&setSize, &setPos)) return;
+    float cur[4]; std::memcpy(&cur[0], w + 0xAC4, 4); std::memcpy(&cur[1], w + 0xAC8, 4); std::memcpy(&cur[2], w + 0xAA8, 4); std::memcpy(&cur[3], w + 0xAAC, 4);
+    if (!(cur[2] >= 40.f && cur[2] <= 1200.f && cur[3] >= 40.f && cur[3] <= 1200.f)) return;
+    auto setBoth = [&](const float* r) { const float pos[2] = { r[0], r[1] }; reinterpret_cast<WidgetSetPosFn>(setPos)(w, pos); reinterpret_cast<WidgetSetSizeFn>(setSize)(w, static_cast<int>(r[2] + 0.5f), static_cast<int>(r[3] + 0.5f)); };
+    if (!on)
+    {
+        if (g_miniApplied && w == g_miniWidget) { setBoth(g_miniBase); Log("minimap window back to %.0f x %.0f", g_miniBase[2], g_miniBase[3]); }
+        g_miniApplied = false; return;
+    }
+    const bool ours = g_miniApplied && w == g_miniWidget && std::fabs(cur[2] - g_miniNow[2]) < 0.6f && std::fabs(cur[3] - g_miniNow[3]) < 0.6f;
+    if (ours) return;   // already in place
+    std::memcpy(g_miniBase, cur, sizeof(cur)); g_miniWidget = w;   // new or changed by the game: this is the base now
+    const float k = g_miniSize.load(std::memory_order_relaxed);
+    g_miniNow[2] = cur[2] * k; g_miniNow[3] = cur[3] * k;
+    g_miniNow[0] = cur[0] + cur[2] - g_miniNow[2]; g_miniNow[1] = cur[1];   // right edge and top stay
+    setBoth(g_miniNow); g_miniApplied = true;
+    Log("minimap window %.0f x %.0f -> %.0f x %.0f at %.0f,%.0f", cur[2], cur[3], g_miniNow[2], g_miniNow[3], g_miniNow[0], g_miniNow[1]);
+}
 static void MapRenderBody(void* map, void* canvas, const float* offset);
 static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* offset)
 {
@@ -489,16 +531,23 @@ static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* of
 }
 static void MapRenderBody(void* map, void* canvas, const float* offset)
 {
-    if (g_miniMode.load(std::memory_order_relaxed) == 2 && map)
+    if (map)
     {
         unsigned char* w = static_cast<unsigned char*>(map);
-        int mode = 0, vw = 0; float current = 0.f;
-        std::memcpy(&mode, w + 0x38, 4); std::memcpy(&vw, w + 0x1D0, 4); std::memcpy(&current, w + 0xACC, 4);
-        if (w[0x161] == 1 && vw > 0 && vw < 300 && current >= 1.f && current <= 400.f)   // the floating minimap only, and only if the field looks like a zoom
+        const int miniMode = g_miniMode.load(std::memory_order_relaxed);
+        if (miniMode == 2)
         {
-            const float zoom = (mode == 4 ? 30.f : 20.f) * g_miniFactor.load(std::memory_order_relaxed);
-            std::memcpy(w + 0xACC, &zoom, 4); std::memcpy(w + 0xAD0, &zoom, 4);
+            int mode = 0, vw = 0; float current = 0.f;
+            std::memcpy(&mode, w + 0x38, 4); std::memcpy(&vw, w + 0x1D0, 4); std::memcpy(&current, w + 0xACC, 4);
+            const bool isMini = w[0x161] == 1 && (w == g_miniWidget || (vw > 0 && vw < 300));   // the floating minimap (small viewport the first time; then known by its address)
+            if (isMini && current >= 1.f && current <= 400.f)
+            {
+                MiniWindow(w, g_miniSize.load(std::memory_order_relaxed) > 1.001f);
+                const float zoom = (mode == 4 ? 30.f : 20.f) * g_miniFactor.load(std::memory_order_relaxed);
+                std::memcpy(w + 0xACC, &zoom, 4); std::memcpy(w + 0xAD0, &zoom, 4);
+            }
         }
+        else if (g_miniApplied && w == g_miniWidget) MiniWindow(w, false);   // back to mode 1: size and position as the game had them
     }
     if (g_bigAlphaOn.load(std::memory_order_relaxed) && map)
     {
@@ -551,7 +600,9 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
     HMODULE exe = GetModuleHandleA(nullptr);
     if (!on)
     {
-        g_drawPins = false; g_drawCross = false; g_miniKeyOn.store(false); g_miniMode.store(1);   // the hook goes: nothing writes the minimap zoom any more, the game's own value is back next frame
+        g_drawPins = false; g_drawCross = false; g_miniKeyOn.store(false); g_miniMode.store(1);
+        for (int i = 0; i < 40 && *reinterpret_cast<volatile bool*>(&g_miniApplied); ++i) Sleep(25);   // the minimap window is put back by the next drawing call (it must be done on the game's drawing thread)
+   // the hook goes: nothing writes the minimap zoom any more, the game's own value is back next frame
         if (g_bigAlphaOn.exchange(false))
         {   // the game may not rewrite the opacity of the big map by itself: put 1.0 back into the big map widget(s) seen so far (a write that fails is just skipped)
             AcquireSRWLockShared(&g_statLock);
@@ -1281,19 +1332,21 @@ static void Handle(SOCKET client, char* line)
     }
     else if (!std::strncmp(line, "MINIMAP ", 8))
     {
-        // MINIMAP ?  |  MINIMAP <key 0/1> <factor 1.0..4.0> [mode 1/2]
-        if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK MINIMAP key=%d factor=%.2f mode=%d\n", g_miniKeyOn.load() ? 1 : 0, g_miniFactor.load(), g_miniMode.load());
+        // MINIMAP ?  |  MINIMAP <key 0/1> <zoom factor 1.0..4.0> <window size factor 1.0..2.5> [mode 1/2]
+        if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK MINIMAP key=%d zoom=%.2f size=%.2f mode=%d\n", g_miniKeyOn.load() ? 1 : 0, g_miniFactor.load(), g_miniSize.load(), g_miniMode.load());
         else
         {
-            int key = 0, mode = 0; float factor = 0; const int got = std::sscanf(line + 8, "%d %f %d", &key, &factor, &mode);
-            if (got < 2 || (key != 0 && key != 1) || !(factor >= 1.0f && factor <= 4.0f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (key 0 or 1, factor 1.0 to 4.0)\n");
+            int key = 0, mode = 0; float factor = 0, size = 0; const int got = std::sscanf(line + 8, "%d %f %f %d", &key, &factor, &size, &mode);
+            uintptr_t a1 = 0, a2 = 0;
+            if (got < 3 || (key != 0 && key != 1) || !(factor >= 1.0f && factor <= 4.0f) || !(size >= 1.0f && size <= 2.5f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (key 0 or 1, zoom 1.0 to 4.0, size 1.0 to 2.5)\n");
             else if (key == 1 && !g_renderSlot) std::snprintf(answer, sizeof(answer), "ERROR MAPWATCH_FIRST\n");
+            else if (key == 1 && size > 1.001f && !MiniWidgetCodeOk(&a1, &a2)) std::snprintf(answer, sizeof(answer), "ERROR BUILD_DIFFERS (the widget functions are not where this build has them)\n");
             else
             {
-                g_miniFactor.store(factor); g_miniKeyOn.store(key == 1);
-                if (key == 0) g_miniMode.store(1); else if (got == 3 && (mode == 1 || mode == 2)) g_miniMode.store(mode);
-                Log("minimap: key %d factor %.2f mode %d", key, factor, g_miniMode.load());
-                std::snprintf(answer, sizeof(answer), "OK MINIMAP key=%d factor=%.2f mode=%d\n", key, factor, g_miniMode.load());
+                g_miniFactor.store(factor); g_miniSize.store(size); g_miniKeyOn.store(key == 1);
+                if (key == 0) g_miniMode.store(1); else if (got == 4 && (mode == 1 || mode == 2)) g_miniMode.store(mode);
+                Log("minimap: key %d zoom %.2f size %.2f mode %d", key, factor, size, g_miniMode.load());
+                std::snprintf(answer, sizeof(answer), "OK MINIMAP key=%d zoom=%.2f size=%.2f mode=%d\n", key, factor, size, g_miniMode.load());
             }
         }
     }

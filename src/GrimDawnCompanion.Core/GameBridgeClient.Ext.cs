@@ -149,13 +149,13 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
-    /// <summary>Key N switches the minimap between the game's own view and the same minimap showing factor times more of the world (1.0 to 4.0). Starts the map hook that does the drawing change.</summary>
-    public async Task<string> SetMinimapModesAsync(string appDirectory, bool keyOn, double factor, CancellationToken cancellationToken = default)
+    /// <summary>Key N switches the minimap between the game's own view and the same minimap showing factor times more of the world (1.0 to 4.0) in a window windowSize times as wide and high (1.0 to 2.5; grows to the left and downwards). Starts the map hook that does the drawing change.</summary>
+    public async Task<string> SetMinimapModesAsync(string appDirectory, bool keyOn, double factor, double windowSize, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
         if (keyOn) await WatchMapAsync(appDirectory, true, cancellationToken);
-        var answer = await ExtCommandAsync($"MINIMAP {(keyOn ? 1 : 0)} " + Math.Clamp(factor, 1.0, 4.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
+        var answer = await ExtCommandAsync($"MINIMAP {(keyOn ? 1 : 0)} " + Math.Clamp(factor, 1.0, 4.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture) + " " + Math.Clamp(windowSize, 1.0, 2.5).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
         if (!answer.StartsWith("OK MINIMAP", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
         return answer;
     }
