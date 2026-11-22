@@ -26,6 +26,22 @@ public partial class MainWindow
 
     private bool _mapAlphaChanged, _bigMapAlphaChanged;
 
+    private void MinimapZoomSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (MinimapZoomValueText is not null) MinimapZoomValueText.Text = $"{e.NewValue:0.0} x";
+    }
+
+    private async void ApplyMinimapModes(object sender, RoutedEventArgs e)
+    {
+        var on = MinimapKeyBox.IsChecked == true;
+        try
+        {
+            await _bridge.SetMinimapModesAsync(AppContext.BaseDirectory, on, Math.Round(MinimapZoomSlider.Value, 1), _lifetime.Token);
+            MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap and {MinimapZoomSlider.Value:0.0} x the area." : "Off.";
+        }
+        catch (Exception ex) { MinimapKeyBox.IsChecked = false; MinimapModesStatusText.Text = "Not available: " + ex.Message; }
+    }
+
     private void MapAlphaSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         var text = $"{(int)Math.Round(e.NewValue)} %";

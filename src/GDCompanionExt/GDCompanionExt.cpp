@@ -473,6 +473,13 @@ static void DrawMarker(void* canvas, float x, float y, int kind)
 // The minimap gets its value from the HUD (see MAPALPHA below), the big map keeps 1.0; while a value below 1 is set it is written into the big map widget before every draw.
 static std::atomic<bool> g_bigAlphaOn{false};
 static std::atomic<float> g_bigAlpha{1.0f};
+
+// Minimap modes (1.23): key N switches between 1 = the game's minimap and 2 = the same minimap showing more area. The minimap widget (flag byte +0x161 set, small viewport) keeps its zoom at +0xACC (the zoom
+// in use, read by the render function) and +0xAD0 (the target); the game's update step sets both to 20 (small) or 30 (large, widget mode +0x38 == 4) every frame, so the value is written here, after that
+// update and just before the drawing: base * factor. A bigger number shows more of the world. The key is only watched while MINIMAP switched it on.
+static std::atomic<int> g_miniMode{1};
+static std::atomic<float> g_miniFactor{2.0f};
+static std::atomic<bool> g_miniKeyOn{false};
 static void MapRenderBody(void* map, void* canvas, const float* offset);
 static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* offset)
 {
@@ -482,6 +489,17 @@ static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* of
 }
 static void MapRenderBody(void* map, void* canvas, const float* offset)
 {
+    if (g_miniMode.load(std::memory_order_relaxed) == 2 && map)
+    {
+        unsigned char* w = static_cast<unsigned char*>(map);
+        int mode = 0, vw = 0; float current = 0.f;
+        std::memcpy(&mode, w + 0x38, 4); std::memcpy(&vw, w + 0x1D0, 4); std::memcpy(&current, w + 0xACC, 4);
+        if (w[0x161] == 1 && vw > 0 && vw < 300 && current >= 1.f && current <= 400.f)   // the floating minimap only, and only if the field looks like a zoom
+        {
+            const float zoom = (mode == 4 ? 30.f : 20.f) * g_miniFactor.load(std::memory_order_relaxed);
+            std::memcpy(w + 0xACC, &zoom, 4); std::memcpy(w + 0xAD0, &zoom, 4);
+        }
+    }
     if (g_bigAlphaOn.load(std::memory_order_relaxed) && map)
     {
         unsigned char* w = static_cast<unsigned char*>(map);
@@ -533,7 +551,7 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
     HMODULE exe = GetModuleHandleA(nullptr);
     if (!on)
     {
-        g_drawPins = false; g_drawCross = false;
+        g_drawPins = false; g_drawCross = false; g_miniKeyOn.store(false); g_miniMode.store(1);   // the hook goes: nothing writes the minimap zoom any more, the game's own value is back next frame
         if (g_bigAlphaOn.exchange(false))
         {   // the game may not rewrite the opacity of the big map by itself: put 1.0 back into the big map widget(s) seen so far (a write that fails is just skipped)
             AcquireSRWLockShared(&g_statLock);
@@ -1057,6 +1075,13 @@ static int FindHud()
 static void HoverTick()
 {
     ForceTick();
+    if (g_miniKeyOn.load(std::memory_order_relaxed))
+    {
+        static bool nDown = false;
+        const bool n = (GetAsyncKeyState('N') & 0x8000) != 0;
+        if (n && !nDown) { const int next = g_miniMode.load() == 1 ? 2 : 1; g_miniMode.store(next); Log("minimap mode %d (key N)", next); }
+        nDown = n;
+    }
     const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
     if (down && !g_recKeyDown && !g_recActive)
     {
@@ -1251,6 +1276,24 @@ static void Handle(SOCKET client, char* line)
                     Log("map opacity: minimap %.3f on %d object(s)", value, done);
                     std::snprintf(answer, sizeof(answer), "OK MAPALPHA set=%.3f objects=%d\n", value, done);
                 }
+            }
+        }
+    }
+    else if (!std::strncmp(line, "MINIMAP ", 8))
+    {
+        // MINIMAP ?  |  MINIMAP <key 0/1> <factor 1.0..4.0> [mode 1/2]
+        if (line[8] == '?') std::snprintf(answer, sizeof(answer), "OK MINIMAP key=%d factor=%.2f mode=%d\n", g_miniKeyOn.load() ? 1 : 0, g_miniFactor.load(), g_miniMode.load());
+        else
+        {
+            int key = 0, mode = 0; float factor = 0; const int got = std::sscanf(line + 8, "%d %f %d", &key, &factor, &mode);
+            if (got < 2 || (key != 0 && key != 1) || !(factor >= 1.0f && factor <= 4.0f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (key 0 or 1, factor 1.0 to 4.0)\n");
+            else if (key == 1 && !g_renderSlot) std::snprintf(answer, sizeof(answer), "ERROR MAPWATCH_FIRST\n");
+            else
+            {
+                g_miniFactor.store(factor); g_miniKeyOn.store(key == 1);
+                if (key == 0) g_miniMode.store(1); else if (got == 3 && (mode == 1 || mode == 2)) g_miniMode.store(mode);
+                Log("minimap: key %d factor %.2f mode %d", key, factor, g_miniMode.load());
+                std::snprintf(answer, sizeof(answer), "OK MINIMAP key=%d factor=%.2f mode=%d\n", key, factor, g_miniMode.load());
             }
         }
     }

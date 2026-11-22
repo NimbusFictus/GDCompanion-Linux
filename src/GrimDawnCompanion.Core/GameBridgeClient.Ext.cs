@@ -149,6 +149,17 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
+    /// <summary>Key N switches the minimap between the game's own view and the same minimap showing factor times more of the world (1.0 to 4.0). Starts the map hook that does the drawing change.</summary>
+    public async Task<string> SetMinimapModesAsync(string appDirectory, bool keyOn, double factor, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        if (keyOn) await WatchMapAsync(appDirectory, true, cancellationToken);
+        var answer = await ExtCommandAsync($"MINIMAP {(keyOn ? 1 : 0)} " + Math.Clamp(factor, 1.0, 4.0).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture), cancellationToken);
+        if (!answer.StartsWith("OK MINIMAP", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+        return answer;
+    }
+
     /// <summary>True when the module reports the outline as switched on (after a reconnect), null when it does not answer.</summary>
     public static async Task<bool?> ExtOutlineAsync(CancellationToken cancellationToken = default)
     {

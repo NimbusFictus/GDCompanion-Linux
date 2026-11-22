@@ -59,7 +59,7 @@ public partial class MainWindow
         try
         {
             if (!_viewModel.IsConnected) throw new InvalidOperationException("Connect to the game first.");
-            await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || cross || _bigMapAlphaChanged, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing is drawn
+            await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || cross || _bigMapAlphaChanged || MinimapKeyBox.IsChecked == true, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing is drawn
             if (pins) await SyncBigMapPinsAsync();
             if (pins || cross) await GameBridgeClient.SetMapDrawAsync(pins, cross, _lifetime.Token);
             var text = "Big map: pins " + (pins ? "on" : "off") + ", test cross " + (cross ? "on" : "off") + (pins || cross ? ". Open the big map (M)." : ".");

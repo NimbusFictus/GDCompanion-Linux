@@ -42,6 +42,8 @@ public partial class MainWindow
         if (PetsStatusText is not null) PetsStatusText.Text = "";
         if (PerfectRollsBox is not null) PerfectRollsBox.IsChecked = false;
         if (PerfectRollsStatusText is not null) PerfectRollsStatusText.Text = "";
+        if (MinimapKeyBox is not null) MinimapKeyBox.IsChecked = false;
+        if (MinimapModesStatusText is not null) MinimapModesStatusText.Text = "";
         if (OutlineBox is not null) OutlineBox.IsChecked = false;
         if (OutlineStatusText is not null) OutlineStatusText.Text = "";
         if (MapCrossBox is not null) MapCrossBox.IsChecked = false;
