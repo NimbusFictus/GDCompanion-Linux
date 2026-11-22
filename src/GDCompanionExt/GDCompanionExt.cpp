@@ -1322,53 +1322,93 @@ template <typename T> struct RawArray
     bool resizeZero(size_t n) { if (!reserve(n)) return false; std::memset(data, 0, n * sizeof(T)); size = n; return true; }
     ~RawArray() { if (data) VirtualFree(data, 0, MEM_RELEASE); }
 };
-
 static SRWLOCK g_navLock = SRWLOCK_INIT;
 static NavSeg* g_navSegs = nullptr; static int g_navSegCount = 0;
-static uintptr_t g_navLevel = 0; static unsigned g_navSize = 0; static unsigned g_navSig = 0;
+static unsigned g_navSig = 0;
 static ULONGLONG g_navLast = 0;
+// the player: entity pointer (refreshed every 1.5 s) and where its position is stored (found once from the position the app gives: offset inside the WorldCoords that Entity::GetCoordsUnparented returns)
+static void* g_navPlayer = nullptr;
+static int g_posOffset = -1; static bool g_posRelative = false;
+typedef const unsigned char* (__fastcall* CoordsFn)(void*);
+typedef void* (__fastcall* RegionOfFn)(void*);
+typedef const int* (__fastcall* RegionOffsetFn)(void*);
+typedef void* (__fastcall* LevelOfFn)(void*, bool);
+typedef const void* (__fastcall* ConnectedFn)(void*);
+struct NavApi { CoordsFn coords; RegionOfFn region; RegionOffsetFn offset; LevelOfFn level; ConnectedFn connected; bool ok; };
+static NavApi& Api()
+{
+    static NavApi api = {nullptr, nullptr, nullptr, nullptr, nullptr, false};
+    if (!api.ok)
+    {
+        HMODULE engine = GetModuleHandleA("Engine.dll");
+        if (!engine) return api;
+        api.coords = reinterpret_cast<CoordsFn>(GetProcAddress(engine, "?GetCoordsUnparented@Entity@GAME@@QEBAAEBVWorldCoords@2@XZ"));
+        api.region = reinterpret_cast<RegionOfFn>(GetProcAddress(engine, "?GetRegion@Entity@GAME@@QEBAPEAVRegion@2@XZ"));
+        api.offset = reinterpret_cast<RegionOffsetFn>(GetProcAddress(engine, "?GetOffsetFromWorld@Region@GAME@@QEBAAEBVIntVec3@2@XZ"));
+        api.level = reinterpret_cast<LevelOfFn>(GetProcAddress(engine, "?GetLevel@Region@GAME@@QEBAPEAVLevel@2@_N@Z"));
+        api.connected = reinterpret_cast<ConnectedFn>(GetProcAddress(engine, "?GetConnectedRegions@Region@GAME@@QEBAAEBV?$vector@PEAVRegion@GAME@@@mem@@XZ"));
+        api.ok = api.coords && api.region && api.offset && api.level && api.connected;
+    }
+    return api;
+}
 
 static unsigned NavSignature(const unsigned char* data, unsigned size)
-{   // cheap fingerprint of the blob (size plus a stride through it), to notice a rebuilt mesh in the same memory
+{   // cheap fingerprint of a blob (size plus a stride through it), to notice a rebuilt mesh in the same memory
     unsigned h = size;
     for (unsigned i = 0; i < size; i += 997) h = h * 16777619u ^ data[i];
     return h;
 }
 
-static bool NavBuildSegments(const unsigned char* d, unsigned size, NavSeg** outSegs, int* outCount)
+struct NavTile { int blob; unsigned start, end; int tx, tz; };
+
+// blobs = the navigation data of the player's own level and of the connected levels; only tiles within 8 tiles of the anchor tile are used. Tiles carry their bounds in world coordinates, so the levels simply add up.
+static bool NavBuildSegments(const unsigned char* const* blobs, const unsigned* sizes, int blobCount, int anchorTx, int anchorTz, NavSeg** outSegs, int* outCount)
 {
-    RawArray<unsigned> starts;
-    for (unsigned p = 0; p + 64 < size; )
+    RawArray<NavTile> tiles;
+    for (int b = 0; b < blobCount; ++b)
     {
-        unsigned found = 0; bool ok = false;
-        for (unsigned i = p; i + 64 < size; ++i)
-            if (d[i] == 'R' && d[i + 1] == 'L' && d[i + 2] == 'T' && d[i + 3] == 'D' && d[i + 4] == 1 && d[i + 5] == 0 && d[i + 6] == 0 && d[i + 7] == 0)
-            {
-                int tx = 0, tz = 0; float bx = 0, bz = 0; std::memcpy(&tx, d + i + 8, 4); std::memcpy(&tz, d + i + 12, 4); std::memcpy(&bx, d + i + 20, 4); std::memcpy(&bz, d + i + 28, 4);
-                if (std::fabs(bx - tx * 32.f) < 0.01f && std::fabs(bz - tz * 32.f) < 0.01f) { found = i; ok = true; break; }
-            }
-        if (!ok) break;
-        if (!starts.push(found)) return false;
-        p = found + 49100;   // a tile is at least 49152 bytes: no need to look inside it
+        const unsigned char* d = blobs[b]; const unsigned size = sizes[b];
+        const size_t first = tiles.size;
+        for (unsigned p = 0; p + 64 < size; )
+        {
+            unsigned found = 0; bool ok = false;
+            for (unsigned i = p; i + 64 < size; ++i)
+                if (d[i] == 'R' && d[i + 1] == 'L' && d[i + 2] == 'T' && d[i + 3] == 'D' && d[i + 4] == 1 && d[i + 5] == 0 && d[i + 6] == 0 && d[i + 7] == 0)
+                {
+                    int tx = 0, tz = 0; float bx = 0, bz = 0; std::memcpy(&tx, d + i + 8, 4); std::memcpy(&tz, d + i + 12, 4); std::memcpy(&bx, d + i + 20, 4); std::memcpy(&bz, d + i + 28, 4);
+                    if (std::fabs(bx - tx * 32.f) < 0.01f && std::fabs(bz - tz * 32.f) < 0.01f) { found = i; ok = true; break; }
+                }
+            if (!ok) break;
+            NavTile t; t.blob = b; t.start = found; t.end = size; std::memcpy(&t.tx, d + found + 8, 4); std::memcpy(&t.tz, d + found + 12, 4);
+            if (tiles.size > first) tiles.data[tiles.size - 1].end = found;
+            if (!tiles.push(t)) return false;
+            p = found + 49100;   // a tile is at least 49152 bytes: no need to look inside it
+        }
     }
-    if (starts.size == 0 || starts.size > 400) return false;
-    int txMin = 1 << 30, txMax = -(1 << 30), tzMin = 1 << 30, tzMax = -(1 << 30);
-    for (size_t q = 0; q < starts.size; ++q) { const unsigned st = starts.data[q]; int tx = 0, tz = 0; std::memcpy(&tx, d + st + 8, 4); std::memcpy(&tz, d + st + 12, 4); txMin = tx < txMin ? tx : txMin; txMax = tx > txMax ? tx : txMax; tzMin = tz < tzMin ? tz : tzMin; tzMax = tz > tzMax ? tz : tzMax; }
+    int txMin = 1 << 30, txMax = -(1 << 30), tzMin = 1 << 30, tzMax = -(1 << 30); size_t used = 0;
+    for (size_t q = 0; q < tiles.size; ++q)
+    {
+        const NavTile& t = tiles.data[q];
+        if (t.tx < anchorTx - 8 || t.tx > anchorTx + 8 || t.tz < anchorTz - 8 || t.tz > anchorTz + 8) continue;
+        txMin = t.tx < txMin ? t.tx : txMin; txMax = t.tx > txMax ? t.tx : txMax; tzMin = t.tz < tzMin ? t.tz : tzMin; tzMax = t.tz > tzMax ? t.tz : tzMax; ++used;
+    }
+    if (used == 0 || used > 600) return false;
     const int tilesX = txMax - txMin + 1, tilesZ = tzMax - tzMin + 1;
-    if (tilesX < 1 || tilesZ < 1 || tilesX > 16 || tilesZ > 16) return false;
+    if (tilesX < 1 || tilesZ < 1 || tilesX > 17 || tilesZ > 17) return false;
     const int W = tilesX * 128, H = tilesZ * 128;
     RawArray<unsigned char> gridArr; if (!gridArr.resizeZero(static_cast<size_t>(W) * H)) return false;
     unsigned char* grid = gridArr.data;
-    for (size_t k = 0; k < starts.size; ++k)
+    for (size_t q = 0; q < tiles.size; ++q)
     {
-        const unsigned st = starts.data[k], en = k + 1 < starts.size ? starts.data[k + 1] : size;
-        if (en <= st || en - st < 49152 + 48) continue;
-        const unsigned hdr = en - st - 49152;
-        if (hdr < 52 || hdr > 80 || d[st + 48] != 128 || d[st + 49] != 128) continue;   // width and height of the layer
-        int tx = 0, tz = 0; std::memcpy(&tx, d + st + 8, 4); std::memcpy(&tz, d + st + 12, 4);
-        const unsigned char* areas = d + st + hdr + 16384;
+        const NavTile& t = tiles.data[q];
+        if (t.tx < txMin || t.tx > txMax || t.tz < tzMin || t.tz > tzMax) continue;
+        const unsigned char* d = blobs[t.blob];
+        if (t.end <= t.start || t.end - t.start < 49152 + 48) continue;
+        const unsigned hdr = t.end - t.start - 49152;
+        if (hdr < 52 || hdr > 80 || d[t.start + 48] != 128 || d[t.start + 49] != 128) continue;   // width and height of the layer
+        const unsigned char* areas = d + t.start + hdr + 16384;
         for (int z = 0; z < 128; ++z) for (int x = 0; x < 128; ++x)
-            if (areas[z * 128 + x]) grid[static_cast<size_t>((tz - tzMin) * 128 + z) * W + (tx - txMin) * 128 + x] = 1;
+            if (areas[z * 128 + x]) grid[static_cast<size_t>((t.tz - tzMin) * 128 + z) * W + (t.tx - txMin) * 128 + x] = 1;
     }
     RawArray<NavSeg> segs;
     const float ox = txMin * 32.f, oz = tzMin * 32.f, cell = 0.25f;
@@ -1393,7 +1433,7 @@ static bool NavBuildSegments(const unsigned char* d, unsigned size, NavSeg** out
             if (!e && runStart >= 0) { if (!segs.push({ ox + x * cell, oz + runStart * cell, ox + x * cell, oz + z * cell })) return false; runStart = -1; }
         }
     }
-    if (segs.size == 0 || segs.size > 400000) return false;
+    if (segs.size == 0 || segs.size > 600000) return false;
     NavSeg* out = static_cast<NavSeg*>(VirtualAlloc(nullptr, segs.size * sizeof(NavSeg), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     if (!out) return false;
     std::memcpy(out, segs.data, segs.size * sizeof(NavSeg));
@@ -1401,65 +1441,120 @@ static bool NavBuildSegments(const unsigned char* d, unsigned size, NavSeg** out
     return true;
 }
 
-// the player's level (same chain as the probe); false when anything is missing
-static bool NavFindLevel(void** levelOut)
+// the player's entity: first object of class Player in the object list
+static void* NavFindPlayer()
 {
-    HMODULE engine = GetModuleHandleA("Engine.dll"); if (!engine) return false;
-    typedef void* (__fastcall* GetRegionFn)(void*); typedef void* (__fastcall* GetLevelFn)(void*, bool);
-    static GetRegionFn getRegion = nullptr; static GetLevelFn getLevel = nullptr; static ObjMgrListFn list = nullptr;
-    if (!getRegion) getRegion = reinterpret_cast<GetRegionFn>(GetProcAddress(engine, "?GetRegion@Entity@GAME@@QEBAPEAVRegion@2@XZ"));
-    if (!getLevel) getLevel = reinterpret_cast<GetLevelFn>(GetProcAddress(engine, "?GetLevel@Region@GAME@@QEBAPEAVLevel@2@_N@Z"));
+    HMODULE engine = GetModuleHandleA("Engine.dll"); if (!engine) return nullptr;
+    static ObjMgrListFn list = nullptr;
     if (!list) list = reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z"));
     void* manager = ObjectManagerInstance(); void* playerVt = FindObjectTable("Player");
-    if (!getRegion || !getLevel || !list || !manager || !playerVt) return false;
+    if (!list || !manager || !playerVt) return nullptr;
     static unsigned char vec[64];
-    *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);
+    *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);   // the call appends: empty it first
     list(manager, vec);
     const uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
-    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) return false;
+    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) return nullptr;
     const size_t total = (end - begin) / 8;
     uintptr_t* all = static_cast<uintptr_t*>(VirtualAlloc(nullptr, total * 8 + 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
-    if (!all) return false;
+    if (!all) return nullptr;
     void* player = nullptr;
     if (total && ReadMem(reinterpret_cast<const void*>(begin), all, total * 8))
         for (size_t i = 0; i < total && !player; ++i) { uintptr_t vt = 0; if (all[i] && ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8) && vt == reinterpret_cast<uintptr_t>(playerVt)) player = reinterpret_cast<void*>(all[i]); }
     VirtualFree(all, 0, MEM_RELEASE);
-    if (!player) return false;
-    void* region = getRegion(player); if (!Readable(region)) return false;
-    void* level = getLevel(region, false); if (!Readable(level)) return false;
-    *levelOut = level; return true;
+    return player;
 }
 
-// control thread, every 50 ms: while mode 3 is on, look every 1.5 s whether the player's level (or its mesh) changed and rebuild the lines
+// the player's world position now (x, z), read from the entity every frame; false when the position is not calibrated or unreadable
+static bool NavPlayerWorld(float* wx, float* wz)
+{
+    NavApi& api = Api();
+    if (!api.ok || !g_navPlayer || g_posOffset < 0) return false;
+    const unsigned char* c = api.coords(g_navPlayer);
+    float v[3] = {0, 0, 0};
+    if (!Readable(c) || !ReadMem(c + g_posOffset, v, 12)) return false;
+    float x = v[0], z = v[2];
+    if (g_posRelative)
+    {
+        void* region = api.region(g_navPlayer); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+        if (!off || !ReadMem(off, o, 12)) return false;
+        x += static_cast<float>(o[0]); z += static_cast<float>(o[2]);
+    }
+    if (!(x > -1e6f && x < 1e6f && z > -1e6f && z < 1e6f)) return false;
+    *wx = x; *wz = z; return true;
+}
+
+// Finds where the entity keeps its position by comparing with the position the app gives (from the bridge): a float pair (x, z) 8 bytes apart in the WorldCoords, either as world position or relative to the region offset.
+static const char* NavCalibrate(float wx, float wz)
+{
+    NavApi& api = Api(); if (!api.ok) return "engine functions missing";
+    void* player = NavFindPlayer(); if (!player) return "no player found";
+    g_navPlayer = player;
+    const unsigned char* c = api.coords(player); if (!Readable(c)) return "no coordinates";
+    unsigned char buf[160]; if (!ReadMem(c, buf, sizeof(buf))) return "coordinates unreadable";
+    void* region = api.region(player); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+    if (!off || !ReadMem(off, o, 12)) return "region offset unreadable";
+    for (int rel = 0; rel < 2; ++rel)
+    {
+        const float tx = rel ? wx - static_cast<float>(o[0]) : wx, tz = rel ? wz - static_cast<float>(o[2]) : wz;
+        for (int k = 0; k + 12 <= static_cast<int>(sizeof(buf)); k += 4)
+        {
+            float a = 0, b = 0; std::memcpy(&a, buf + k, 4); std::memcpy(&b, buf + k + 8, 4);
+            if (std::fabs(a - tx) < 1.5f && std::fabs(b - tz) < 1.5f) { g_posOffset = k; g_posRelative = rel == 1; Log("outline map: position found at +%d (%s)", k, rel ? "relative to the region" : "world"); return nullptr; }
+        }
+    }
+    Log("outline map: position %.2f %.2f not found in the entity's coordinates (region offset %d %d)", wx, wz, o[0], o[2]);
+    return "position not found in the entity";
+}
+
+// control thread, every 50 ms: while mode 3 is on, look every 1.5 s whether the player's level or its neighbours (or their meshes) changed and rebuild the lines
 static void NavTick()
 {
     if (g_miniMode.load(std::memory_order_relaxed) != 3) return;
     const ULONGLONG now = GetTickCount64();
     if (now - g_navLast < 1500) return;
     g_navLast = now;
-    void* level = nullptr;
-    if (!NavFindLevel(&level)) return;
+    NavApi& api = Api(); if (!api.ok) return;
+    void* player = NavFindPlayer(); if (!player) return;
+    g_navPlayer = player;
+    void* region = api.region(player); if (!Readable(region)) return;
     HMODULE engine = GetModuleHandleA("Engine.dll");
     typedef const void* (__fastcall* NavDataFn)(void*); typedef unsigned (__fastcall* NavSizeFn)(void*);
     NavDataFn navData = reinterpret_cast<NavDataFn>(GetProcAddress(engine, "?GetNavigationData@Level@GAME@@QEBAPEBXXZ"));
     NavSizeFn navSize = reinterpret_cast<NavSizeFn>(GetProcAddress(engine, "?GetNavigationDataSize@Level@GAME@@QEBAIXZ"));
     if (!navData || !navSize) return;
-    const unsigned char* blob = static_cast<const unsigned char*>(navData(level)); const unsigned size = navSize(level);
-    if (!blob || size < 49152 + 64 || size > (64u << 20) || !Readable(blob, 8) || !Readable(blob + size - 8, 8)) return;
-    RawArray<unsigned char> copy; if (!copy.resizeZero(size)) return;
-    if (!ReadMem(blob, copy.data, size)) return;
-    const unsigned sig = NavSignature(copy.data, size);
-    if (reinterpret_cast<uintptr_t>(level) == g_navLevel && size == g_navSize && sig == g_navSig) return;   // same mesh as before
+    // the regions: the player's own and the connected ones (a vector of Region pointers: begin and end at +0 and +8)
+    void* regions[10]; int regionCount = 0; regions[regionCount++] = region;
+    const void* connected = api.connected(region);
+    uintptr_t cb = 0, ce = 0;
+    if (Readable(connected, 16) && ReadMem(connected, &cb, 8) && ReadMem(static_cast<const unsigned char*>(connected) + 8, &ce, 8) && ce >= cb && (ce - cb) / 8 <= 16)
+        for (uintptr_t p = cb; p < ce && regionCount < 10; p += 8) { uintptr_t r = 0; if (ReadMem(reinterpret_cast<const void*>(p), &r, 8) && r && Readable(reinterpret_cast<const void*>(r))) regions[regionCount++] = reinterpret_cast<void*>(r); }
+    RawArray<unsigned char> store[10]; const unsigned char* blobs[10]; unsigned sizes[10]; int blobCount = 0; unsigned sig = 0;
+    for (int i = 0; i < regionCount; ++i)
+    {
+        void* level = api.level(regions[i], false); if (!Readable(level)) continue;
+        const unsigned char* blob = static_cast<const unsigned char*>(navData(level)); const unsigned size = navSize(level);
+        if (!blob || size < 49152 + 64 || size > (64u << 20) || !Readable(blob, 8) || !Readable(blob + size - 8, 8)) continue;
+        if (!store[blobCount].resizeZero(size) || !ReadMem(blob, store[blobCount].data, size)) continue;
+        blobs[blobCount] = store[blobCount].data; sizes[blobCount] = size; sig = sig * 31 + NavSignature(blobs[blobCount], size); ++blobCount;
+    }
+    if (blobCount == 0) return;
+    if (sig == g_navSig) return;   // the same meshes as before
+    // anchor: a tile of the player's own level
+    int anchorTx = 0, anchorTz = 0; bool anchored = false;
+    for (unsigned i = 0; i + 64 < sizes[0] && !anchored; ++i)
+        if (blobs[0][i] == 'R' && blobs[0][i + 1] == 'L' && blobs[0][i + 2] == 'T' && blobs[0][i + 3] == 'D') { std::memcpy(&anchorTx, blobs[0] + i + 8, 4); std::memcpy(&anchorTz, blobs[0] + i + 12, 4); anchored = true; }
+    if (!anchored) return;
     NavSeg* segs = nullptr; int count = 0;
-    if (!NavBuildSegments(copy.data, size, &segs, &count)) { Log("outline map: the navigation data of level %p could not be read (%u bytes)", level, size); return; }
+    if (!NavBuildSegments(blobs, sizes, blobCount, anchorTx, anchorTz, &segs, &count)) { Log("outline map: the navigation data of %d level(s) could not be read", blobCount); return; }
     AcquireSRWLockExclusive(&g_navLock);
-    NavSeg* old = g_navSegs; g_navSegs = segs; g_navSegCount = count; g_navLevel = reinterpret_cast<uintptr_t>(level); g_navSize = size; g_navSig = sig;
+    NavSeg* old = g_navSegs; g_navSegs = segs; g_navSegCount = count; g_navSig = sig;
     ReleaseSRWLockExclusive(&g_navLock);
     if (old) VirtualFree(old, 0, MEM_RELEASE);
-    Log("outline map: %d lines from %u bytes of navigation data (level %p)", count, size, level);
+    Log("outline map: %d lines from %d level(s)", count, blobCount);
 }
 
-// render thread: draws the lines around the player. map = the minimap widget (its centre is the world point under the player), the camera of the widget gives the direction of the map axes.
+// render thread: draws the lines around the player. The direction of the map axes comes from the camera of the minimap window; the centre is the player's position (read from the entity each frame), or, if that
+// is not known, the world point the minimap window is centred on.
 static void NavDrawOutline(void* map, void* canvas, const float* offset)
 {
     (void)offset;
@@ -1469,7 +1564,8 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     if (!line) { HMODULE engine = GetModuleHandleA("Engine.dll"); line = reinterpret_cast<LineFn>(GetProcAddress(engine, "?RenderLine@GraphicsCanvas@GAME@@QEAAXAEBVVec2@2@0AEBVColor@2@@Z")); canvasW = reinterpret_cast<DimFn>(GetProcAddress(engine, "?GetWidth@GraphicsCanvas@GAME@@QEBAHXZ")); canvasH = reinterpret_cast<DimFn>(GetProcAddress(engine, "?GetHeight@GraphicsCanvas@GAME@@QEBAHXZ")); }
     if (!line || !canvasW || !canvasH || !g_project || !canvas || !map) return;
     const unsigned char* m = static_cast<const unsigned char*>(map);
-    float cx = 0, cz = 0; std::memcpy(&cx, m + 0x198, 4); std::memcpy(&cz, m + 0x1A0, 4);
+    float cx = 0, cz = 0;
+    if (!NavPlayerWorld(&cx, &cz)) { std::memcpy(&cx, m + 0x198, 4); std::memcpy(&cz, m + 0x1A0, 4); }
     if (!(cx > -1e6f && cx < 1e6f && cz > -1e6f && cz < 1e6f)) return;
     const void* camera = m + 0x170; const void* viewport = m + 0x1C8;
     float p0[2] = {0, 0}, p1[2] = {0, 0}, p2[2] = {0, 0};
@@ -1733,16 +1829,18 @@ static void Handle(SOCKET client, char* line)
         else NavProbe(x, z, answer, sizeof(answer));
     }
     else if (!std::strncmp(line, "MAPOUT ", 7))
-    {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150>: the outline map as third mode of the N key
-        int enabled = 0; float alpha = 0, scale = 0, radius = 0;
-        if (std::sscanf(line + 7, "%d %f %f %f", &enabled, &alpha, &scale, &radius) != 4 || (enabled != 0 && enabled != 1) || !(alpha >= 0.1f && alpha <= 1.0f) || !(scale >= 1.0f && scale <= 20.0f) || !(radius >= 20.0f && radius <= 150.0f))
-            std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOUT 0/1 opacity 0.1-1 scale 1-20 radius 20-150)\n");
+    {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key
+        int enabled = 0; float alpha = 0, scale = 0, radius = 0, px = 0, pz = 0;
+        const int got = std::sscanf(line + 7, "%d %f %f %f %f %f", &enabled, &alpha, &scale, &radius, &px, &pz);
+        if (got < 4 || (enabled != 0 && enabled != 1) || !(alpha >= 0.1f && alpha <= 1.0f) || !(scale >= 1.0f && scale <= 20.0f) || !(radius >= 20.0f && radius <= 150.0f))
+            std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOUT 0/1 opacity 0.1-1 scale 1-20 radius 20-150 [x z])\n");
         else
         {
             g_outAlpha.store(alpha); g_outScale.store(scale); g_outRadius.store(radius); g_outlineEnabled.store(enabled == 1);
             if (enabled == 0 && g_miniMode.load() == 3) g_miniMode.store(1);
-            Log("outline map: enabled %d opacity %.2f scale %.1f radius %.0f", enabled, alpha, scale, radius);
-            std::snprintf(answer, sizeof(answer), "OK MAPOUT enabled=%d\n", enabled);
+            const char* calib = (got == 6 && enabled == 1) ? NavCalibrate(px, pz) : (g_posOffset >= 0 ? nullptr : "no position given");
+            Log("outline map: enabled %d opacity %.2f scale %.1f radius %.0f calibration: %s", enabled, alpha, scale, radius, calib ? calib : "ok");
+            std::snprintf(answer, sizeof(answer), "OK MAPOUT enabled=%d position=%s\n", enabled, calib ? calib : "ok");
         }
     }
     else if (!std::strcmp(line, "SHUTDOWN"))

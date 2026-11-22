@@ -62,8 +62,10 @@ public partial class MainWindow
         {
             await _bridge.SetMinimapModesAsync(AppContext.BaseDirectory, on, Math.Round(MinimapZoomSlider.Value, 1), Math.Round(MinimapSizeSlider.Value, 1), _lifetime.Token);
             var outline = on && OutlineMapBox.IsChecked == true;
-            await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, outline, OutlineAlphaSlider.Value / 100.0, OutlineScaleSlider.Value, OutlineRadiusSlider.Value, _lifetime.Token);
-            MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap, {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window" + (outline ? " and the outline map." : ".") : "Off.";
+            double? px = null, pz = null;
+            if (outline) { try { var pos = await _bridge.GetPlayerPositionAsync(_lifetime.Token); px = pos.X; pz = pos.Z; } catch (Exception) { } }   // the module finds where the character's position is stored by comparing with this
+            var outAnswer = await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, outline, OutlineAlphaSlider.Value / 100.0, OutlineScaleSlider.Value, OutlineRadiusSlider.Value, px, pz, _lifetime.Token);
+            MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap, {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window" + (outline ? " and the outline map." + (outAnswer.Contains("position=ok", StringComparison.Ordinal) ? "" : " Character position: " + outAnswer[(outAnswer.IndexOf("position=", StringComparison.Ordinal) + 9)..]) : ".") : "Off.";
         }
         catch (Exception ex) { MinimapKeyBox.IsChecked = false; MinimapModesStatusText.Text = "Not available: " + ex.Message; }
     }

@@ -171,12 +171,12 @@ public sealed partial class GameBridgeClient
     }
 
     /// <summary>Outline map as third mode of the N key: the level's walkable areas drawn as lines instead of the minimap (opacity 0.1 to 1, pixels per world unit 1 to 20, radius 20 to 150 world units).</summary>
-    public async Task<string> SetOutlineMapAsync(string appDirectory, bool enabled, double opacity, double scale, double radius, CancellationToken cancellationToken = default)
+    public async Task<string> SetOutlineMapAsync(string appDirectory, bool enabled, double opacity, double scale, double radius, double? playerX = null, double? playerZ = null, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
         string F(double v) => v.ToString("0.##", System.Globalization.CultureInfo.InvariantCulture);
-        var answer = await ExtCommandAsync($"MAPOUT {(enabled ? 1 : 0)} {F(Math.Clamp(opacity, 0.1, 1.0))} {F(Math.Clamp(scale, 1.0, 20.0))} {F(Math.Clamp(radius, 20.0, 150.0))}", cancellationToken);
+        var answer = await ExtCommandAsync($"MAPOUT {(enabled ? 1 : 0)} {F(Math.Clamp(opacity, 0.1, 1.0))} {F(Math.Clamp(scale, 1.0, 20.0))} {F(Math.Clamp(radius, 20.0, 150.0))}" + (playerX is { } px && playerZ is { } pz ? $" {F(px)} {F(pz)}" : ""), cancellationToken);
         if (!answer.StartsWith("OK MAPOUT", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
         return answer.Trim();
     }
