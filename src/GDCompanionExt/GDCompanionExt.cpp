@@ -863,7 +863,7 @@ static void RecFinish()
 }
 
 // ---- outline experiment (writes ONE byte per object): F9 switches "outline always on" on/off for the live Destructible and FixedItemContainer objects ----
-// It sets +0x475 (the byte the game sets itself while you hover an object, see the recorder) to 1 every tick and re-reads the object list every 8 s. Off again after 120 s or with F9.
+// It sets +0x475 (the byte the game sets itself while you hover an object, see the recorder) to 1 every tick and re-reads the object list every 8 s. Off again after 10 minutes or with F9.
 // F9 off sets the byte back to 0 on the objects it touched. Nothing else is written.
 static bool g_forceOn = false, g_forceKeyDown = false;
 static ULONGLONG g_forceStart = 0, g_forceListed = 0;
@@ -895,7 +895,7 @@ static bool ForceList()
 // Writing the byte alone does nothing visible (test75): the game itself sets it by calling Actor::EnableOutline, which also passes the value on to the mesh instances. So the object's own
 // function is called, but ONLY when the object's vtable slot +0x338 is exactly the engine's Actor::EnableOutline (an override of a subclass is left alone), and only for objects whose byte is still 0
 // (the game clears the byte itself when you move the mouse away from an object you hovered).
-static void ForceApply(unsigned char value)
+static void ForceApply(unsigned char value, bool all = false)
 {
     static void* base = nullptr;
     if (!base) base = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("Engine.dll"), "?EnableOutline@Actor@GAME@@UEAAX_N@Z"));
@@ -916,7 +916,7 @@ static void ForceApply(unsigned char value)
             }
         }
         if (fn != reinterpret_cast<uintptr_t>(base)) { ++skipped; continue; }
-        if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i] + 0x475), &cur, 1) || cur == value) continue;
+        if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i] + 0x475), &cur, 1) || (cur == value && !all)) continue;
         reinterpret_cast<void (__fastcall*)(void*, bool)>(fn)(reinterpret_cast<void*>(g_forceAddr[i]), value != 0); ++called;
     }
     if (!logged && (called || skipped)) { logged = true; Log("outline force: first pass called EnableOutline on %d objects, skipped %d (slot +0x338 is not the engine's Actor::EnableOutline)", called, skipped); }
@@ -926,16 +926,18 @@ static void ForceTick()
     const bool down = (GetAsyncKeyState(VK_F9) & 0x8000) != 0;
     if (down && !g_forceKeyDown)
     {
-        if (g_forceOn) { ForceApply(0); g_forceOn = false; Log("outline force: OFF (F9)"); }
+        if (g_forceOn) { ForceApply(0, true); g_forceOn = false; Log("outline force: OFF (F9)"); }
         else if (ForceList()) { g_forceOn = true; g_forceStart = g_forceListed = GetTickCount64(); Log("outline force: ON for %d objects (Destructible + FixedItemContainer)", g_forceCount); }
         else Log("outline force: could not read the object list");
     }
     g_forceKeyDown = down;
     if (!g_forceOn) return;
     const ULONGLONG now = GetTickCount64();
-    if (now - g_forceStart > 120000) { ForceApply(0); g_forceOn = false; Log("outline force: OFF (120 s over)"); return; }
-    if (now - g_forceListed > 8000) { ForceList(); g_forceListed = now; }
-    ForceApply(1);
+    if (now - g_forceStart > 600000) { ForceApply(0, true); g_forceOn = false; Log("outline force: OFF (10 minutes over)"); return; }
+    if (now - g_forceListed > 3000) { ForceList(); g_forceListed = now; }
+    // once a second the function is called for every object again, also where the byte is already 1: an object whose meshes were rebuilt while you walked (streaming) keeps the byte but loses the outline
+    static ULONGLONG lastAll = 0; const bool all = now - lastAll > 1000; if (all) lastAll = now;
+    ForceApply(1, all);
 }
 
 // called every ~50 ms from the server loop
