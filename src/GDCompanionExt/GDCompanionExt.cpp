@@ -1493,8 +1493,11 @@ static const char* NavCalibrate(float wx, float wz)
     unsigned char buf[160]; if (!ReadMem(c, buf, sizeof(buf))) return "coordinates unreadable";
     void* region = api.region(player); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
     if (!off || !ReadMem(off, o, 12)) return "region offset unreadable";
-    for (int rel = 0; rel < 2; ++rel)
+    // The entity's origin is a WorldVec3 (a region and a position RELATIVE to it): try "relative to the region offset" first. In a region whose offset is 0 (Devil's Crossing) both readings give the same
+    // numbers; the relative one is the right one by the type, and taking the world reading there would put the map on Devil's Crossing again in every other region.
+    for (int pass = 0; pass < 2; ++pass)
     {
+        const int rel = pass == 0 ? 1 : 0;
         const float tx = rel ? wx - static_cast<float>(o[0]) : wx, tz = rel ? wz - static_cast<float>(o[2]) : wz;
         for (int k = 0; k + 12 <= static_cast<int>(sizeof(buf)); k += 4)
         {
@@ -1537,6 +1540,10 @@ static void NavTick()
         if (!store[blobCount].resizeZero(size) || !ReadMem(blob, store[blobCount].data, size)) continue;
         blobs[blobCount] = store[blobCount].data; sizes[blobCount] = size; sig = sig * 31 + NavSignature(blobs[blobCount], size); ++blobCount;
     }
+    {   // a line in the log every few seconds: where the module thinks the player is (world), the region offset, how many levels
+        static ULONGLONG lastLog = 0; float lx = 0, lz = 0; int o[3] = {0, 0, 0}; const int* off = api.offset(region); if (off) ReadMem(off, o, 12);
+        if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount); }
+    }
     if (blobCount == 0) return;
     if (sig == g_navSig) return;   // the same meshes as before
     // anchor: a tile of the player's own level
@@ -1552,6 +1559,7 @@ static void NavTick()
     if (old) VirtualFree(old, 0, MEM_RELEASE);
     Log("outline map: %d lines from %d level(s)", count, blobCount);
 }
+
 
 // render thread: draws the lines around the player. The direction of the map axes comes from the camera of the minimap window; the centre is the player's position (read from the entity each frame), or, if that
 // is not known, the world point the minimap window is centred on.
