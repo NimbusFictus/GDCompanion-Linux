@@ -778,6 +778,9 @@ static unsigned char* g_recPrev = nullptr;      // kRecMaxObjects * kHlBytes
 static unsigned char* g_recNow = nullptr;
 static unsigned char* g_recFlips = nullptr;     // per object and byte: number of changes, saturating at 255
 static RecEvent* g_recLog = nullptr;
+static const int kRecFlagMax = 6000;
+static RecEvent g_recFlagLog[kRecFlagMax];
+static int g_recFlagCount = 0;
 
 typedef void* (__fastcall* ObjMgrGetFn)();
 typedef void (__fastcall* ObjMgrListFn)(void* self, void* vec);
@@ -807,7 +810,7 @@ static bool RecStart()
     if (!g_recLog) g_recLog = static_cast<RecEvent*>(VirtualAlloc(nullptr, sizeof(RecEvent) * kRecMaxEvents, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     if (!g_recPrev || !g_recNow || !g_recFlips || !g_recLog) { Log("hover rec: out of memory"); return false; }
     std::memset(g_recFlips, 0, (size_t)kRecMaxObjects * kHlBytes);
-    g_recCount = 0; g_recEvents = 0;
+    g_recCount = 0; g_recEvents = 0; g_recFlagCount = 0;
     int perClass[kRecClassCount] = {0};
     for (size_t i = 0; i < total && g_recCount < kRecMaxObjects; ++i)
     {
@@ -829,17 +832,17 @@ static void RecFinish()
     FILE* f = std::fopen("Z:\\tmp\\gdc-hover.log", "a");
     if (!f) { Log("hover rec: cannot write Z:\\tmp\\gdc-hover.log"); return; }
     SYSTEMTIME t; GetLocalTime(&t);
-    std::fprintf(f, "=== recording %02d:%02d:%02d, %d objects, %d change events%s ===\n", t.wHour, t.wMinute, t.wSecond, g_recCount, g_recEvents, g_recEvents >= kRecMaxEvents ? " (log full)" : "");
+    std::fprintf(f, "=== recording %02d:%02d:%02d, %d objects, %d change events, %d flag events%s ===\n", t.wHour, t.wMinute, t.wSecond, g_recCount, g_recEvents, g_recFlagCount, g_recEvents >= kRecMaxEvents ? " (log full)" : "");
     // per class: how many (object, byte) pairs changed often (noise) and how many only rarely (candidates)
     int noisy[kRecClassCount] = {0}, rare[kRecClassCount] = {0};
     for (int i = 0; i < g_recCount; ++i)
         for (int o = 0; o < kHlBytes; ++o) { unsigned char n = g_recFlips[(size_t)i * kHlBytes + o]; if (n > 8) ++noisy[g_recClass[i]]; else if (n > 0) ++rare[g_recClass[i]]; }
     for (int c = 0; c < kRecClassCount; ++c) std::fprintf(f, "class %s: noisy pairs=%d rare pairs=%d\n", kRecClasses[c], noisy[c], rare[c]);
     std::fprintf(f, "-- every change of +0x474 / +0x475 (highlight / outline byte), all objects --\n");
-    for (int e = 0; e < g_recEvents; ++e)
+    for (int e = 0; e < g_recFlagCount; ++e)
     {
-        const RecEvent& ev = g_recLog[e];
-        if (ev.off == 0x474 || ev.off == 0x475) std::fprintf(f, "FLAG t=%5u ms %p %s +0x%X: %02X -> %02X\n", ev.ms, reinterpret_cast<void*>(g_recAddr[ev.obj]), kRecClasses[g_recClass[ev.obj]], ev.off, ev.from, ev.to);
+        const RecEvent& ev = g_recFlagLog[e];
+        std::fprintf(f, "FLAG t=%5u ms %p %s +0x%X: %02X -> %02X\n", ev.ms, reinterpret_cast<void*>(g_recAddr[ev.obj]), kRecClasses[g_recClass[ev.obj]], ev.off, ev.from, ev.to);
     }
     std::fprintf(f, "-- all other rare changes --\n");
     int lines = 0;
@@ -889,14 +892,24 @@ static bool ForceList()
     }
     return true;
 }
+// Writing the byte alone does nothing visible (test75): the game itself sets it by calling Actor::EnableOutline, which also passes the value on to the mesh instances. So the object's own
+// function is called, but ONLY when the object's vtable slot +0x338 is exactly the engine's Actor::EnableOutline (an override of a subclass is left alone), and only for objects whose byte is still 0
+// (the game clears the byte itself when you move the mouse away from an object you hovered).
 static void ForceApply(unsigned char value)
 {
+    static void* base = nullptr;
+    if (!base) base = reinterpret_cast<void*>(GetProcAddress(GetModuleHandleA("Engine.dll"), "?EnableOutline@Actor@GAME@@UEAAX_N@Z"));
+    static bool logged = false;
+    int called = 0, skipped = 0;
     for (int i = 0; i < g_forceCount; ++i)
     {
-        uintptr_t vt = 0;
+        uintptr_t vt = 0, fn = 0; unsigned char cur = 0;
         if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i]), &vt, 8) || (vt != g_forceVt[0] && vt != g_forceVt[1])) continue;   // freed or reused: leave it alone
-        SIZE_T w = 0; WriteProcessMemory(GetCurrentProcess(), reinterpret_cast<void*>(g_forceAddr[i] + 0x475), &value, 1, &w);
+        if (!ReadMem(reinterpret_cast<const void*>(vt + 0x338), &fn, 8) || !base || fn != reinterpret_cast<uintptr_t>(base)) { ++skipped; continue; }
+        if (!ReadMem(reinterpret_cast<const void*>(g_forceAddr[i] + 0x475), &cur, 1) || cur == value) continue;
+        reinterpret_cast<void (__fastcall*)(void*, bool)>(fn)(reinterpret_cast<void*>(g_forceAddr[i]), value != 0); ++called;
     }
+    if (!logged && (called || skipped)) { logged = true; Log("outline force: first pass called EnableOutline on %d objects, skipped %d (slot +0x338 is not the engine's Actor::EnableOutline)", called, skipped); }
 }
 static void ForceTick()
 {
@@ -939,6 +952,7 @@ static void HoverTick()
             if (cur[o] != prev[o])
             {
                 unsigned char& n = g_recFlips[(size_t)i * kHlBytes + o]; if (n < 255) ++n;
+                if ((o == 0x474 || o == 0x475) && g_recFlagCount < kRecFlagMax) { RecEvent& fe = g_recFlagLog[g_recFlagCount++]; fe.obj = static_cast<unsigned short>(i); fe.off = static_cast<unsigned short>(o); fe.from = prev[o]; fe.to = cur[o]; fe.ms = static_cast<unsigned>(now - g_recStart); }
                 if (n <= 8 && g_recEvents < kRecMaxEvents) { RecEvent& ev = g_recLog[g_recEvents++]; ev.obj = static_cast<unsigned short>(i); ev.off = static_cast<unsigned short>(o); ev.from = prev[o]; ev.to = cur[o]; ev.ms = static_cast<unsigned>(now - g_recStart); }
             }
         std::memcpy(prev, cur, kHlBytes);
