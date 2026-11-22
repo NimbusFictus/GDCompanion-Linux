@@ -1562,6 +1562,44 @@ struct ObsRect { float x0, z0, x1, z1; int kind; };
 static const int kMaxObs = 2000;
 static ObsRect g_obs[kMaxObs]; static int g_obsCount = 0;
 static std::atomic<int> g_obsMask{3};   // 1 = decorations the game places later, 2 = breakables and containers (doors are breakable walls), 8 = scripted objects and path blockers (off by default: it also marks signposts and other props), 16 = SetPiece areas (the game's prepared scenes, drawn in violet; off by default, research)
+// SetPiece areas: which ones are drawn. g_spMode 0 = all of them, 1 = only the ones in g_spSel (object pointers chosen in the Companion's list; they stay valid while the level is loaded).
+static const int kMaxSp = 64;
+static uintptr_t g_spSel[kMaxSp]; static int g_spSelCount = 0; static int g_spMode = 0;
+// SPLIST <radius> <x> <z>: the SetPiece objects around that point, nearest first: "SP <pointer> <centre x> <centre z> <size x> <size z> <distance>", then END
+static void NavSetPieceList(SOCKET client, float radius, float px, float pz)
+{
+    NavApi& api = Api(); HMODULE engine = GetModuleHandleA("Engine.dll");
+    typedef const float* (__fastcall* BoxFn)(void*, bool);
+    BoxFn boxOf = engine ? reinterpret_cast<BoxFn>(GetProcAddress(engine, "?GetRegionBoundingBox@Entity@GAME@@QEBAAEBVABBox@2@_N@Z")) : nullptr;
+    ObjMgrListFn list = engine ? reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z")) : nullptr;
+    void* manager = ObjectManagerInstance(); void* spVt = FindObjectTable("SetPiece");
+    if (!api.ok || !boxOf || !list || !manager || !spVt) { Reply(client, "ERROR SPLIST engine functions or the SetPiece class missing\nEND\n"); return; }
+    static unsigned char vec[64];
+    *reinterpret_cast<uintptr_t*>(vec + 8) = *reinterpret_cast<uintptr_t*>(vec);
+    list(manager, vec);
+    const uintptr_t begin = *reinterpret_cast<uintptr_t*>(vec), end = *reinterpret_cast<uintptr_t*>(vec + 8);
+    if (end < begin || (end - begin) % 8 != 0 || (end - begin) / 8 > 5000000) { Reply(client, "ERROR SPLIST object list unreadable\nEND\n"); return; }
+    const size_t total = (end - begin) / 8;
+    uintptr_t* all = static_cast<uintptr_t*>(VirtualAlloc(nullptr, total * 8 + 8, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+    if (!all || !ReadMem(reinterpret_cast<const void*>(begin), all, total * 8)) { if (all) VirtualFree(all, 0, MEM_RELEASE); Reply(client, "ERROR SPLIST object list unreadable\nEND\n"); return; }
+    struct Item { float d, cx, cz, sx, sz; uintptr_t p; }; static Item items[40]; int count = 0;
+    for (size_t i = 0; i < total; ++i)
+    {
+        uintptr_t vt = 0; if (!all[i] || !ReadMem(reinterpret_cast<const void*>(all[i]), &vt, 8) || vt != reinterpret_cast<uintptr_t>(spVt)) continue;
+        void* e = reinterpret_cast<void*>(all[i]); void* region = SafeRegionOf(e); const int* off = region ? api.offset(region) : nullptr; int o[3] = {0, 0, 0}; float b[6];
+        if (!off || !ReadMem(off, o, 12) || !ReadMem(boxOf(e, false), b, 24)) continue;
+        const float cx = b[0] + o[0], cz = b[2] + o[2], dx = cx - px, dz = cz - pz, d = std::sqrt(dx * dx + dz * dz);
+        if (d > radius) continue;
+        int at = count; while (at > 0 && items[at - 1].d > d) --at;
+        if (at < 40) { const int last = count < 40 ? count : 39; for (int k = last; k > at; --k) items[k] = items[k - 1]; items[at].d = d; items[at].cx = cx; items[at].cz = cz; items[at].sx = b[3] * 2; items[at].sz = b[5] * 2; items[at].p = all[i]; if (count < 40) ++count; }
+    }
+    VirtualFree(all, 0, MEM_RELEASE);
+    static char text[40 * 120 + 64]; int len = 0; text[0] = 0;
+    for (int k = 0; k < count; ++k) len += std::snprintf(text + len, sizeof(text) - len, "SP %llx %.1f %.1f %.1f %.1f %.1f\n", static_cast<unsigned long long>(items[k].p), items[k].cx, items[k].cz, items[k].sx, items[k].sz, items[k].d);
+    std::snprintf(text + len, sizeof(text) - len, "END\n");
+    Reply(client, text);
+}
+
 static void NavCollectObstacles(void* player, float px, float pz)
 {
     NavApi& api = Api(); HMODULE engine = GetModuleHandleA("Engine.dll");
@@ -1593,6 +1631,7 @@ static void NavCollectObstacles(void* player, float px, float pz)
             int k = -1; for (int q = 0; q < n; ++q) if (vt == vts[q]) { k = q; break; }
             if (k < 0) continue;
             unsigned char* e = reinterpret_cast<unsigned char*>(all[i]);
+            if (cats[k] == 16 && g_spMode == 1) { bool chosen = false; for (int q = 0; q < g_spSelCount; ++q) if (g_spSel[q] == all[i]) chosen = true; if (!chosen) continue; }   // only the set pieces ticked in the list
             float extra = 0.f;
             if (!std::strcmp(nm[k], "Decoration")) { unsigned char notPartOfLevel = 0; if (!ReadMem(e + 0x460, &notPartOfLevel, 1) || notPartOfLevel == 0) continue; }   // decorations of the level are in the saved mesh; the ones placed later (+0x460 set) are not
             else if (!std::strcmp(nm[k], "ScriptEntity")) { unsigned char occludes = 0; if (!ReadMem(e + 0x538, &occludes, 1) || occludes == 0) continue; }     // ScriptEntity::OccludesPathing
@@ -2077,6 +2116,24 @@ static void Handle(SOCKET client, char* line)
         const int m = std::atoi(line + 7);
         if (m < 0 || m > 31) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBS 0-31: 1 decorations placed later, 2 breakables and containers, 8 scripted objects and blockers, 16 set piece areas)\n");
         else { g_obsMask.store(m); g_navLast = 0; Log("outline map: obstacle kinds %d", m); std::snprintf(answer, sizeof(answer), "OK MAPOBS %d\n", m); }
+    }
+    else if (!std::strncmp(line, "SPLIST ", 7))
+    {   // SPLIST <radius> <world x> <world z>: set pieces around a point, one line each, then END
+        float r = 0, x = 0, z = 0;
+        if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 5.f && r <= 400.f)) { Reply(client, "ERROR BAD_VALUE (SPLIST <radius 5-400> <x> <z>)\nEND\n"); return; }
+        NavSetPieceList(client, r, x, z); return;
+    }
+    else if (!std::strncmp(line, "SPSET", 5))
+    {   // SPSET ALL | SPSET NONE | SPSET <pointer> <pointer> ...  (hex pointers from SPLIST): which set pieces the outline map draws
+        const char* p = line + 5; while (*p == ' ') ++p;
+        if (!std::strcmp(p, "ALL")) { g_spMode = 0; g_spSelCount = 0; }
+        else
+        {
+            g_spMode = 1; g_spSelCount = 0;
+            while (*p && g_spSelCount < kMaxSp) { char* e = nullptr; const unsigned long long v = std::strtoull(p, &e, 16); if (e == p) break; g_spSel[g_spSelCount++] = static_cast<uintptr_t>(v); p = e; while (*p == ' ') ++p; }
+        }
+        g_navLast = 0;
+        std::snprintf(answer, sizeof(answer), "OK SPSET mode=%d selected=%d\n", g_spMode, g_spSelCount);
     }
     else if (!std::strcmp(line, "SHUTDOWN"))
     {

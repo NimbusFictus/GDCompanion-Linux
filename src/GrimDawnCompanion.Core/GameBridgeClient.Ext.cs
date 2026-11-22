@@ -202,6 +202,38 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    public sealed record SetPieceInfo(string Pointer, double X, double Z, double SizeX, double SizeZ, double Distance);
+
+    /// <summary>The "set piece" objects (prepared scenes of the game) around a world point, nearest first (research for the outline map).</summary>
+    public async Task<IReadOnlyList<SetPieceInfo>> ListSetPiecesAsync(string appDirectory, double x, double z, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        string F(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var text = await ExtLinesAsync($"SPLIST 150 {F(x)} {F(z)}", TimeSpan.FromSeconds(20), cancellationToken);
+        if (text.StartsWith("ERROR", StringComparison.Ordinal)) throw new InvalidOperationException(text.Split('\n')[0].Trim());
+        var result = new List<SetPieceInfo>();
+        foreach (var line in text.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var part = line.Trim().Split(' ');
+            if (part.Length == 7 && part[0] == "SP" && double.TryParse(part[2], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cx) && double.TryParse(part[3], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var cz)
+                && double.TryParse(part[4], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sx) && double.TryParse(part[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var sz) && double.TryParse(part[6], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var d))
+                result.Add(new SetPieceInfo(part[1], cx, cz, sx, sz, d));
+        }
+        return result;
+    }
+
+    /// <summary>Which set pieces the outline map draws: null = all, otherwise only the given pointers (from ListSetPiecesAsync).</summary>
+    public async Task<string> SetSetPieceSelectionAsync(string appDirectory, IReadOnlyCollection<string>? pointers, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var command = pointers is null ? "SPSET ALL" : "SPSET " + string.Join(" ", pointers.Take(60).Where(p => p.All(Uri.IsHexDigit)));
+        var answer = await ExtCommandAsync(command, cancellationToken);
+        if (!answer.StartsWith("OK SPSET", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>True when the module reports the outline as switched on (after a reconnect), null when it does not answer.</summary>
     public static async Task<bool?> ExtOutlineAsync(CancellationToken cancellationToken = default)
     {
