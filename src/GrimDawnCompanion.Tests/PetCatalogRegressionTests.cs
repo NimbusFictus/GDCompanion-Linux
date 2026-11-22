@@ -72,6 +72,6 @@ internal static class PetCatalogRegressionTests
         require(vm.PetTitle == "Blade Swarm" && vm.PetSubtitle.StartsWith("Nightblade", StringComparison.Ordinal), "pets page: selecting a skill shows its title and source");
         require(vm.PetDetailText.Contains("Pets out at once: 1-3: 2 pets, 4-5: 3 pets, 6: 4 pets") && vm.PetDetailText.Contains("Cooldown: 20 s") && vm.PetDetailText.Contains("Resistances: Physical 99"), "pets page: the detail text names limits, cooldown and resistances");
         vm.SetCatalog(new CatalogDocument { SchemaVersion = 17, Items = [new ItemRecord("A", "records/items/a.dbr", "Base Game", "Weapons", "Rare", 1, "t", "WeaponMelee_Sword")] });
-        require(vm.PetList.Count == 0 && vm.PetSubtitle.Contains("Rebuild Catalog"), "pets page: an older catalog asks for a rebuild instead of showing an empty list silently");
+        require(vm.PetList.Count == 0 && vm.PetSubtitle.Contains("Force Refresh Data"), "pets page: an older catalog asks for a rebuild instead of showing an empty list silently");
     }
 }

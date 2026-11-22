@@ -233,7 +233,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string PetCountText => $"{PetList.Count:N0} pet skills";
     public string PetTitle => _selectedPet is null ? "Choose a pet skill" : _selectedPet.Name;
     public string PetSubtitle => _selectedPet is not null ? _selectedPet.Source + (_selectedPet.PetNames.Count > 0 ? "  ·  " + string.Join(", ", _selectedPet.PetNames.Take(4)) + (_selectedPet.PetNames.Count > 4 ? ", ..." : "") : "")
-        : _catalogSchema < 18 ? "This catalog was built before the pet list existed: press Rebuild Catalog in Settings once."
+        : _catalogSchema < 18 ? "This catalog was built before the pet list existed: press Force Refresh Data in Settings > General once (or restart: the app rebuilds an older catalog by itself)."
         : _pets.Count == 0 ? "The pet list appears after the item catalog is loaded." : "Pick a skill on the left to see its pets.";
     public string PetDetailText
     {

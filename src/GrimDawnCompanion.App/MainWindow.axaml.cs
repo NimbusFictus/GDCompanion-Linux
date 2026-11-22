@@ -144,7 +144,7 @@ public partial class MainWindow : Window
             }
             await VerifyCompatibilityAsync();
             var installedFingerprint = await CatalogService.ComputeSourceFingerprintAsync(_game, _lifetime.Token);
-            if (_document is null || !string.Equals(_document.SourceFingerprint, installedFingerprint, StringComparison.OrdinalIgnoreCase))
+            if (_document is null || _document.SchemaVersion < CatalogService.CurrentSchema || !string.Equals(_document.SourceFingerprint, installedFingerprint, StringComparison.OrdinalIgnoreCase))   // a catalog of an older schema lacks newer data (pets, skill names, place names): rebuild it by itself
                 await RebuildCatalogAsync(automatic: true);
             else
                 SetStatus("Ready", $"Catalog verified against the installed game • {_document.Items.Count:N0} items", 100);

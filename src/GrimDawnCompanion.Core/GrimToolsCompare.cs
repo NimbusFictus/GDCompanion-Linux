@@ -92,7 +92,7 @@ public static class GtComparer
                 if (skillNames.TryGetValue(s.Name, out var display) && display.Length > 0 && s.Level > 0 && !s.Name.StartsWith("records/skills/default/", StringComparison.Ordinal))
                     haveSkills[display] = (s.Name, Math.Max(haveSkills.TryGetValue(display, out var o) ? o.Level : 0, s.Level));
         var buildSkillNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (!namesAvailable) lines.Add(new("Skills", "(not compared)", "", "", GtCompareState.Unknown, "your catalog has no skill names yet: press Rebuild Catalog in Settings once"));
+        if (!namesAvailable) lines.Add(new("Skills", "(not compared)", "", "", GtCompareState.Unknown, "your catalog has no skill names yet: press Force Refresh Data in Settings > General once"));
         else
         {
             foreach (var s in build.Skills.Where(s => !s.IsDevotion))

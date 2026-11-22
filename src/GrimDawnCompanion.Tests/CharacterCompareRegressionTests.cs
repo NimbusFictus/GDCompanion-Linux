@@ -113,7 +113,7 @@ internal static class CharacterCompareRegressionTests
         var save11 = CharacterSaveReader.Parse(BuildFile(11, 8, equipment, set1, set2, skills));
         var emptyNames = new Dictionary<string, string>();
         var noNames = GtComparer.Compare(resolved, "Testchar", save11, emptyNames, catalog);
-        require(!noNames.SkillNamesAvailable && noNames.Lines.Any(l => l.Area == "Skills" && l.State == GtCompareState.Unknown && l.Note.Contains("Rebuild Catalog", StringComparison.Ordinal)), "build comparison: without skill names in the catalog the skills are not compared and the page says why");
+        require(!noNames.SkillNamesAvailable && noNames.Lines.Any(l => l.Area == "Skills" && l.State == GtCompareState.Unknown && l.Note.Contains("Force Refresh Data", StringComparison.Ordinal)), "build comparison: without skill names in the catalog the skills are not compared and the page says why");
         var wantSkill = resolved.Skills.First(s => !s.IsDevotion);
         var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {

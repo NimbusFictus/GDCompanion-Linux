@@ -26,8 +26,11 @@ public partial class MainWindow
         {
             ChecklistTypeBox.ItemsSource = ChecklistTypes;
             ChecklistDifficultyBox.ItemsSource = ChecklistDifficulties; ChecklistDifficultyBox.SelectedIndex = 2;
-            ChecklistStateBox.ItemsSource = new[] { "All", "Found or restored", "Missing" }; ChecklistStateBox.SelectedIndex = 0;
         }
+        // the state filter fits the tab: restored and found-only exist for the devotion shrines only
+        var states = tab == "Devotion Shrines" ? new[] { "All", "Restored", "Found only", "Missing" }
+            : new[] { "All", tab switch { "Blueprints" => "Learned", "One-Shot Chests" => "Opened", "Rift Gates" => "Activated", _ => "Found" }, "Missing" };
+        if (ChecklistStateBox.ItemsSource is not string[] current || !current.SequenceEqual(states)) { ChecklistStateBox.ItemsSource = states; ChecklistStateBox.SelectedIndex = 0; }
         var want = Array.FindIndex(ChecklistTabTypes, name => name == tab);
         if (want >= 0) ChecklistTypeBox.SelectedIndex = want;   // the tab is the type; changing it reads the checklist by itself
         await LoadChecklistAsync();
@@ -136,7 +139,7 @@ public partial class MainWindow
                     g.LevelName.Length > 0 ? Tail(g.LevelName).Replace(".lvl", "") : g.Source,
                     activatedGates.Contains(g.IdHex) ? CheckState.Found : CheckState.Missing, "")).ToList();
                 ChecklistStatusText.Text = $"Read {file}. A rift gate counts as activated when its id is in the third list of the rift gate block of the character file (the first two lists hold all gates)." +
-                    (_viewModel.HasPlaceNames ? "" : "\nThe names of the places appear after one Rebuild Catalog (Settings).");
+                    (_viewModel.HasPlaceNames ? "" : "\nThe names of the places appear after the catalog has been rebuilt (it does that by itself at the next start, or press Force Refresh Data in Settings > General).");
             }
             else if (ChecklistTypeBox.SelectedIndex == 3)
             {
@@ -189,7 +192,7 @@ public partial class MainWindow
                 var unknown = restored.Concat(found).Distinct().Count(id => !_shrines.Any(s => s.IdHex == id));
                 ChecklistStatusText.Text = $"Read {file}. Restored or cleansed = the first list of the save, found = the second (confirmed on one character)." +
                     (unknown > 0 ? $"\n{unknown} shrine(s) of the character are not in the game data (another game version or a mod)." : "") +
-                    (_viewModel.HasPlaceNames ? "" : "\nThe names of the places appear after one Rebuild Catalog (Settings).");
+                    (_viewModel.HasPlaceNames ? "" : "\nThe names of the places appear after the catalog has been rebuilt (it does that by itself at the next start, or press Force Refresh Data in Settings > General).");
             }
         }
         catch (Exception ex)
@@ -216,7 +219,8 @@ public partial class MainWindow
             : $"Lore notes: {done} of {all.Count} found ({(all.Count == 0 ? 0 : done * 100 / all.Count)} %). The game has {all.Count} lore note records; some may not be collectible in a normal playthrough.";
         var state = ChecklistStateBox.SelectedIndex;
         var term = (ChecklistSearchBox.Text ?? "").Trim();
-        ChecklistList.ItemsSource = all.Where(r => (state != 1 || r.State != CheckState.Missing) && (state != 2 || r.State == CheckState.Missing) &&
+        bool KeepState(CheckState s) => state switch { 1 => shrines ? s == CheckState.Restored : s != CheckState.Missing, 2 => shrines ? s == CheckState.Found : s == CheckState.Missing, 3 => s == CheckState.Missing, _ => true };
+        ChecklistList.ItemsSource = all.Where(r => KeepState(r.State) &&
                 (term.Length == 0 || r.Title.Contains(term, StringComparison.CurrentCultureIgnoreCase) || r.Detail.Contains(term, StringComparison.CurrentCultureIgnoreCase)))
             .OrderBy(r => r.Detail, StringComparer.CurrentCultureIgnoreCase).ThenBy(r => r.Title, StringComparer.CurrentCultureIgnoreCase)
             .Select(r => r with { Display = $"{(r.State == CheckState.Restored ? "✔" : r.State == CheckState.Found ? "◐" : "○")}  {r.Title}   ({r.Detail})" }).ToList();
