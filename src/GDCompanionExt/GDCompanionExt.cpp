@@ -521,6 +521,9 @@ static void MiniHideFrames(unsigned char* w)
         reinterpret_cast<void(__fastcall*)(void*, const float*, int, bool)>(fn)(w + offset, away, 0, true);
     }
 }
+static bool g_mini3Hidden = false;
+// Mode 3: first put the window as the game had it (if mode 2 had made it bigger), remember that as the base, then move the ring away; the return to mode 1 restores through MiniWindow(false).
+static void MiniRingAway(unsigned char* w);
 static void MiniWindow(unsigned char* w, bool on)
 {
     uintptr_t setSize = 0, setPos = 0;
@@ -542,6 +545,15 @@ static void MiniWindow(unsigned char* w, bool on)
     setBoth(g_miniNow); MiniHideFrames(w); g_miniApplied = true;
     Log("minimap window %.0f x %.0f -> %.0f x %.0f at %.0f,%.0f", cur[2], cur[3], g_miniNow[2], g_miniNow[3], g_miniNow[0], g_miniNow[1]);
 }
+static void MiniRingAway(unsigned char* w)
+{
+    if (g_miniApplied && w == g_miniWidget) MiniWindow(w, false);   // from mode 2: back to the base size first
+    float cur[4]; std::memcpy(&cur[0], w + 0xAC4, 4); std::memcpy(&cur[1], w + 0xAC8, 4); std::memcpy(&cur[2], w + 0xAA8, 4); std::memcpy(&cur[3], w + 0xAAC, 4);
+    if (!(cur[2] >= 40.f && cur[2] <= 1200.f && cur[3] >= 40.f && cur[3] <= 1200.f)) return;
+    std::memcpy(g_miniBase, cur, sizeof(cur)); std::memcpy(g_miniNow, cur, sizeof(cur)); g_miniWidget = w;
+    MiniHideFrames(w); g_miniApplied = true;
+    Log("outline map: silver ring moved away (window %.0f x %.0f stays)", cur[2], cur[3]);
+}
 static void MapRenderBody(void* map, void* canvas, const float* offset);
 static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* offset)
 {
@@ -557,6 +569,7 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
         const int miniMode = g_miniMode.load(std::memory_order_relaxed);
         if (miniMode == 2)
         {
+            if (g_mini3Hidden) { g_miniApplied = false; g_mini3Hidden = false; }   // from mode 3 (ring away, window as the game had it): mode 2 takes the current size as its base
             int mode = 0, vw = 0; float current = 0.f;
             std::memcpy(&mode, w + 0x38, 4); std::memcpy(&vw, w + 0x1D0, 4); std::memcpy(&current, w + 0xACC, 4);
             const bool isMini = w[0x161] == 1 && (w == g_miniWidget || (vw > 0 && vw < 300));   // the floating minimap (small viewport the first time; then known by its address)
@@ -567,9 +580,14 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
                 std::memcpy(w + 0xACC, &zoom, 4); std::memcpy(w + 0xAD0, &zoom, 4);
             }
         }
-        else if (g_miniApplied && w == g_miniWidget) MiniWindow(w, false);   // back to mode 1: size and position as the game had them
+        else if (miniMode == 1 && g_miniApplied && w == g_miniWidget) { MiniWindow(w, false); g_mini3Hidden = false; }   // back to mode 1: size and position (and the silver ring) as the game had them
         if (miniMode == 1 && w[0x161] == 1) { int vw1 = 0; std::memcpy(&vw1, w + 0x1D0, 4); if (vw1 > 0 && vw1 < 300) g_miniWidget = w; }   // remember the minimap window while it has its normal size
-        if (miniMode == 3 && w[0x161] == 1 && w == g_miniWidget) { NavDrawOutline(map, canvas, offset); return; }   // mode 3: the minimap is not drawn, the outline map is drawn instead
+        if (miniMode == 3 && w[0x161] == 1 && w == g_miniWidget)
+        {   // mode 3: the minimap is not drawn, the outline map is drawn instead, and the silver ring around the minimap is moved away like in mode 2
+            if (!g_mini3Hidden) { MiniRingAway(w); g_mini3Hidden = true; }
+            NavDrawOutline(map, canvas, offset); return;
+        }
+        if (miniMode != 3) g_mini3Hidden = false;
     }
     if (g_bigAlphaOn.load(std::memory_order_relaxed) && map)
     {
