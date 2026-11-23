@@ -49,8 +49,8 @@ public partial class MainWindow
             if (CollectLoreBox.IsChecked == true)
             {
                 var placements = await LoadLorePlacementsAsync();
-                var names = _viewModel.Items.Where(i => i.RecordPath.Contains("/loreobjects/", StringComparison.OrdinalIgnoreCase))
-                    .GroupBy(i => i.RecordPath.Replace('\\', '/').ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First().Name);
+                var loreItems = _viewModel.Items.Where(i => i.RecordPath.Contains("/loreobjects/", StringComparison.OrdinalIgnoreCase)).Select(i => (i.RecordPath, i.Name)).ToList();   // a copy: the list belongs to the window
+                var names = await Task.Run(() => loreItems.GroupBy(i => i.RecordPath.Replace('\\', '/').ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First().Name));
                 foreach (var l in placements.Where(l => !save.LoreNotes.Contains(l.Record) && Here(l.Level)))
                 {
                     pins.Add((l.X, l.Z, 10, "Note: " + (names.GetValueOrDefault(l.Record) ?? Path.GetFileNameWithoutExtension(l.Record)))); loreCount++;
@@ -61,7 +61,7 @@ public partial class MainWindow
             else await SyncBigMapPinsAsync();
             var diffName = new[] { "Normal", "Elite", "Ultimate" }[difficulty];
             CollectStatusText.Text = $"{name} ({diffName}): pinned {shrineCount} devotion shrines, {riftCount} rift gates and {loreCount} lore notes that this character has not found yet." +
-                (elsewhere > 0 ? $" {elsewhere} more lie in other map areas than the one you are in and are left out." : "") + (pins.Count == 0 ? " Nothing to pin here (or no kind ticked)." : "") + " The pins show on the maps where the pin switches above are on; the colours and the filter are in Navigation > Transparent Map.";
+                (elsewhere > 0 ? $" {elsewhere} more lie in other map areas than the one you are in and are left out (the base game and the expansions use the same coordinates, so a pin only fits the area it belongs to). Tip: go to another area and press the button again to pin what lies there." : "") + (pins.Count == 0 ? " Nothing to pin here (or no kind ticked)." : "") + " The pins show on the maps where the pin switches above are on; the colours and the filter are in Navigation > Transparent Map.";
         }
         catch (Exception ex) { CollectStatusText.Text = "Could not pin the collectibles: " + ex.Message; }
         finally { _pinBusy = false; }
@@ -85,7 +85,9 @@ public partial class MainWindow
             CollectStatusText.Text = "Reading the game maps once (about a minute) …";
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + ".tmp";
-            await WorldMarkerCatalogService.DumpCollectiblesAsync(_game!, temp, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => CollectStatusText.Text = text));
+            // on a thread of its own: reading the game maps takes about a minute and the window must keep answering, or the assists (which have to be renewed every few seconds) run out (test133 did it on the window's thread)
+            var game = _game!;
+            await Task.Run(() => WorldMarkerCatalogService.DumpCollectiblesAsync(game, temp, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => CollectStatusText.Text = text)));
             File.Move(temp, path, overwrite: true);
         }
         var result = new List<LorePlacement>(); var seen = new HashSet<(string, int, int)>();

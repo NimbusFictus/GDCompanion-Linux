@@ -72,6 +72,9 @@ internal static class SettingsProfilesRegressionTests
         var pinLook = File.ReadAllText(Path.Combine(app, "MainWindow.PinLook.cs"));
         require(pinLook.Split("private async void PinLookSelectionChanged", 2)[1].Split("private void PinSizeChanged", 2)[0].Contains("PinSizeSlider is null") && pinLook.Split("private void PinSizeChanged", 2)[1].Split("private DispatcherTimer", 2)[0].Contains("PinSizeValueText is null") && pinLook.Split("private void PinFilterChanged", 2)[1].Split("private async void PinFilterCommit", 2)[0].Contains("PinFilterBox is null"),
             "pin look: the lists, the slider and the filter ignore events while the window is still being built");
+        var collect = File.ReadAllText(Path.Combine(app, "MainWindow.Collectibles.cs"));
+        require(collect.Contains("await Task.Run(() => WorldMarkerCatalogService.DumpCollectiblesAsync(") && !collect.Contains("await WorldMarkerCatalogService.DumpCollectiblesAsync("),
+            "collectible pins: reading the game maps runs on a thread of its own (on the window's thread the assists ran out, test133)");
         // loading must set the controls and then run the same code as a click, one step after the other (and only for a connected game with a loaded character)
         require(code.Contains("await ApplyMinimapModesAsync()") && code.Contains("await TogglePerfectRollsAsync()") && code.Contains("await ChangeGameplayAssistsAsync(") && code.Contains("CharacterLoaded"),
             "settings profiles: applying runs the normal switches in order and waits for a loaded character");
