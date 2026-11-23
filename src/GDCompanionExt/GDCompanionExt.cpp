@@ -47,10 +47,10 @@ static bool ReadMem(const void* from, void* to, size_t size);
 // Where the module writes its log and its probe files: /tmp of the machine under Wine (Proton), written Z:\tmp\ there, and the user's temp folder under Windows. The app shows the same folder.
 static const char* TempPath(const char* file)
 {
-    static char buffers[8][MAX_PATH + 96]; static int next = 0; char* b = buffers[(next++) & 7];
+    static char buffers[8][MAX_PATH + 96]; static std::atomic<unsigned> next{0}; char* b = buffers[(next.fetch_add(1)) & 7];
     static int wine = -1;
     if (wine < 0) { HMODULE ntdll = GetModuleHandleA("ntdll.dll"); wine = ntdll && GetProcAddress(ntdll, "wine_get_version") ? 1 : 0; }
-    if (wine) { std::snprintf(b, MAX_PATH + 96, "%s", file); return b; }
+    if (wine) { std::snprintf(b, MAX_PATH + 96, "Z:\\tmp\\%s", file); return b; }
     const DWORD n = GetTempPathA(MAX_PATH, b);
     if (n == 0 || n > MAX_PATH) { std::snprintf(b, MAX_PATH + 96, "%s", file); return b; }
     std::snprintf(b + n, 96, "%s", file);
