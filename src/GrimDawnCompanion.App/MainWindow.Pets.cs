@@ -5,7 +5,9 @@ namespace GrimDawnCompanion.App;
 
 public partial class MainWindow
 {
-    private async void TogglePetsInvincible(object sender, RoutedEventArgs e)
+    private async void TogglePetsInvincible(object sender, RoutedEventArgs e) => await TogglePetsInvincibleAsync();
+
+    private async Task TogglePetsInvincibleAsync()
     {
         var on = PetsInvincibleBox.IsChecked == true;
         PetsInvincibleBox.IsEnabled = false;

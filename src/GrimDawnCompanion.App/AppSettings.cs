@@ -19,6 +19,11 @@ internal sealed class AppSettings
     public PoiFilter EnabledPoiTypes { get; set; } = PoiFilter.All;
     /// <summary>Plugins ("x64/uniquetab.asi") the Mods page loads automatically when the companion connects. Empty = nothing is loaded automatically.</summary>
     public List<string> AutoLoadPlugins { get; set; } = new();
+    /// <summary>Saved settings profiles (Settings > Profiles): profile name -> value of every remembered control (check box 0 or 1, slider value, list index), keyed by the control's name.</summary>
+    public Dictionary<string, Dictionary<string, double>> SettingsProfiles { get; set; } = new();
+    /// <summary>The profile that is applied when a character is loaded, if ApplyStartupProfile is ticked.</summary>
+    public string? StartupProfile { get; set; }
+    public bool ApplyStartupProfile { get; set; }
     /// <summary>The plugin whose automatic load has started but not finished; still set at the next connect = the game went down while loading it.</summary>
     public string? AutoLoadPending { get; set; }
 
@@ -31,6 +36,8 @@ internal sealed class AppSettings
                 var loaded = JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(PathName)) ?? new();
                 loaded.AutoLoadPlugins ??= new();   // "AutoLoadPlugins": null in the file must not crash later
                 loaded.AutoLoadPlugins.RemoveAll(x => x is null);
+                loaded.SettingsProfiles ??= new();   // null or damaged entries must not crash the Profiles tab
+                foreach (var key in loaded.SettingsProfiles.Where(kv => kv.Value is null || kv.Key is null).Select(kv => kv.Key).ToList()) loaded.SettingsProfiles.Remove(key ?? "");
                 loaded.TableLayouts ??= new();
                 foreach (var key in loaded.TableLayouts.Where(kv => kv.Value is null).Select(kv => kv.Key).ToList()) loaded.TableLayouts.Remove(key);   // {"Items": null}
                 foreach (var list in loaded.TableLayouts.Values) list.RemoveAll(x => x is null);

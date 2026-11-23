@@ -5,7 +5,9 @@ namespace GrimDawnCompanion.App;
 
 public partial class MainWindow
 {
-    private async void TogglePerfectRolls(object sender, RoutedEventArgs e)
+    private async void TogglePerfectRolls(object sender, RoutedEventArgs e) => await TogglePerfectRollsAsync();
+
+    private async Task TogglePerfectRollsAsync()
     {
         var on = PerfectRollsBox.IsChecked == true;
         PerfectRollsBox.IsEnabled = false;
@@ -77,7 +79,7 @@ public partial class MainWindow
     private async void ObstacleColorsChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
     {
         // SelectionChanged fires while the window is still being built, when the named controls are not assigned yet: do nothing then (test119 crashed the app at start here)
-        if (ObsColorDecorationsBox is null || ObsColorBreakablesBox is null || ObsColorScriptedBox is null || ObsColorSetPiecesBox is null || !ObsColorSetPiecesBox.IsLoaded) return;
+        if (ObsColorDecorationsBox is null || ObsColorBreakablesBox is null || ObsColorScriptedBox is null || ObsColorSetPiecesBox is null || !ObsColorSetPiecesBox.IsLoaded || _profileApplying) return;
         try
         {
             await _bridge.SetObstacleColorsAsync(AppContext.BaseDirectory, Math.Max(0, ObsColorDecorationsBox.SelectedIndex), Math.Max(0, ObsColorBreakablesBox.SelectedIndex), Math.Max(0, ObsColorScriptedBox.SelectedIndex), Math.Max(0, ObsColorSetPiecesBox.SelectedIndex), _lifetime.Token);
@@ -86,7 +88,9 @@ public partial class MainWindow
         catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
     }
 
-    private async void ObstacleKindsChanged(object sender, RoutedEventArgs e)
+    private async void ObstacleKindsChanged(object sender, RoutedEventArgs e) => await ObstacleKindsChangedAsync();
+
+    private async Task ObstacleKindsChangedAsync()
     {
         var kinds = (ObsDecorationsBox.IsChecked == true ? 1 : 0) | (ObsBreakablesBox.IsChecked == true ? 2 : 0) | (ObsScriptedBox.IsChecked == true ? 8 : 0) | (ObsLargeMonstersBox.IsChecked == true ? 16 : 0);
         try { await _bridge.SetObstacleKindsAsync(AppContext.BaseDirectory, kinds, _lifetime.Token); MinimapModesStatusText.Text = "Obstacle kinds changed (" + kinds + ")."; }
@@ -153,7 +157,9 @@ public partial class MainWindow
         catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
     }
 
-    private async void ApplyMinimapModes(object sender, RoutedEventArgs e)
+    private async void ApplyMinimapModes(object sender, RoutedEventArgs e) => await ApplyMinimapModesAsync();
+
+    private async Task ApplyMinimapModesAsync()
     {
         var on = MinimapKeyBox.IsChecked == true;
         try
@@ -195,7 +201,9 @@ public partial class MainWindow
         catch (Exception ex) { MapAlphaStatusText.Text = "Not available: " + ex.Message; }
     }
 
-    private async void ToggleOutline(object sender, RoutedEventArgs e)
+    private async void ToggleOutline(object sender, RoutedEventArgs e) => await ToggleOutlineAsync();
+
+    private async Task ToggleOutlineAsync()
     {
         var on = OutlineBox.IsChecked == true;
         OutlineBox.IsEnabled = false;

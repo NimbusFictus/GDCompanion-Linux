@@ -1,0 +1,176 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using GrimDawnCompanion.Core;
+
+namespace GrimDawnCompanion.App;
+
+// Settings profiles (T(gm)024 1.26): the state of the assist, minimap and outline-map controls can be saved under a name and set again with one click or, with a startup profile, automatically
+// when a character is loaded. A profile only stores the values of controls (by their x:Name); loading puts the values into the controls and then runs the same code the controls run when
+// you click them, one step after the other, so nothing here switches anything on in a different way than a click does.
+public partial class MainWindow
+{
+    // what a profile remembers; add a control name here and it is part of every profile saved from then on (a profile without the key leaves that control alone)
+    internal static readonly string[] ProfileCheckBoxes =
+    {
+        "AssistInvincibleBox", "AssistEnergyBox", "AssistCooldownBox", "AssistSpeedBox", "PetsInvincibleBox", "PerfectRollsBox", "OutlineBox", "OutlineContainersBox", "OutlineBreakablesBox",
+        "MinimapKeyBox", "OutlineMapBox", "OutlineFullBox", "OutlineFogBox", "OutlineGlowBox", "ObsDecorationsBox", "ObsBreakablesBox", "ObsScriptedBox", "ObsLargeMonstersBox",
+    };
+    internal static readonly string[] ProfileSliders =
+    {
+        "AssistSpeedSlider", "BigMapAlphaSlider", "MapAlphaSlider", "MinimapZoomSlider", "MinimapSizeSlider", "OutlineAlphaSlider", "OutlineScaleSlider", "OutlineRadiusSlider", "OutlineWidthSlider",
+    };
+    internal static readonly string[] ProfileLists =
+    {
+        "OutlineColorBox", "ObsColorDecorationsBox", "ObsColorBreakablesBox", "ObsColorScriptedBox", "ObsColorSetPiecesBox",
+    };
+    internal const string ProfileRadarKey = "RadarOn";
+
+    private readonly SemaphoreSlim _profileGate = new(1, 1);
+    private bool _profileApplying;
+    private uint _profileAppliedPlayer;   // the player id the startup profile was last applied for (0 = not yet on this connection)
+    private string? _profilePending;      // a profile asked for before a character was loaded: applied as soon as one is
+
+    private Dictionary<string, double> CaptureProfile()
+    {
+        var values = new Dictionary<string, double>();
+        foreach (var name in ProfileCheckBoxes) if (this.FindControl<CheckBox>(name) is { } box) values[name] = box.IsChecked == true ? 1 : 0;
+        foreach (var name in ProfileSliders) if (this.FindControl<Slider>(name) is { } slider) values[name] = Math.Round(slider.Value, 2);
+        foreach (var name in ProfileLists) if (this.FindControl<ComboBox>(name) is { } list) values[name] = Math.Max(0, list.SelectedIndex);
+        values[ProfileRadarKey] = _viewModel.NavigationActive ? 1 : 0;
+        return values;
+    }
+
+    private void PutProfileIntoControls(Dictionary<string, double> values)
+    {
+        _profileApplying = true; _assistRendering = true;
+        try
+        {
+            foreach (var name in ProfileCheckBoxes) if (values.TryGetValue(name, out var v) && this.FindControl<CheckBox>(name) is { } box) box.IsChecked = v >= 0.5;
+            foreach (var name in ProfileSliders) if (values.TryGetValue(name, out var v) && this.FindControl<Slider>(name) is { } slider) slider.Value = Math.Clamp(v, slider.Minimum, slider.Maximum);
+            foreach (var name in ProfileLists) if (values.TryGetValue(name, out var v) && this.FindControl<ComboBox>(name) is { } list && list.ItemCount > 0) list.SelectedIndex = Math.Clamp((int)Math.Round(v), 0, list.ItemCount - 1);
+        }
+        finally { _profileApplying = false; _assistRendering = false; }
+    }
+
+    private bool CharacterLoaded => _assistStatus is { PlayerId: not 0 };
+
+    /// <summary>Applies a saved profile. Needs a connection and a loaded character; without one the profile waits (the Profiles tab says so) and is applied when a character is loaded.</summary>
+    private async Task ApplyProfileAsync(string name, bool automatic)
+    {
+        if (!_settings.SettingsProfiles.TryGetValue(name, out var values)) { SettingsProfileStatusText.Text = $"Profile \"{name}\" does not exist."; return; }
+        if (!_viewModel.IsConnected) { SettingsProfileStatusText.Text = "Connect to Grim Dawn first."; return; }
+        if (!CharacterLoaded) { _profilePending = name; SettingsProfileStatusText.Text = $"Profile \"{name}\" is waiting: it is applied as soon as a character is loaded."; return; }
+        if (!await _profileGate.WaitAsync(0)) { SettingsProfileStatusText.Text = "A profile is being applied already."; return; }
+        _profilePending = null;
+        var steps = new List<string>();
+        try
+        {
+            SettingsProfileStatusText.Text = $"Applying \"{name}\" …";
+            var petsBefore = PetsInvincibleBox.IsChecked == true; var rollsBefore = PerfectRollsBox.IsChecked == true; var outlineBefore = OutlineBox.IsChecked == true;
+            PutProfileIntoControls(values);
+            // the map: opacity of the game's maps, obstacle kinds, then the minimap modes with everything of the outline map (it sends look, colours, fog and full screen too)
+            if (_connectedAndLive())
+            {
+                if (values.ContainsKey("MapAlphaSlider") && (Math.Abs(MapAlphaSlider.Value - 65) > 0.5 || _mapAlphaChanged)) await SetMapAlphaUiAsync(MapAlphaSlider.Value, false);
+                if (values.ContainsKey("BigMapAlphaSlider") && (BigMapAlphaSlider.Value < 99.5 || _bigMapAlphaChanged)) await SetMapAlphaUiAsync(BigMapAlphaSlider.Value, true);
+                if (values.ContainsKey("MinimapKeyBox") || values.ContainsKey("OutlineMapBox"))
+                {
+                    await ObstacleKindsChangedAsync();
+                    await ApplyMinimapModesAsync();
+                    steps.Add("map");
+                }
+                if (PetsInvincibleBox.IsChecked == true != petsBefore && values.ContainsKey("PetsInvincibleBox")) { await TogglePetsInvincibleAsync(); steps.Add("pets"); }
+                if (PerfectRollsBox.IsChecked == true != rollsBefore && values.ContainsKey("PerfectRollsBox")) { await TogglePerfectRollsAsync(); steps.Add("perfect rolls"); }
+                if (OutlineBox.IsChecked == true != outlineBefore && values.ContainsKey("OutlineBox")) { await ToggleOutlineAsync(); steps.Add("object outline"); }
+                // the assists of the game engine: the selection of the four boxes in one change
+                if (values.ContainsKey("AssistInvincibleBox") && _assistStatus is { PlayerId: not 0 } status)
+                {
+                    var mask = (AssistInvincibleBox.IsChecked == true ? 1u : 0) | (AssistEnergyBox.IsChecked == true ? 2u : 0) | (AssistCooldownBox.IsChecked == true ? 4u : 0) | (AssistSpeedBox.IsChecked == true ? 8u : 0);
+                    var speed = (mask & 8) != 0 ? (uint)Math.Clamp((int)Math.Round(AssistSpeedSlider.Value), 100, 200) : 100u;
+                    if (mask != status.Mask || speed != status.SpeedPercent) { await ChangeGameplayAssistsAsync(status, new GameplayAssistSelection(mask, speed)); steps.Add("assists"); }
+                }
+                if (values.TryGetValue(ProfileRadarKey, out var radar) && radar >= 0.5 && !_viewModel.NavigationActive && _bridge.SupportsNavigationOverlay && _navigationCatalog is not null && !_navigationBusy)
+                {
+                    ToggleNavigationMarkers(this, new RoutedEventArgs()); steps.Add("radar");
+                }
+            }
+            SettingsProfileStatusText.Text = $"Profile \"{name}\" applied" + (automatic ? " automatically" : "") + (steps.Count > 0 ? ": " + string.Join(", ", steps) + "." : ": nothing had to change.");
+        }
+        catch (Exception ex) { SettingsProfileStatusText.Text = $"Profile \"{name}\" was not fully applied: {ex.Message}"; }
+        finally { _profileGate.Release(); }
+
+        bool _connectedAndLive() => _viewModel.IsConnected && !_shutdownStarted;
+    }
+
+    /// <summary>Called when a new character shows up in the assist status: applies the startup profile (once per character) and any profile that was waiting.</summary>
+    private void ProfileCharacterLoaded(uint playerId)
+    {
+        if (playerId == 0 || playerId == _profileAppliedPlayer) return;
+        _profileAppliedPlayer = playerId;
+        var name = _profilePending ?? (_settings.ApplyStartupProfile ? _settings.StartupProfile : null);
+        if (string.IsNullOrEmpty(name)) return;
+        var automatic = _profilePending is null;
+        Dispatcher.UIThread.Post(() => { _ = ApplyProfileAsync(name, automatic); }, DispatcherPriority.Background);
+    }
+
+    // ---- the Profiles tab ----
+
+    private void SettingsRefreshProfileList(string? select = null)
+    {
+        if (SettingsProfileListBox is null) return;
+        var names = _settings.SettingsProfiles.Keys.OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToList();
+        _profileApplying = true;
+        try { SettingsProfileListBox.ItemsSource = names; SettingsProfileListBox.SelectedItem = select is not null && names.Contains(select) ? select : names.FirstOrDefault(); }
+        finally { _profileApplying = false; }
+        SettingsProfileSelectionChanged(null, null!);
+    }
+
+    private void SettingsProfileSelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (SettingsProfileListBox is null || SettingsProfileStartupBox is null) return;
+        var name = SettingsProfileListBox.SelectedItem as string;
+        _profileApplying = true;
+        try { SettingsProfileStartupBox.IsChecked = name is not null && string.Equals(name, _settings.StartupProfile, StringComparison.Ordinal); SettingsProfileAutoBox.IsChecked = _settings.ApplyStartupProfile; }
+        finally { _profileApplying = false; }
+        SettingsProfileStartupBox.IsEnabled = name is not null;
+        if (name is not null && SettingsProfileNameBox is not null && string.IsNullOrWhiteSpace(SettingsProfileNameBox.Text)) SettingsProfileNameBox.Text = name;
+    }
+
+    private async void SettingsSaveProfile(object sender, RoutedEventArgs e)
+    {
+        var name = (SettingsProfileNameBox.Text ?? "").Trim();
+        if (name.Length == 0) name = SettingsProfileListBox.SelectedItem as string ?? "";
+        if (name.Length == 0) { SettingsProfileStatusText.Text = "Type a name for the profile first."; return; }
+        if (name.Length > 60) { SettingsProfileStatusText.Text = "The name is too long (60 characters at most)."; return; }
+        _settings.SettingsProfiles[name] = CaptureProfile();
+        try { await _settings.SaveAsync(); SettingsProfileStatusText.Text = $"Saved \"{name}\": the assists, minimap and outline map settings as they are now."; }
+        catch (Exception ex) { SettingsProfileStatusText.Text = "Not saved: " + ex.Message; }
+        SettingsRefreshProfileList(name);
+    }
+
+    private async void SettingsLoadProfile(object sender, RoutedEventArgs e)
+    {
+        if (SettingsProfileListBox.SelectedItem is not string name) { SettingsProfileStatusText.Text = "Choose a profile first."; return; }
+        await ApplyProfileAsync(name, automatic: false);
+    }
+
+    private async void SettingsDeleteProfile(object sender, RoutedEventArgs e)
+    {
+        if (SettingsProfileListBox.SelectedItem is not string name) { SettingsProfileStatusText.Text = "Choose a profile first."; return; }
+        _settings.SettingsProfiles.Remove(name);
+        if (string.Equals(_settings.StartupProfile, name, StringComparison.Ordinal)) _settings.StartupProfile = null;
+        try { await _settings.SaveAsync(); SettingsProfileStatusText.Text = $"Deleted \"{name}\"."; } catch (Exception ex) { SettingsProfileStatusText.Text = "Not saved: " + ex.Message; }
+        SettingsRefreshProfileList();
+    }
+
+    private async void SettingsProfileStartupChanged(object sender, RoutedEventArgs e)
+    {
+        if (_profileApplying) return;
+        if (SettingsProfileListBox.SelectedItem is string name) _settings.StartupProfile = SettingsProfileStartupBox.IsChecked == true ? name : (string.Equals(_settings.StartupProfile, name, StringComparison.Ordinal) ? null : _settings.StartupProfile);
+        _settings.ApplyStartupProfile = SettingsProfileAutoBox.IsChecked == true;
+        if (_settings.ApplyStartupProfile && string.IsNullOrEmpty(_settings.StartupProfile)) SettingsProfileStatusText.Text = "Tick \"Use the selected profile as startup profile\" for the profile that should be applied.";
+        else SettingsProfileStatusText.Text = _settings.ApplyStartupProfile ? $"\"{_settings.StartupProfile}\" is applied automatically when a character is loaded." : "Nothing is applied automatically.";
+        try { await _settings.SaveAsync(); } catch (Exception ex) { SettingsProfileStatusText.Text = "Not saved: " + ex.Message; }
+    }
+}

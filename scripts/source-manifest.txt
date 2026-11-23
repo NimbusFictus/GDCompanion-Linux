@@ -101,6 +101,7 @@ src/GrimDawnCompanion.Core/RegionalQuestMarkerCache.cs
 src/GrimDawnCompanion.Core/WorldMarkerCatalogService.cs
 src/GrimDawnCompanion.Tests/AffixAndPoiRegressionTests.cs
 src/GrimDawnCompanion.Tests/AppSettingsRegressionTests.cs
+src/GrimDawnCompanion.Tests/SettingsProfilesRegressionTests.cs
 src/GrimDawnCompanion.Tests/AppVersionRegressionTests.cs
 src/GrimDawnCompanion.Tests/AffixCanTakeRegressionTests.cs
 src/GrimDawnCompanion.Tests/BackupLegacyNameRegressionTests.cs
@@ -170,6 +171,7 @@ src/GrimDawnCompanion.App/MainWindow.Pins.cs
 src/GrimDawnCompanion.App/MainWindow.Probe.cs
 src/GrimDawnCompanion.App/MainWindow.Builds.cs
 src/GrimDawnCompanion.App/MainWindow.Profiles.cs
+src/GrimDawnCompanion.App/MainWindow.SettingsProfiles.cs
 src/GrimDawnCompanion.App/MainWindow.Rolls.cs
 src/GrimDawnCompanion.App/MainWindow.Tables.cs
 src/GrimDawnCompanion.App/MainWindow.axaml

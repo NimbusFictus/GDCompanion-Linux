@@ -20,6 +20,7 @@ public partial class MainWindow
         ++_assistOperation;
         _assistSuspended = false;
         _assistStatus = null;
+        _profileAppliedPlayer = 0;   // a new connection: the startup profile is applied again for the character that gets loaded
         ResetAssistSelection();
         AssistOptionsPanel.IsEnabled = false;
         _assistTimer ??= new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(750) };
@@ -77,6 +78,7 @@ public partial class MainWindow
             finally { _assistRendering = false; }
         }
         _assistStatus = state;
+        ProfileCharacterLoaded(state.PlayerId);
         SetAssistIndicator(state.Active);
         AssistStatusText.Text = state.PlayerId == 0 ? "Load a single-player character to use assists." :
             state.Active ? "Assists active for the current character. Uncheck an assist to turn it off." : "All assists are off.";

@@ -117,6 +117,7 @@ public partial class MainWindow : Window
             catch (Exception ex) { await ShowDialogAsync("Bookmarks could not be loaded. The existing file has not been changed.\n" + ex.Message, "Bookmark storage"); }
             AutoUnbridgeBox.IsChecked = _settings.AutoUnbridgeOnExit;
             AutoConnectBox.IsChecked = _settings.AutoConnect;
+            SettingsRefreshProfileList();
             StartWithGameBox.IsChecked = _settings.StartWithGame;
             RefreshAutomationStatus();
             StartAutoConnectTimer();
@@ -1084,6 +1085,7 @@ public partial class MainWindow : Window
         ["Checklist|Quests"] = "What is done, in progress or not started, read from a saved character.",
         ["Settings|Compatibility"] = "Patch-aware symbol verification and local module fingerprints.",
         ["Settings|General"] = "Choose the installed game directory and manage local data.",
+        ["Settings|Profiles"] = "Save the assist, map and radar settings under a name and load them again.",
     };
 
     private TabControl? TabsOf(Control page) => ReferenceEquals(page, ChecklistGroupPage) ? ChecklistTabs : page as TabControl;

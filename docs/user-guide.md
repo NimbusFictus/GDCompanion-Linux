@@ -311,6 +311,17 @@ The file is checked before it is used (size, record paths, quantities). Entries 
 or a mod) are reported before the import. A file made by the app has affix proofs for your game build; after a game update, check the
 affixed entries before you spawn them.
 
+## Settings profiles (new, Linux fork)
+
+**Settings > Profiles** saves the settings you usually switch on after starting the game and sets them again with one click.
+
+1. Connect to the game, load a character and set everything up: gameplay assists, Perfect Rolls, pets, object outline, minimap and outline map (Navigation > Transparent Map), radar on or off.
+2. Open Settings > Profiles, type a name and press **Save current settings**. Several profiles can exist; saving under an existing name replaces it.
+3. Later, connect, load a character, choose the profile and press **Load profile**. It sets the values and then switches each feature on or off the way a click on it does. A profile loaded before a character exists waits and is applied when one is loaded.
+4. Tick **Use the selected profile as startup profile** and **Apply the startup profile automatically when a character is loaded** to have it applied for every character you load. The assists then switch on by themselves: leave the second box off if you do not want that.
+
+Profiles are stored in settings.json in the app's data folder. The radar's quest and point-of-interest filters are remembered by the app anyway.
+
 ## Collection checklist (new, Linux fork)
 
 The **Checklist** (tabs: Blueprints, Devotion Shrines, Lore Notes, One-Shot Chests, Quests, Rift Gates) compares the lore notes of the game (from the item catalog) with the lore notes a saved

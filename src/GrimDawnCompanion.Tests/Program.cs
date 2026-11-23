@@ -149,7 +149,7 @@ await Section("source and unit checks", async () =>
         ("DatabasePage", new[] { "Blueprint Catalog", "Drop Catalog", "Item Catalog", "Monster Catalog", "Pet Catalog" }),
         ("BuildsGroupPage", new[] { "Builds", "Spawn Profiles" }),
         ("ChecklistTabs", new[] { "Blueprints", "Devotion Shrines", "Lore Notes", "One-Shot Chests", "Quests", "Rift Gates" }),
-        ("SettingsGroupPage", new[] { "Compatibility", "General" }) })
+        ("SettingsGroupPage", new[] { "Compatibility", "General", "Profiles" }) })
     {
         var group = mainWindowMarkup.Descendants(presentation + "TabControl").Single(page => (string?)page.Attribute(xaml + "Name") == pageName);
         var actual = group.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header")).ToArray();
@@ -481,6 +481,7 @@ await Section("source and unit checks", async () =>
 await Section("CanTake tests", () => { AffixCanTakeRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("Linux build version tests", () => { LinuxBuildVersionRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("settings tests", () => AppSettingsRegressionTests.Run(testDataHome, Require));
+await Section("settings profile tests", () => SettingsProfilesRegressionTests.Run(root, testDataHome, Require));
 await Section("item search tests", () => { ItemSearchRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("monster database tests", () => { MonsterDatabaseRegressionTests.Run(Require); return Task.CompletedTask; });
 await Section("pet catalog tests", () => { PetCatalogRegressionTests.Run(Require); return Task.CompletedTask; });
