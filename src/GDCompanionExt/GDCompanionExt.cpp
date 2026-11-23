@@ -435,6 +435,7 @@ static ProjectFn g_project = nullptr;
 static RectFn g_rect = nullptr;
 static std::atomic<bool> g_drawPins{false}, g_drawCross{false};
 struct Pin { float x, z; int kind; char name[40]; };
+static std::atomic<float> g_pinFrameX{0.f}, g_pinFrameZ{0.f};   // offset of the region the map shows: the map's camera counts in the region's own coordinates, the pins come in world coordinates
 static Pin g_pins[800];
 static int g_pinCount = 0;
 static SRWLOCK g_pinLock = SRWLOCK_INIT;
@@ -696,12 +697,13 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
         float mx = -1e6f, my = -1e6f; bool haveMouse = false;
         if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
         int hovered = 0;
+        const float frameX = g_pinFrameX.load(std::memory_order_relaxed), frameZ = g_pinFrameZ.load(std::memory_order_relaxed);
         float charWidth = 0.f; { int cW = 0, cH = 0; if (nameMode != 0 && CanvasSize(canvas, &cW, &cH)) charWidth = 0.0102f * cH; }
         const float mapLeft = tx + ox, mapRight = tx + ox + vw;
         AcquireSRWLockShared(&g_pinLock);
         for (int i = 0; i < g_pinCount; ++i)
         {
-            const float world[3] = { g_pins[i].x, 0.f, g_pins[i].z }; float p[2] = { 0, 0 };
+            const float world[3] = { g_pins[i].x - frameX, 0.f, g_pins[i].z - frameZ }; float p[2] = { 0, 0 };
             g_project(cameraObject, p, world, viewport);
             if (!(p[0] >= 0 && p[1] >= 0 && p[0] <= vw && p[1] <= vh)) continue;
             DrawMarker(canvas, p[0] + tx + ox, p[1] + ty + oy, g_pins[i].kind);
@@ -2239,10 +2241,28 @@ static void FogProbe(float wx, float wz, char* answer, size_t cap)
     std::snprintf(answer, cap, "OK FOGPROBE details in Z:\\tmp\\gdc-fogprobe.txt\n");
 }
 
+// the pins are world coordinates, the map's camera counts in the coordinates of the region the map shows (the player's region): every 1.5 s the offset of that region is read (the pins moved when the
+// character crossed into another region, test127). In a region with offset 0 (Devil's Crossing) nothing changes.
+static void PinFrameTick()
+{
+    if (!g_drawPins.load(std::memory_order_relaxed)) return;
+    static ULONGLONG last = 0; const ULONGLONG now = GetTickCount64();
+    if (now - last < 1500) return;
+    last = now;
+    NavApi& api = Api(); if (!api.ok) return;
+    void* player = NavFindPlayer(); if (!player) return;
+    void* region = SafeRegionOf(player); if (!Readable(region)) return;
+    const int* off = api.offset(region); int o[3] = {0, 0, 0};
+    if (!off || !ReadMem(off, o, 12)) return;
+    if (static_cast<float>(o[0]) != g_pinFrameX.load() || static_cast<float>(o[2]) != g_pinFrameZ.load()) Log("pins: the map shows a region with offset %d %d", o[0], o[2]);
+    g_pinFrameX.store(static_cast<float>(o[0])); g_pinFrameZ.store(static_cast<float>(o[2]));
+}
+
 // called every ~50 ms from the server loop
 static void HoverTick()
 {
     ForceTick();
+    PinFrameTick();
     NavTick();
     if (g_miniKeyOn.load(std::memory_order_relaxed))
     {
