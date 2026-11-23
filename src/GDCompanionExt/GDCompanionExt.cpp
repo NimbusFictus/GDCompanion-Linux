@@ -1861,6 +1861,75 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     DrawMarker(canvas, sx, sy, 7);   // the player
 }
 
+
+// ---- Fog of war probe (research for the outline map): reads the player's region fog object and writes what it finds to Z:\tmp\gdc-fogprobe.txt. Changes nothing in the game. ----
+static void FogProbe(float wx, float wz, char* answer, size_t cap)
+{
+    HMODULE engine = GetModuleHandleA("Engine.dll");
+    FILE* out = std::fopen("Z:\\tmp\\gdc-fogprobe.txt", "w");
+    if (!engine || !out) { std::snprintf(answer, cap, "ERROR NO_ENGINE_OR_FILE\n"); if (out) std::fclose(out); return; }
+    auto fail = [&](const char* why) { std::fprintf(out, "STOP: %s\n", why); std::fclose(out); std::snprintf(answer, cap, "ERROR FOGPROBE %s (details in Z:\\tmp\\gdc-fogprobe.txt)\n", why); };
+    typedef void* (__fastcall* FogOfRegionFn)(void*, bool);
+    typedef int   (__fastcall* SizeFn)(void*);
+    typedef unsigned char* (__fastcall* DataFn)(void*);
+    typedef bool  (__fastcall* InFogFn)(void*, const float*);
+    FogOfRegionFn getFog = reinterpret_cast<FogOfRegionFn>(GetProcAddress(engine, "?GetFogOfWar@Region@GAME@@QEAAPEAVFogOfWar@2@_N@Z"));
+    SizeFn xs = reinterpret_cast<SizeFn>(GetProcAddress(engine, "?GetXSize@FogOfWar@GAME@@QEBAHXZ")), ys = reinterpret_cast<SizeFn>(GetProcAddress(engine, "?GetYSize@FogOfWar@GAME@@QEBAHXZ"));
+    DataFn getData = reinterpret_cast<DataFn>(GetProcAddress(engine, "?GetData@FogOfWar@GAME@@QEAAPEAEXZ"));
+    InFogFn inFog = reinterpret_cast<InFogFn>(GetProcAddress(engine, "?IsInFog@FogOfWar@GAME@@QEBA_NAEBVVec3@2@@Z"));
+    if (!getFog || !xs || !ys || !getData || !inFog) return fail("exports missing");
+    NavApi& api = Api(); if (!api.ok) return fail("navigation API missing");
+    void* player = NavFindPlayer(); if (!player) return fail("no player found");
+    void* region = SafeRegionOf(player); if (!Readable(region)) return fail("no region");
+    int o[3] = {0, 0, 0}; const int* off = api.offset(region); if (off) ReadMem(off, o, 12);
+    std::fprintf(out, "player world %.2f %.2f, region offset %d %d %d, region %p\n", wx, wz, o[0], o[1], o[2], region);
+    for (int pass = 0; pass < 2; ++pass)
+    {
+        void* fog = getFog(region, pass == 1);
+        std::fprintf(out, "GetFogOfWar(region, create=%d) -> %p\n", pass, fog);
+        if (!Readable(fog)) continue;
+        const int nx = xs(fog), ny = ys(fog); unsigned char* data = getData(fog);
+        float kScale = 0, kInv = 0, kVis = 0;
+        { const void* a = reinterpret_cast<const void*>(GetProcAddress(engine, "?kScale@FogOfWar@GAME@@2MB")); if (a) ReadMem(a, &kScale, 4); a = reinterpret_cast<const void*>(GetProcAddress(engine, "?kInvScale@FogOfWar@GAME@@2MB")); if (a) ReadMem(a, &kInv, 4); a = reinterpret_cast<const void*>(GetProcAddress(engine, "?kVisibleRange@FogOfWar@GAME@@2MB")); if (a) ReadMem(a, &kVis, 4); }
+        std::fprintf(out, "size %d x %d, data %p, kScale %.4f kInvScale %.4f kVisibleRange %.3f\n", nx, ny, data, kScale, kInv, kVis);
+        if (nx > 0 && ny > 0 && nx <= 4096 && ny <= 4096 && Readable(data) && Readable(data + (size_t)nx * ny - 1))
+        {
+            unsigned hist[256] = {0}; const size_t total = (size_t)nx * ny;
+            for (size_t i = 0; i < total; ++i) ++hist[data[i]];
+            std::fprintf(out, "data bytes %zu, histogram of byte values (nonzero):", total);
+            for (int v = 0; v < 256; ++v) if (hist[v]) std::fprintf(out, " %d:%u", v, hist[v]);
+            std::fprintf(out, "\nwhole array, 1 char per block (0 = all bytes 0, # = all nonzero, + = mixed), at most 128 columns:\n");
+            const int bx = nx > 128 ? (nx + 127) / 128 : 1, by = bx;
+            for (int y0 = 0; y0 < ny; y0 += by)
+            {
+                for (int x0 = 0; x0 < nx; x0 += bx)
+                {
+                    int nz = 0, cnt = 0;
+                    for (int y = y0; y < y0 + by && y < ny; ++y) for (int x = x0; x < x0 + bx && x < nx; ++x) { ++cnt; if (data[(size_t)y * nx + x]) ++nz; }
+                    std::fputc(nz == 0 ? '0' : nz == cnt ? '#' : '+', out);
+                }
+                std::fputc('\n', out);
+            }
+        }
+        // the game's own question: IsInFog at points around the player (region-relative position), 61 x 61 points, 2 units apart; '#' = in fog, '.' = explored, 'P' = the player's point
+        std::fprintf(out, "IsInFog around the player (region-relative %.2f %.2f; rows = z from -60 to +60, columns = x from -60 to +60, step 2):\n", wx - o[0], wz - o[2]);
+        int fogCount = 0, clearCount = 0;
+        for (int iz = 30; iz >= -30; --iz)
+        {
+            for (int ix = -30; ix <= 30; ++ix)
+            {
+                float v[3] = { wx - o[0] + ix * 2.f, 0.f, wz - o[2] + iz * 2.f };
+                const bool f = inFog(fog, v); if (f) ++fogCount; else ++clearCount;
+                std::fputc(ix == 0 && iz == 0 ? 'P' : (f ? '#' : '.'), out);
+            }
+            std::fputc('\n', out);
+        }
+        std::fprintf(out, "points in fog %d, explored %d\n", fogCount, clearCount);
+    }
+    std::fclose(out);
+    std::snprintf(answer, cap, "OK FOGPROBE details in Z:\\tmp\\gdc-fogprobe.txt\n");
+}
+
 // called every ~50 ms from the server loop
 static void HoverTick()
 {
@@ -2096,6 +2165,12 @@ static void Handle(SOCKET client, char* line)
         float x = 0, z = 0;
         if (std::sscanf(line + 9, "%f %f", &x, &z) != 2) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVPROBE <x> <z>)\n");
         else NavProbe(x, z, answer, sizeof(answer));
+    }
+    else if (!std::strncmp(line, "FOGPROBE ", 9))
+    {   // FOGPROBE <world x> <world z>: reads the fog of war of the player's region into Z:\tmp\gdc-fogprobe.txt (research, changes nothing)
+        float x = 0, z = 0;
+        if (std::sscanf(line + 9, "%f %f", &x, &z) != 2) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (FOGPROBE <x> <z>)\n");
+        else FogProbe(x, z, answer, sizeof(answer));
     }
     else if (!std::strncmp(line, "MAPOUT ", 7))
     {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key

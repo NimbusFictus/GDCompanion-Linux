@@ -562,6 +562,7 @@
                     <TextBlock Text="Reads the game's walkable/blocked grid around your character and writes what it finds to /tmp/gdc-navprobe.txt and the level's navigation mesh to /tmp/gdc-navdata.bin. Changes nothing in the game. Load a character, stand somewhere, press the button, then copy both files to the upload inbox." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
                     <StackPanel Orientation="Horizontal" Spacing="12">
                       <Button Classes="secondary" Content="Run probe" Click="RunWalkabilityProbe" IsEnabled="{Binding IsConnected}"/>
+                      <Button Classes="secondary" Content="Fog of war probe" Click="RunFogProbe" IsEnabled="{Binding IsConnected}" ToolTip.Tip="Writes what the game knows about explored and unexplored areas around your character into /tmp/gdc-fogprobe.txt"/>
                       <Button Classes="secondary" Content="List objects within 25 units" Click="ListNearbyObjects" IsEnabled="{Binding IsConnected}" ToolTip.Tip="Writes the class, position and size of every object around your character into /tmp/gdc-navobj.txt"/>
                     </StackPanel>
                     <TextBlock x:Name="WalkabilityStatusText" TextWrapping="Wrap" Margin="0,8,0,0"/>

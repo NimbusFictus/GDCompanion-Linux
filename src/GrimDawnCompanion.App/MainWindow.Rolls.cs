@@ -92,6 +92,18 @@ public partial class MainWindow
         catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message; }
     }
 
+    private async void RunFogProbe(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            WalkabilityStatusText.Text = "Reading …";
+            var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
+            var answer = await _bridge.ProbeFogOfWarAsync(AppContext.BaseDirectory, position.X, position.Z, _lifetime.Token);
+            WalkabilityStatusText.Text = answer + "\nCopy /tmp/gdc-fogprobe.txt to the upload inbox.";
+        }
+        catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message + "\nIf the game module wrote details they are in /tmp/gdc-fogprobe.txt: copy it to the upload inbox."; }
+    }
+
     private async void RunWalkabilityProbe(object sender, RoutedEventArgs e)
     {
         try

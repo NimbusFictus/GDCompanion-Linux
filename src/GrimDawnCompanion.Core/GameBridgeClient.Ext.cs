@@ -170,6 +170,17 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    /// <summary>Research probe: the module reads the fog of war of the player's region and writes it as text to /tmp/gdc-fogprobe.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
+    public async Task<string> ProbeFogOfWarAsync(string appDirectory, double x, double z, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        string F(double v) => v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+        var answer = await ExtCommandAsync($"FOGPROBE {F(x)} {F(z)}", cancellationToken, 60);
+        if (!answer.StartsWith("OK FOGPROBE", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>Outline map as third mode of the N key: the level's walkable areas drawn as lines instead of the minimap (opacity 0.1 to 1, pixels per world unit 1 to 20, radius 20 to 150 world units).</summary>
     public async Task<string> SetOutlineMapAsync(string appDirectory, bool enabled, double opacity, double scale, double radius, double? playerX = null, double? playerZ = null, CancellationToken cancellationToken = default)
     {
