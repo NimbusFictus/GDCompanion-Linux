@@ -15,14 +15,16 @@ public partial class MainWindow
     {
         "AssistInvincibleBox", "AssistEnergyBox", "AssistCooldownBox", "AssistSpeedBox", "PetsInvincibleBox", "PerfectRollsBox", "OutlineBox", "OutlineContainersBox", "OutlineBreakablesBox",
         "MinimapKeyBox", "OutlineMapBox", "OutlineFullBox", "OutlineFogBox", "OutlineGlowBox", "ObsDecorationsBox", "ObsBreakablesBox", "ObsScriptedBox", "ObsLargeMonstersBox", "MapPinsBox", "MapPinsMiniBox",
+        "PinArrowsBox", "PinShowSpawnBox", "PinShowRegularBox", "PinShowHeroBox", "PinShowChampionBox", "PinShowBossBox", "PinShowShrineBox", "PinShowLoreBox", "PinShowRiftBox",
     };
     internal static readonly string[] ProfileSliders =
     {
-        "AssistSpeedSlider", "BigMapAlphaSlider", "MapAlphaSlider", "MinimapZoomSlider", "MinimapSizeSlider", "OutlineAlphaSlider", "OutlineScaleSlider", "OutlineRadiusSlider", "OutlineWidthSlider",
+        "AssistSpeedSlider", "BigMapAlphaSlider", "MapAlphaSlider", "MinimapZoomSlider", "MinimapSizeSlider", "OutlineAlphaSlider", "OutlineScaleSlider", "OutlineRadiusSlider", "OutlineWidthSlider", "PinSizeSlider",
     };
     internal static readonly string[] ProfileLists =
     {
         "OutlineColorBox", "ObsColorDecorationsBox", "ObsColorBreakablesBox", "ObsColorScriptedBox", "ObsColorSetPiecesBox", "MapPinNamesBox",
+        "PinColorSpawnBox", "PinColorRegularBox", "PinColorHeroBox", "PinColorChampionBox", "PinColorBossBox", "PinColorShrineBox", "PinColorLoreBox", "PinColorRiftBox",
     };
     internal const string ProfileRadarKey = "RadarOn";
 
@@ -82,6 +84,7 @@ public partial class MainWindow
                 }
                 if ((values.ContainsKey("MapPinsBox") || values.ContainsKey("MapPinsMiniBox")) && ((MapPinsBox.IsChecked == true) != pinsBefore || (MapPinsMiniBox.IsChecked == true) != pinsMiniBefore)) { await MapDrawChangedAsync(); steps.Add("pins on the big map"); }
                 else if (values.ContainsKey("MapPinNamesBox") && (MapPinsBox.IsChecked == true || MapPinsMiniBox.IsChecked == true)) { try { await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); steps.Add("pin names"); } catch (Exception) { } }
+                if (values.ContainsKey("PinSizeSlider") && PinsOnAnyMap) { try { await SendPinLookAsync(); steps.Add("pin look"); } catch (Exception) { } }
                 if (PetsInvincibleBox.IsChecked == true != petsBefore && values.ContainsKey("PetsInvincibleBox")) { await TogglePetsInvincibleAsync(); steps.Add("pets"); }
                 if (PerfectRollsBox.IsChecked == true != rollsBefore && values.ContainsKey("PerfectRollsBox")) { await TogglePerfectRollsAsync(); steps.Add("perfect rolls"); }
                 if (OutlineBox.IsChecked == true != outlineBefore && values.ContainsKey("OutlineBox")) { await ToggleOutlineAsync(); steps.Add("object outline"); }
@@ -105,15 +108,90 @@ public partial class MainWindow
         bool _connectedAndLive() => _viewModel.IsConnected && !_shutdownStarted;
     }
 
-    /// <summary>Called when a new character shows up in the assist status: applies the startup profile (once per character) and any profile that was waiting.</summary>
+    private string? _currentCharacter;   // the loaded character's name (read from the game when a character shows up)
+
+    /// <summary>Called when a new character shows up in the assist status: finds out which character it is, and applies the profile of that character, or the startup profile (once per character), or a profile that was waiting.</summary>
     private void ProfileCharacterLoaded(uint playerId)
     {
         if (playerId == 0 || playerId == _profileAppliedPlayer) return;
         _profileAppliedPlayer = playerId;
-        var name = _profilePending ?? (_settings.ApplyStartupProfile ? _settings.StartupProfile : null);
+        Dispatcher.UIThread.Post(() => { _ = ResolveCharacterAndApplyAsync(); }, DispatcherPriority.Background);
+    }
+
+    private async Task ResolveCharacterAndApplyAsync()
+    {
+        _currentCharacter = null;
+        try { if (_bridge.SupportsPersistentBookmarks) _currentCharacter = (await _bridge.ReadBookmarkLocationAsync(_lifetime.Token)).Location.CharacterName; }
+        catch (Exception) { }
+        SettingsProfileCharacterUi();
+        string? name = _profilePending; var automatic = name is null;
+        if (name is null && _currentCharacter is not null && _settings.CharacterProfiles.TryGetValue(_currentCharacter, out var forCharacter) && _settings.SettingsProfiles.ContainsKey(forCharacter)) name = forCharacter;
+        if (name is null && _settings.ApplyStartupProfile) name = _settings.StartupProfile;
         if (string.IsNullOrEmpty(name)) return;
-        var automatic = _profilePending is null;
-        Dispatcher.UIThread.Post(() => { _ = ApplyProfileAsync(name, automatic); }, DispatcherPriority.Background);
+        await ApplyProfileAsync(name, automatic);
+    }
+
+    private void SettingsProfileCharacterUi()
+    {
+        if (SettingsProfileCharText is null || SettingsProfileCharBox is null) return;
+        var selected = SettingsProfileListBox?.SelectedItem as string;
+        SettingsProfileCharText.Text = _currentCharacter is null ? "Loaded character: unknown (connect to the game and load a character)." : $"Loaded character: {_currentCharacter}" +
+            (_settings.CharacterProfiles.TryGetValue(_currentCharacter, out var own) ? $" (profile \"{own}\" is applied when it is loaded)" : "");
+        SettingsProfileCharBox.IsEnabled = _currentCharacter is not null && selected is not null;
+        _profileApplying = true;
+        try { SettingsProfileCharBox.IsChecked = _currentCharacter is not null && selected is not null && _settings.CharacterProfiles.TryGetValue(_currentCharacter, out var p) && string.Equals(p, selected, StringComparison.Ordinal); }
+        finally { _profileApplying = false; }
+    }
+
+    private async void SettingsProfileCharChanged(object sender, RoutedEventArgs e)
+    {
+        if (_profileApplying || _currentCharacter is null || SettingsProfileListBox.SelectedItem is not string name) return;
+        if (SettingsProfileCharBox.IsChecked == true) _settings.CharacterProfiles[_currentCharacter] = name; else if (_settings.CharacterProfiles.TryGetValue(_currentCharacter, out var own) && own == name) _settings.CharacterProfiles.Remove(_currentCharacter);
+        try { await _settings.SaveAsync(); SettingsProfileStatusText.Text = SettingsProfileCharBox.IsChecked == true ? $"\"{name}\" is applied whenever {_currentCharacter} is loaded." : $"No profile is applied automatically for {_currentCharacter} any more."; }
+        catch (Exception ex) { SettingsProfileStatusText.Text = "Not saved: " + ex.Message; }
+        SettingsProfileCharacterUi();
+    }
+
+    // ---- export and import of one profile as a file (1.29) ----
+
+    private static HashSet<string> ProfileKnownKeys() => ProfileCheckBoxes.Concat(ProfileSliders).Concat(ProfileLists).Append(ProfileRadarKey).ToHashSet(StringComparer.Ordinal);
+
+    private async void SettingsProfileExport(object sender, RoutedEventArgs e)
+    {
+        if (SettingsProfileListBox.SelectedItem is not string name || !_settings.SettingsProfiles.TryGetValue(name, out var values)) { SettingsProfileStatusText.Text = "Choose a profile first."; return; }
+        var safe = new string(name.Select(c => char.IsLetterOrDigit(c) || c is '-' or '_' ? c : '_').ToArray());
+        var file = await StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Export settings profile", SuggestedFileName = safe + ".gdc-settings.json", DefaultExtension = "json",
+            FileTypeChoices = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Settings profile") { Patterns = new[] { "*.json" } } },
+        });
+        if (file is null) return;
+        try { await File.WriteAllTextAsync(file.Path.LocalPath, SettingsProfileFile.Serialize(name, values)); SettingsProfileStatusText.Text = $"Exported \"{name}\" to {file.Path.LocalPath}."; }
+        catch (Exception ex) { SettingsProfileStatusText.Text = "The profile could not be written: " + ex.Message; }
+    }
+
+    private async void SettingsProfileImport(object sender, RoutedEventArgs e)
+    {
+        var files = await StorageProvider.OpenFilePickerAsync(new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = "Import settings profile", AllowMultiple = false,
+            FileTypeFilter = new[] { new Avalonia.Platform.Storage.FilePickerFileType("Settings profile") { Patterns = new[] { "*.json" } } },
+        });
+        if (files.Count == 0) return;
+        try
+        {
+            var path = files[0].Path.LocalPath;
+            if (new FileInfo(path).Length > SettingsProfileFile.MaxBytes) { SettingsProfileStatusText.Text = "The file is too large for a settings profile."; return; }
+            var json = await File.ReadAllTextAsync(path);
+            if (!SettingsProfileFile.TryParse(json, ProfileKnownKeys(), out var name, out var values, out var dropped, out var error)) { SettingsProfileStatusText.Text = "Not imported: " + error; return; }
+            var baseName = name; var n = 2;
+            while (_settings.SettingsProfiles.Keys.Any(k => string.Equals(k, name, StringComparison.OrdinalIgnoreCase))) name = $"{baseName} ({n++})";
+            _settings.SettingsProfiles[name] = values;
+            await _settings.SaveAsync();
+            SettingsRefreshProfileList(name);
+            SettingsProfileStatusText.Text = $"Imported \"{name}\" with {values.Count} settings" + (dropped > 0 ? $" ({dropped} entries of the file are not known to this version and were left out)." : ".") + " Nothing is switched on until you load it.";
+        }
+        catch (Exception ex) { SettingsProfileStatusText.Text = "Not imported: " + ex.Message; }
     }
 
     // ---- the Profiles tab ----
@@ -137,6 +215,7 @@ public partial class MainWindow
         finally { _profileApplying = false; }
         SettingsProfileStartupBox.IsEnabled = name is not null;
         if (name is not null && SettingsProfileNameBox is not null && string.IsNullOrWhiteSpace(SettingsProfileNameBox.Text)) SettingsProfileNameBox.Text = name;
+        SettingsProfileCharacterUi();
     }
 
     private async void SettingsSaveProfile(object sender, RoutedEventArgs e)

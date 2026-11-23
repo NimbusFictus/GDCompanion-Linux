@@ -21,6 +21,8 @@ internal sealed class AppSettings
     public List<string> AutoLoadPlugins { get; set; } = new();
     /// <summary>Saved settings profiles (Settings > Profiles): profile name -> value of every remembered control (check box 0 or 1, slider value, list index), keyed by the control's name.</summary>
     public Dictionary<string, Dictionary<string, double>> SettingsProfiles { get; set; } = new();
+    /// <summary>Character name -> the settings profile applied whenever that character is loaded (Settings > Profiles).</summary>
+    public Dictionary<string, string> CharacterProfiles { get; set; } = new();
     /// <summary>The profile that is applied when a character is loaded, if ApplyStartupProfile is ticked.</summary>
     public string? StartupProfile { get; set; }
     public bool ApplyStartupProfile { get; set; }
@@ -36,6 +38,8 @@ internal sealed class AppSettings
                 var loaded = JsonSerializer.Deserialize<AppSettings>(await File.ReadAllTextAsync(PathName)) ?? new();
                 loaded.AutoLoadPlugins ??= new();   // "AutoLoadPlugins": null in the file must not crash later
                 loaded.AutoLoadPlugins.RemoveAll(x => x is null);
+                loaded.CharacterProfiles ??= new();
+                foreach (var key in loaded.CharacterProfiles.Where(kv => kv.Value is null || kv.Key is null).Select(kv => kv.Key).ToList()) loaded.CharacterProfiles.Remove(key ?? "");
                 loaded.SettingsProfiles ??= new();   // null or damaged entries must not crash the Profiles tab
                 foreach (var key in loaded.SettingsProfiles.Where(kv => kv.Value is null || kv.Key is null).Select(kv => kv.Key).ToList()) loaded.SettingsProfiles.Remove(key ?? "");
                 loaded.TableLayouts ??= new();

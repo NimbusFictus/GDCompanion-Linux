@@ -437,7 +437,8 @@ static std::atomic<bool> g_drawPins{false}, g_drawCross{false};
 static std::atomic<bool> g_pinsMini{false};   // the pins also on the minimap of the N modes (1 and 2) and on the outline map (3)
 struct Pin { float x, z; int kind; char name[40]; };
 static std::atomic<float> g_pinFrameX{0.f}, g_pinFrameZ{0.f};   // offset of the region the map shows: the map's camera counts in the region's own coordinates, the pins come in world coordinates
-static Pin g_pins[800];
+static const int kMaxPins = 3000;
+static Pin g_pins[kMaxPins];
 static int g_pinCount = 0;
 static SRWLOCK g_pinLock = SRWLOCK_INIT;
 struct MapStat { void* map; unsigned long long calls; float offset[2]; float trans[2]; int vw, vh, camera; float origin[2], extent[2]; };
@@ -530,14 +531,30 @@ static bool MouseInCanvas(void* canvas, float* mx, float* my)
     return true;
 }
 
-static void DrawMarker(void* canvas, float x, float y, int kind)
+static const float kLinePresets[7][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.80f, 0.62f, 1.0f}, {1.0f, 0.72f, 0.35f} };   // ice blue, white, gold, green, red, violet, orange
+static const int kPinKinds = 12;   // 0 spawn area, 1 regular, 2 hero, 4 champion, 7 boss or quest, 8 devotion shrine, 10 lore note, 11 rift gate (3, 5, 6 and 9 are free)
+static std::atomic<bool> g_kindShow[kPinKinds] = { {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true} };
+static std::atomic<int> g_kindColor[kPinKinds] = { {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1} };   // -1 = the kind's own colour, else a preset of kLinePresets
+static std::atomic<float> g_pinSize{1.f};
+static std::atomic<bool> g_pinArrows{true};
+static bool PinShown(int kind) { return kind < 0 || kind >= kPinKinds || g_kindShow[kind].load(std::memory_order_relaxed); }
+static const float* PinColor(int kind)
 {
-    static const float colors[][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.15f,1.f} };
-    static const float outline[4] = { .03f, .067f, .114f, 1.f };
-    const float outer[4] = { x - 5, y - 5, 10, 10 }, inner[4] = { x - 3, y - 3, 6, 6 };
-    g_rect(canvas, outer, outline); g_rect(canvas, inner, colors[kind < 0 || kind > 7 ? 1 : kind]);
+    static const float c[kPinKinds][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.1f,1.f},
+                                           {1.f,.92f,.45f,1.f}, {.9f,.6f,.3f,1.f}, {.55f,.80f,1.f,1.f}, {.80f,.55f,1.f,1.f} };
+    const int k = kind < 0 || kind >= kPinKinds ? 1 : kind;
+    const int o = g_kindColor[k].load(std::memory_order_relaxed);
+    static float custom[kPinKinds][4];
+    if (o >= 0 && o < 7) { for (int i = 0; i < 3; ++i) custom[k][i] = kLinePresets[o][i]; custom[k][3] = 1.f; return custom[k]; }
+    return c[k];
 }
-static const float* PinColor(int kind) { static const float c[][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.1f,1.f} }; return c[kind < 0 || kind > 7 ? 1 : kind]; }
+static void DrawMarker(void* canvas, float x, float y, int kind, float scale = 1.f)
+{
+    static const float outline[4] = { .03f, .067f, .114f, 1.f };
+    const float h = 5.f * scale, hi = 3.f * scale;
+    const float outer[4] = { x - h, y - h, 2 * h, 2 * h }, inner[4] = { x - hi, y - hi, 2 * hi, 2 * hi };
+    g_rect(canvas, outer, outline); g_rect(canvas, inner, PinColor(kind));
+}
 
 // Opacity of the BIG map: the map widget keeps the opacity it draws its picture with at +0x1B70 (the colour {1,1,1,alpha} of the final quad, read in the render function at RVA 0x176EB5).
 // The minimap gets its value from the HUD (see MAPALPHA below), the big map keeps 1.0; while a value below 1 is set it is written into the big map widget before every draw.
@@ -549,7 +566,6 @@ static std::atomic<float> g_bigAlpha{1.0f};
 // update and just before the drawing: base * factor. A bigger number shows more of the world. The key is only watched while MINIMAP switched it on.
 static std::atomic<int> g_miniMode{1};
 static std::atomic<bool> g_outlineEnabled{false};                 // mode 3 (outline map) takes part in the N cycle
-static const float kLinePresets[7][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.80f, 0.62f, 1.0f}, {1.0f, 0.72f, 0.35f} };   // ice blue, white, gold, green, red, violet, orange
 static std::atomic<int> g_obsColor[4] = { {6}, {6}, {6}, {5} };   // colour preset of the obstacle boxes: decorations (1), breakables and containers (2), scripted objects (8), set pieces (16)
 static std::atomic<bool> g_outFull{false};   // the outline map fills the whole screen (slower) instead of a circle of the chosen radius around the character
 static std::atomic<int> g_drawnLines{0};   // lines the last frame of the outline map sent to the game (for the log)
@@ -639,15 +655,17 @@ static void DrawPinsOnMap(void* canvas, const void* cameraObject, const void* vi
     const float frameX = g_pinFrameX.load(std::memory_order_relaxed), frameZ = g_pinFrameZ.load(std::memory_order_relaxed);
     float charWidth = 0.f; { int cW = 0, cH = 0; if (nameMode != 0 && CanvasSize(canvas, &cW, &cH)) charWidth = 0.0102f * cH; }
     const float mapLeft = left, mapRight = left + vw, radius = (vw < vh ? vw : vh) * 0.5f;
+    const float pinScale = g_pinSize.load(std::memory_order_relaxed);
     AcquireSRWLockShared(&g_pinLock);
     for (int i = 0; i < g_pinCount; ++i)
     {
+        if (!PinShown(g_pins[i].kind)) continue;
         const float world[3] = { g_pins[i].x - frameX, 0.f, g_pins[i].z - frameZ }; float p[2] = { 0, 0 };
         g_project(cameraObject, p, world, viewport);
         if (!(p[0] >= 0 && p[1] >= 0 && p[0] <= vw && p[1] <= vh)) continue;
         if (circular) { const float dx = p[0] - vw * 0.5f, dy = p[1] - vh * 0.5f; if (dx * dx + dy * dy > radius * radius) continue; }
         const float sx = p[0] + left, sy = p[1] + top;
-        DrawMarker(canvas, sx, sy, g_pins[i].kind);
+        DrawMarker(canvas, sx, sy, g_pins[i].kind, pinScale);
         g_drawn++;
         if (nameMode != 0 && g_textOk && g_pins[i].name[0])
         {
@@ -2191,15 +2209,25 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         float mx = -1e6f, my = -1e6f; bool haveMouse = false;
         if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
         const float fx = centreIsWorld ? 0.f : g_pinFrameX.load(std::memory_order_relaxed), fz = centreIsWorld ? 0.f : g_pinFrameZ.load(std::memory_order_relaxed);
-        int hovered = 0; const float charWidth = 0.0102f * H;
+        int hovered = 0; const float charWidth = 0.0102f * H; const float pinScale = g_pinSize.load(std::memory_order_relaxed);
+        const bool arrows = g_pinArrows.load(std::memory_order_relaxed); if (arrows) TextInit();
+        int arrowPin[6]; float arrowDist[6]; int arrowCount = 0;   // the nearest pins that are not on the map (arrows at its edge)
         AcquireSRWLockShared(&g_pinLock);
         for (int i = 0; i < g_pinCount; ++i)
         {
+            if (!PinShown(g_pins[i].kind)) continue;
             const float ax = g_pins[i].x - fx - cx, az = g_pins[i].z - fz - cz;
-            if (ax * ax + az * az > r2) continue;
             const float px = sx + ex[0] * ax + ez[0] * az, py = sy + ex[1] * ax + ez[1] * az;
-            if (px < 0 || py < 0 || px > W || py > H) continue;
-            DrawMarker(canvas, px, py, g_pins[i].kind);
+            if (ax * ax + az * az > r2 || px < 0 || py < 0 || px > W || py > H)
+            {
+                if (arrows)
+                {   // keep the six nearest, sorted
+                    const float d2 = ax * ax + az * az; int at = arrowCount < 6 ? arrowCount++ : (d2 < arrowDist[5] ? 5 : -1);
+                    if (at >= 0) { arrowPin[at] = i; arrowDist[at] = d2; while (at > 0 && arrowDist[at] < arrowDist[at - 1]) { const float td = arrowDist[at]; arrowDist[at] = arrowDist[at - 1]; arrowDist[at - 1] = td; const int ti = arrowPin[at]; arrowPin[at] = arrowPin[at - 1]; arrowPin[at - 1] = ti; --at; } }
+                }
+                continue;
+            }
+            DrawMarker(canvas, px, py, g_pins[i].kind, pinScale);
             if (nameMode != 0 && g_textOk && g_pins[i].name[0])
             {
                 const float dx = px - mx, dy = py - my;
@@ -2210,6 +2238,41 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
                     g_text(canvas, tx0, static_cast<int>(py) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
                     if (nameMode == 1 && ++hovered >= 8) break;
                 }
+            }
+        }
+        // arrows: at the edge of the circle (or of the screen with the full screen map) a short arrow points to each of the nearest pins that are not on the map, with the distance in world units next to it
+        for (int a = 0; a < arrowCount; ++a)
+        {
+            const Pin& pn = g_pins[arrowPin[a]];
+            const float ax = pn.x - fx - cx, az = pn.z - fz - cz, dist = std::sqrt(arrowDist[a]);
+            if (!(dist > 1e-3f)) continue;
+            float ux = ex[0] * ax + ez[0] * az, uy = ex[1] * ax + ez[1] * az; const float ul = std::sqrt(ux * ux + uy * uy);
+            if (!(ul > 1e-3f)) continue;
+            ux /= ul; uy /= ul;
+            float tipX, tipY;
+            if (g_outFull.load(std::memory_order_relaxed))
+            {   // along the ray from the centre to the edge of the screen (36 pixels in)
+                const float m = 36.f; float t = 1e9f;
+                if (ux > 1e-4f) t = std::fmin(t, (W - m - sx) / ux); else if (ux < -1e-4f) t = std::fmin(t, (m - sx) / ux);
+                if (uy > 1e-4f) t = std::fmin(t, (H - m - sy) / uy); else if (uy < -1e-4f) t = std::fmin(t, (m - sy) / uy);
+                tipX = sx + ux * t; tipY = sy + uy * t;
+            }
+            else
+            {   // on the circle of the chosen radius (a little inside it)
+                const float wr = g_outRadius.load(std::memory_order_relaxed) * 0.93f, wx = ax / dist * wr, wz = az / dist * wr;
+                tipX = sx + ex[0] * wx + ez[0] * wz; tipY = sy + ex[1] * wx + ez[1] * wz;
+            }
+            const float* pc = PinColor(pn.kind); const float col[4] = { pc[0], pc[1], pc[2], 1.f };
+            const float tail[2] = { tipX - ux * 24.f, tipY - uy * 24.f }, tip[2] = { tipX, tipY };
+            line(canvas, tail, tip, col);
+            const float l1[2] = { tipX - ux * 11.f - uy * 6.f, tipY - uy * 11.f + ux * 6.f }, l2[2] = { tipX - ux * 11.f + uy * 6.f, tipY - uy * 11.f - ux * 6.f };
+            line(canvas, tip, l1, col); line(canvas, tip, l2, col);
+            const float t2[2] = { tipX - ux * 24.f + 1.f, tipY - uy * 24.f }, tp2[2] = { tipX + 1.f, tipY }; line(canvas, t2, tp2, col);   // a second line next to it: two pixels wide
+            if (g_textOk)
+            {
+                char label[16]; std::snprintf(label, sizeof(label), "%d", static_cast<int>(dist + 0.5f));
+                const float lx = tipX - ux * 40.f - 10.f, ly = tipY - uy * 40.f - 8.f;
+                g_text(canvas, static_cast<int>(lx), static_cast<int>(ly), label, &g_textStyle, col, 0);
             }
         }
         ReleaseSRWLockShared(&g_pinLock);
@@ -2406,6 +2469,14 @@ static void Handle(SOCKET client, char* line)
     {   // MAPPINSN 0/1: the pins also on the minimap (N modes 1 and 2) and on the outline map (mode 3)
         g_pinsMini.store(line[9] == '1'); Log("pins on the minimap and outline map: %s", line[9] == '1' ? "on" : "off"); std::snprintf(answer, sizeof(answer), "OK MAPPINSN %c\n", line[9]);
     }
+    else if (!std::strncmp(line, "MAPPINSTYLE ", 12))
+    {   // MAPPINSTYLE <marker size 1..3> <arrows 0/1> then for each of the 12 pin kinds: <shown 0/1> <colour -1..6>
+        float size = 1.f; int arrows = 1; int sh[kPinKinds], co[kPinKinds]; const char* q = line + 12; bool ok = std::sscanf(q, "%f %d%n", &size, &arrows, &sh[0]) >= 2;
+        int used = 0; if (ok) { std::sscanf(q, "%f %d%n", &size, &arrows, &used); q += used; }
+        for (int k = 0; ok && k < kPinKinds; ++k) { int u = 0; if (std::sscanf(q, "%d %d%n", &sh[k], &co[k], &u) < 2 || u <= 0 || co[k] < -1 || co[k] > 6) ok = false; else q += u; }
+        if (!ok || size < 0.5f || size > 4.f) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPPINSTYLE <size> <arrows> 12 x <shown> <colour>)\n");
+        else { g_pinSize.store(size); g_pinArrows.store(arrows != 0); for (int k = 0; k < kPinKinds; ++k) { g_kindShow[k].store(sh[k] != 0); g_kindColor[k].store(co[k]); } Log("pin look: size %.1f arrows %d", size, arrows); std::snprintf(answer, sizeof(answer), "OK MAPPINSTYLE\n"); }
+    }
     else if (!std::strncmp(line, "MAPNAMES ", 9) && line[9] >= '0' && line[9] <= '2')
     {   // MAPNAMES 0/1/2: names of the pins on the big map: off, only next to the mouse pointer, always
         g_pinNameMode.store(line[9] - '0'); Log("pin names: mode %d", line[9] - '0'); std::snprintf(answer, sizeof(answer), "OK MAPNAMES %c\n", line[9]);
@@ -2415,8 +2486,8 @@ static void Handle(SOCKET client, char* line)
         // parse into a local list first (sscanf as before: msvcrt's, so no large float parser is linked in), then take the lock only for the copy:
         // the render thread must never wait for the parsing
         int n = 0; const char* p = line + 8; n = static_cast<int>(std::strtol(p, const_cast<char**>(&p), 10));
-        static Pin tmp[800]; int count = 0;
-        while (*p && count < 800 && count < n)
+        static Pin tmp[kMaxPins]; int count = 0;
+        while (*p && count < kMaxPins && count < n)
         {
             while (*p == ' ' || *p == ';') ++p;
             float x = 0, z = 0; int k = 1; int used = 0;
@@ -2722,7 +2793,7 @@ static DWORD WINAPI Server(LPVOID)
         if (client == INVALID_SOCKET) continue;
         DWORD receiveTimeout = 2000; setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&receiveTimeout), sizeof(receiveTimeout));
         DWORD sendTimeout = 3000; setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sendTimeout), sizeof(sendTimeout));   // a client that never reads (PROBE) cannot stall the single server thread for long
-        static char buffer[65536]; int length = 0;
+        static char buffer[262144]; int length = 0;
         const ULONGLONG deadline = GetTickCount64() + 4000;   // one slow sender cannot hold the server for longer than this
         while (length < static_cast<int>(sizeof(buffer)) - 1 && GetTickCount64() < deadline)
         {

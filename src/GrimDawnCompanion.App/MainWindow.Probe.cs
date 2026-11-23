@@ -62,7 +62,7 @@ public partial class MainWindow
         {
             if (!_viewModel.IsConnected) throw new InvalidOperationException("Connect to the game first.");
             await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || mini || cross || _bigMapAlphaChanged || MinimapKeyBox.IsChecked == true, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing needs it
-            if (pins || mini) { await SyncBigMapPinsAsync(); await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); }
+            if (pins || mini) { await SyncBigMapPinsAsync(); await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); await SendPinLookAsync(); }
             if (pins || mini || cross) { await GameBridgeClient.SetMapDrawAsync(pins, cross, _lifetime.Token); await GameBridgeClient.SetMapPinsMiniAsync(mini, _lifetime.Token); }
             var text = "Pins: big map " + (pins ? "on" : "off") + ", minimap and outline map " + (mini ? "on" : "off") + ", test cross " + (cross ? "on" : "off") + (pins ? ". Open the big map (M)." : ".");
             MapWatchStatusText.Text = text; if (pins || mini) DropPinStatusText.Text = text;
@@ -80,7 +80,11 @@ public partial class MainWindow
     /// <summary>Sends the current monster pins to the module (called when the pins change while drawing is on).</summary>
     private async Task SyncBigMapPinsAsync()
     {
-        await GameBridgeClient.SetMapPinsAsync(_monsterPins.Select(m => (m.WorldX, m.WorldZ, _pinKinds.GetValueOrDefault(m.RecordPath, 0), m.DisplayName)), _lifetime.Token);
+        var all = _monsterPins.Select(m => (X: m.WorldX, Z: m.WorldZ, Kind: _pinKinds.GetValueOrDefault(m.RecordPath, 0), Name: m.DisplayName))
+            .Concat(_collectiblePins.Select(c => (X: c.X, Z: c.Z, Kind: c.Kind, Name: (string?)c.Name))).ToList();
+        var shown = _pinFilter.Length == 0 ? all : all.Where(p => p.Name?.Contains(_pinFilter, StringComparison.CurrentCultureIgnoreCase) == true).ToList();
+        await GameBridgeClient.SetMapPinsAsync(shown, _lifetime.Token);
+        if (PinFilterStatusText is not null) PinFilterStatusText.Text = _pinFilter.Length == 0 ? "" : $"{shown.Count} of {all.Count} pins match \"{_pinFilter}\".";
     }
 
     // the list of pin names changed: send it when the pins are on the big map (otherwise it is sent when they are switched on)

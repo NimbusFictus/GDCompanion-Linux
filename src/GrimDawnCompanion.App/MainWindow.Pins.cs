@@ -21,6 +21,7 @@ public partial class MainWindow
     private void ClearMonsterPins(object sender, RoutedEventArgs e)
     {
         _monsterPins = [];
+        _collectiblePins = [];
         _pinKinds.Clear();
         if ((MapPinsBox?.IsChecked == true || MapPinsMiniBox?.IsChecked == true)) _ = SyncBigMapPinsAsync();
         DropPinStatusText.Text = "Pins cleared. The radar loses them within a few seconds.";
@@ -107,6 +108,7 @@ public partial class MainWindow
             const double radius = 120;
             var near = _monsterLocator.All.Where(p => Math.Abs(p.X - player.X) < radius && Math.Abs(p.Z - player.Z) < radius && Math.Sqrt(Math.Pow(p.X - player.X, 2) + Math.Pow(p.Z - player.Z, 2)) < radius)
                 .DistinctBy(p => (MathF.Round(p.X), MathF.Round(p.Z))).Take(150).ToList();
+            foreach (var p in near) _pinKinds[p.Record] = p.Kind == "Monster" && _viewModel.MonsterClassOf(p.Record) is { } cls ? PinKindFor(cls) : 0;   // the colour kind of what the pin stands for
             _monsterPins = near.Select(p => new WorldMarkerRecord($"near|{p.Record}|{p.X:0.#}|{p.Z:0.#}", "Pinned Monster", p.Record, p.Level, p.X, p.Y, p.Z, null,
                 PinLabelFor(p), null, null, null, p.Kind != "Monster")).ToList();
             _nativeRadarSubmitted = false;

@@ -322,6 +322,16 @@ affixed entries before you spawn them.
 
 Profiles are stored in settings.json in the app's data folder. The radar's quest and point-of-interest filters are remembered by the app anyway.
 
+## Pins on the maps (new, Linux fork)
+
+The pins from **Database > Drop Catalog** can be shown on the big map (M), on the minimap and the outline map (the N modes) and have names:
+
+- **Names:** the list "Names of the pins on the big map" shows a name next to the mouse pointer (default) or next to every pin.
+- **Look:** Navigation > Transparent Map > Pins on the maps sets the marker size, which kinds are shown (spawn areas, regular monsters, heroes, champions, bosses, shrines, lore notes, rift gates) and their colours. Arrows at the edge of the outline map point to the nearest pins that are off the map, with the distance.
+- **Filter:** "Show only pins whose name contains" in the Drop Catalog keeps only the matching pins on the maps.
+- **What my character has not found yet:** the button pins the devotion shrines, rift gates and lore notes that the loaded character does not have (from its save file). One-shot chests are not included.
+- Settings profiles (Settings > Profiles) can be applied automatically for a given character, and exported to or imported from a file.
+
 ## Collection checklist (new, Linux fork)
 
 The **Checklist** (tabs: Blueprints, Devotion Shrines, Lore Notes, One-Shot Chests, Quests, Rift Gates) compares the lore notes of the game (from the item catalog) with the lore notes a saved

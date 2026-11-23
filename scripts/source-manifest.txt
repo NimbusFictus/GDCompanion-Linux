@@ -172,6 +172,8 @@ src/GrimDawnCompanion.App/MainWindow.Probe.cs
 src/GrimDawnCompanion.App/MainWindow.Builds.cs
 src/GrimDawnCompanion.App/MainWindow.Profiles.cs
 src/GrimDawnCompanion.App/MainWindow.SettingsProfiles.cs
+src/GrimDawnCompanion.App/MainWindow.PinLook.cs
+src/GrimDawnCompanion.App/MainWindow.Collectibles.cs
 src/GrimDawnCompanion.App/MainWindow.Rolls.cs
 src/GrimDawnCompanion.App/MainWindow.Tables.cs
 src/GrimDawnCompanion.App/MainWindow.axaml
@@ -194,6 +196,7 @@ src/GrimDawnCompanion.Core/GameBridgeClient.Wine.cs
 src/GrimDawnCompanion.Core/MonsterLocator.cs
 src/GrimDawnCompanion.Core/SetResolver.cs
 src/GrimDawnCompanion.Core/SpawnProfiles.cs
+src/GrimDawnCompanion.Core/SettingsProfileFile.cs
 src/GrimDawnCompanion.Core/WeaponDps.cs
 src/GrimDawnWineHelper/GrimDawnWineHelper.cpp
 src/GrimDawnWineHelper/GrimDawnWineHelper.exe

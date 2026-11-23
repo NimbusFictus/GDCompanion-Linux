@@ -29,6 +29,28 @@ internal static class SettingsProfilesRegressionTests
         await File.WriteAllTextAsync(file, "{\"SettingsProfiles\": {\"Broken\": null, \"Good\": {\"A\": 1}}}");
         var cleaned = await AppSettings.LoadAsync();
         require(!cleaned.SettingsProfiles.ContainsKey("Broken") && cleaned.SettingsProfiles["Good"]["A"] == 1, "settings profiles: a null profile is dropped, the others are kept");
+        // per-character profiles survive a restart, damaged entries are dropped
+        var withChars = await AppSettings.LoadAsync();
+        withChars.SettingsProfiles["Test"] = new() { ["AssistInvincibleBox"] = 1 }; withChars.CharacterProfiles["Hero One"] = "Test";
+        await withChars.SaveAsync();
+        var charsBack = await AppSettings.LoadAsync();
+        require(charsBack.CharacterProfiles.TryGetValue("Hero One", out var forHero) && forHero == "Test", "settings profiles: the profile of a character comes back after a restart");
+        await File.WriteAllTextAsync(file, "{\"CharacterProfiles\": null}");
+        require((await AppSettings.LoadAsync()).CharacterProfiles is { Count: 0 }, "settings profiles: a null character profile list is repaired");
+        await File.WriteAllTextAsync(file, "{\"CharacterProfiles\": {\"A\": null, \"B\": \"x\"}}");
+        var cp = await AppSettings.LoadAsync();
+        require(!cp.CharacterProfiles.ContainsKey("A") && cp.CharacterProfiles["B"] == "x", "settings profiles: a null character profile entry is dropped");
+
+        // export and import files: the format, unknown and hostile content
+        var known = new HashSet<string> { "AssistInvincibleBox", "MinimapZoomSlider" };
+        var text = SettingsProfileFile.Serialize("My profile", new Dictionary<string, double> { ["AssistInvincibleBox"] = 1, ["MinimapZoomSlider"] = 2.5 });
+        require(SettingsProfileFile.TryParse(text, known, out var pn, out var pv, out var dropped, out _) && pn == "My profile" && pv["MinimapZoomSlider"] == 2.5 && dropped == 0, "profile file: an exported profile imports again");
+        require(SettingsProfileFile.TryParse(text.Replace("MinimapZoomSlider", "SomethingNew"), known, out _, out var pv2, out var dropped2, out _) && pv2.Count == 1 && dropped2 == 1, "profile file: unknown settings are dropped, the rest loads");
+        require(!SettingsProfileFile.TryParse("{\"format\":\"other\",\"version\":1,\"name\":\"x\",\"values\":{}}", known, out _, out _, out _, out _), "profile file: a different format is refused");
+        require(!SettingsProfileFile.TryParse("{\"format\":\"gdcompanion-settings-profile\",\"version\":2,\"name\":\"x\",\"values\":{\"AssistInvincibleBox\":1}}", known, out _, out _, out _, out _), "profile file: an unknown version is refused");
+        require(!SettingsProfileFile.TryParse("not json", known, out _, out _, out _, out _) && !SettingsProfileFile.TryParse(new string(' ', 70000), known, out _, out _, out _, out _), "profile file: damaged and oversized files are refused");
+        require(!SettingsProfileFile.TryParse("{\"format\":\"gdcompanion-settings-profile\",\"version\":1,\"name\":\"x\",\"values\":{\"AssistInvincibleBox\":1e300}}", known, out _, out _, out _, out _), "profile file: out-of-range numbers are not accepted");
+        require(SettingsProfileFile.CleanName("..\\..//evil\u0001name") == "....evilname" && SettingsProfileFile.CleanName(new string('a', 100)).Length == 60 && SettingsProfileFile.CleanName("   ") == "", "profile file: a name has no path separators or control characters and at most 60 characters");
         File.Delete(file);
 
         // every remembered control exists in the window, with the type the capture and apply code expect
@@ -47,6 +69,9 @@ internal static class SettingsProfilesRegressionTests
         }
         foreach (var name in new[] { "SettingsProfileListBox", "SettingsProfileNameBox", "SettingsProfileStartupBox", "SettingsProfileAutoBox", "SettingsProfileStatusText" })
             require(byName.ContainsKey(name), $"settings profiles: the Profiles tab has {name}");
+        var pinLook = File.ReadAllText(Path.Combine(app, "MainWindow.PinLook.cs"));
+        require(pinLook.Split("private async void PinLookSelectionChanged", 2)[1].Split("private void PinSizeChanged", 2)[0].Contains("PinSizeSlider is null") && pinLook.Split("private void PinSizeChanged", 2)[1].Split("private DispatcherTimer", 2)[0].Contains("PinSizeValueText is null") && pinLook.Split("private void PinFilterChanged", 2)[1].Split("private async void PinFilterCommit", 2)[0].Contains("PinFilterBox is null"),
+            "pin look: the lists, the slider and the filter ignore events while the window is still being built");
         // loading must set the controls and then run the same code as a click, one step after the other (and only for a connected game with a loaded character)
         require(code.Contains("await ApplyMinimapModesAsync()") && code.Contains("await TogglePerfectRollsAsync()") && code.Contains("await ChangeGameplayAssistsAsync(") && code.Contains("CharacterLoaded"),
             "settings profiles: applying runs the normal switches in order and waits for a loaded character");

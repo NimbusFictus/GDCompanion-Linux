@@ -349,13 +349,13 @@ public sealed partial class GameBridgeClient
     /// <summary>Sends the pins to draw on the big map: world position, colour kind and the name that can be shown next to the pin (printable ASCII, at most 39 characters).</summary>
     public static async Task SetMapPinsAsync(IEnumerable<(float X, float Z, int Kind, string? Name)> pins, CancellationToken cancellationToken = default)
     {
-        var list = pins.Take(800).ToList();
+        var list = pins.Take(3000).ToList();
         var body = new StringBuilder();
         var sent = 0;
         foreach (var p in list)
         {
             var line = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.X:0.##},{p.Z:0.##},{p.Kind},{CleanPinName(p.Name)};");
-            if (body.Length + line.Length > 60000) break;   // the module reads one line of at most 64 KB
+            if (body.Length + line.Length > 250000) break;   // the module reads one line of at most 256 KB
             body.Append(line); sent++;
         }
         var answer = await ExtCommandAsync($"MAPPINS {sent} " + body, cancellationToken);
@@ -369,6 +369,16 @@ public sealed partial class GameBridgeClient
         var text = new StringBuilder();
         foreach (var c in name) { if (text.Length >= 39) break; if (c is >= ' ' and < (char)127 && c != ';' && c != ',') text.Append(c); }
         return text.ToString().Trim();
+    }
+
+    /// <summary>How the pins look: marker size (1 to 3), arrows at the edge of the outline map for pins that are off the map, and for each of the 12 pin kinds whether it is shown and its colour (-1 = its own, else a preset 0 ice blue, 1 white, 2 gold, 3 green, 4 red, 5 violet, 6 orange).</summary>
+    public static async Task SetMapPinStyleAsync(double size, bool arrows, IReadOnlyList<(bool Shown, int Color)> kinds, CancellationToken cancellationToken = default)
+    {
+        if (kinds.Count != 12) throw new ArgumentException("There are 12 pin kinds.", nameof(kinds));
+        var text = new StringBuilder(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"MAPPINSTYLE {Math.Clamp(size, 1, 3):0.##} {(arrows ? 1 : 0)}"));
+        foreach (var k in kinds) text.Append(' ').Append(k.Shown ? 1 : 0).Append(' ').Append(Math.Clamp(k.Color, -1, 6));
+        var answer = await ExtCommandAsync(text.ToString(), cancellationToken);
+        if (!answer.StartsWith("OK MAPPINSTYLE", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
     }
 
     /// <summary>The pins also on the minimap (N modes 1 and 2) and on the outline map (mode 3).</summary>
