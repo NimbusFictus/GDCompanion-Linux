@@ -1,22 +1,3 @@
-## Transparent Map: minimap modes and the outline map (new, Linux fork)
-
-**Navigation > Transparent Map** holds everything for the see-through maps. Connect to the game and load a character first.
-
-- **Map opacity:** how see-through the big map (M) and the minimap are.
-- **Switch the minimap with key N:** N cycles three modes in the game: 1 the game's minimap, 2 the same minimap with more area in a bigger window (zoom and window size are sliders), 3 the **outline map**.
-- **Outline map:** the walkable areas of the area you are in, drawn as lines over the game, not clickable, like the automap of Path of Exile. Opacity, scale, line width, colour and a soft glow can be set. It draws a circle of the chosen radius around you, or the whole screen with the tick box "Fill the whole screen instead of a circle" (costs frames per second). Parts you have not explored yet are left out (tick box), and what you explored stays drawn after the game unloads it, until the game restarts ("Forget remembered outline" clears it, use it after switching to another character).
-- **Obstacle boxes:** boxes for decorations, breakable objects and containers, scripted objects and set pieces (the game's prepared scenes: 10 x 10 mostly burning barricades or junk piles, 6 x 6 mostly barricades or bushes). Each kind has its own colour.
-
-## Pins on the maps (new, Linux fork)
-
-The pins from **Database > Drop Catalog** can be shown on the big map (M), on the minimap and the outline map (the N modes) and have names:
-
-- **Names:** the list "Names of the pins on the big map" shows a name next to the mouse pointer (default) or next to every pin.
-- **Look:** Navigation > Transparent Map > Pins on the maps sets the marker size, which kinds are shown (spawn areas, regular monsters, heroes, champions, bosses, shrines, entrances, lore notes, rift gates, radar quest objectives and points of interest) and their colours. Arrows at the edge of the outline map point to the nearest pins that are off the map, with the distance.
-- **Filter:** "Show only pins whose name contains" in the Drop Catalog keeps only the matching pins on the maps.
-- **Marks on the maps** (Navigation > Transparent Map): "Mark the entrances of dungeons and caves" puts a pin on every door, cave mouth, trapdoor, ladder and boat that loads another level (the first time the app reads the game maps once, about a minute). "What my character has not found yet" pins the devotion shrines, rift gates and lore notes that the loaded character does not have (from its save file; one-shot chests are not included). "Also show the In-Game Radar's markers" draws the radar's quest objectives and points of interest on the outline map and the bigger minimap.
-- Settings profiles (Settings > Profiles) can be applied automatically for a given character, and exported to or imported from a file.
-
 # GDCompanion user guide
 
 See the [README](../README.md) for requirements, first launch, licensing, and
@@ -341,14 +322,23 @@ affixed entries before you spawn them.
 
 Profiles are stored in settings.json in the app's data folder. The radar's quest and point-of-interest filters are remembered by the app anyway.
 
+## Transparent Map: minimap modes and the outline map (new, Linux fork)
+
+**Navigation > Transparent Map** holds everything for the see-through maps. Connect to the game and load a character first.
+
+- **Map opacity:** how see-through the big map (M) and the minimap are.
+- **Switch the minimap with key N:** N cycles three modes in the game: 1 the game's minimap, 2 the same minimap with more area in a bigger window (zoom and window size are sliders), 3 the **outline map**.
+- **Outline map:** the walkable areas of the area you are in, drawn as lines over the game, not clickable, like the automap of Path of Exile. Opacity, scale, line width, colour and a soft glow can be set. It draws a circle of the chosen radius around you, or the whole screen with the tick box "Fill the whole screen instead of a circle" (costs frames per second). Parts you have not explored yet are left out (tick box), and what you explored stays drawn after the game unloads it, until the game restarts ("Forget remembered outline" clears it, use it after switching to another character).
+- **Obstacle boxes:** boxes for decorations, breakable objects and containers, scripted objects and set pieces (the game's prepared scenes: 10 x 10 mostly burning barricades or junk piles, 6 x 6 mostly barricades or bushes). Each kind has its own colour.
+
 ## Pins on the maps (new, Linux fork)
 
 The pins from **Database > Drop Catalog** can be shown on the big map (M), on the minimap and the outline map (the N modes) and have names:
 
 - **Names:** the list "Names of the pins on the big map" shows a name next to the mouse pointer (default) or next to every pin.
-- **Look:** Navigation > Transparent Map > Pins on the maps sets the marker size, which kinds are shown (spawn areas, regular monsters, heroes, champions, bosses, shrines, lore notes, rift gates) and their colours. Arrows at the edge of the outline map point to the nearest pins that are off the map, with the distance.
+- **Look:** Navigation > Transparent Map > Pins on the maps sets the marker size, which kinds are shown (spawn areas, regular monsters, heroes, champions, bosses, shrines, entrances, lore notes, rift gates, radar quest objectives and points of interest) and their colours. Arrows at the edge of the outline map point to the nearest pins that are off the map, with the distance.
 - **Filter:** "Show only pins whose name contains" in the Drop Catalog keeps only the matching pins on the maps.
-- **What my character has not found yet** (Navigation > Transparent Map > Marks on the maps): the button pins the devotion shrines, rift gates and lore notes that the loaded character does not have (from its save file). One-shot chests are not included.
+- **Marks on the maps** (Navigation > Transparent Map): "Mark the entrances of dungeons and caves" puts a pin on every door, cave mouth, trapdoor, ladder and boat that loads another level (the first time the app reads the game maps once, about a minute). "What my character has not found yet" pins the devotion shrines, rift gates and lore notes that the loaded character does not have (from its save file; one-shot chests are not included). "Also show the In-Game Radar's markers" draws the radar's quest objectives and points of interest on the outline map and the bigger minimap.
 - Settings profiles (Settings > Profiles) can be applied automatically for a given character, and exported to or imported from a file.
 
 ## Collection checklist (new, Linux fork)

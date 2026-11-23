@@ -136,7 +136,20 @@ public partial class MainWindow
     private void MinimapZoomSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (MinimapZoomValueText is not null) MinimapZoomValueText.Text = $"{e.NewValue:0.0} x";
+        ScheduleMinimapApply();
     }
+
+    // the sliders and the colour of the minimap and outline map apply by themselves a moment after the last change (they used to need the Apply button, which sits far above them)
+    private Avalonia.Threading.DispatcherTimer? _minimapApplyTimer;
+    private void ScheduleMinimapApply()
+    {
+        if (MinimapKeyBox is null || OutlineMapBox is null || !MinimapKeyBox.IsLoaded || _profileApplying || !_viewModel.IsConnected || MinimapKeyBox.IsChecked != true) return;
+        _minimapApplyTimer ??= new Avalonia.Threading.DispatcherTimer { Interval = TimeSpan.FromMilliseconds(450) };
+        _minimapApplyTimer.Tick -= MinimapApplyTick; _minimapApplyTimer.Tick += MinimapApplyTick;
+        _minimapApplyTimer.Stop(); _minimapApplyTimer.Start();
+    }
+    private async void MinimapApplyTick(object? sender, EventArgs e) { _minimapApplyTimer?.Stop(); await ApplyMinimapModesAsync(); }
+    private void OutlineLookSelectionChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e) => ScheduleMinimapApply();
 
     private void OutlineSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
@@ -144,11 +157,13 @@ public partial class MainWindow
         else if (ReferenceEquals(sender, OutlineScaleSlider) && OutlineScaleValueText is not null) OutlineScaleValueText.Text = $"{(int)Math.Round(e.NewValue)} px/unit";
         else if (ReferenceEquals(sender, OutlineWidthSlider) && OutlineWidthValueText is not null) OutlineWidthValueText.Text = $"{(int)Math.Round(e.NewValue)} px";
         else if (ReferenceEquals(sender, OutlineRadiusSlider) && OutlineRadiusValueText is not null) OutlineRadiusValueText.Text = $"{(int)Math.Round(e.NewValue)} units";
+        ScheduleMinimapApply();
     }
 
     private void MinimapSizeSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (MinimapSizeValueText is not null) MinimapSizeValueText.Text = $"{e.NewValue:0.0} x";
+        ScheduleMinimapApply();
     }
 
     private async void ForgetOutlineMap(object sender, RoutedEventArgs e)

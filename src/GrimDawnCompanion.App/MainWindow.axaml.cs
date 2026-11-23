@@ -709,6 +709,7 @@ public partial class MainWindow : Window
         _viewModel.NavigationStatusText = _navigationBusy ? "Updating the radar filters…" :
             _viewModel.NavigationActive ? "Active — markers are rendered inside Grim Dawn while its minimap is visible." :
             available ? $"Ready — {_navigationCatalog!.Markers.Count:N0} installed locations indexed." :
+            _bridge.IsConnected && _bridge.SupportsNativeRadar && _navigationCatalog is null ? "Indexing the map locations of the game … the radar is available when this is done." :
             _bridge.IsConnected ? "Native in-game radar is unavailable for this game build." :
             "Connect to Grim Dawn to enable the in-game radar.";
     }

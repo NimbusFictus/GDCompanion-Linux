@@ -16,7 +16,7 @@ EVERY TIME
 
 HOW IT CONNECTS
   GrimDawnWineHelper.exe runs inside the game's Proton prefix. It loads GrimDawnBridge.dll into the game and relays the bridge to 127.0.0.1:27631.
-  Pets invincible, Perfect Rolls, big-map pins and plugin unloading use a second small module, GDCompanionExt.dll, which the app loads into the game the first time
+  Pets invincible, Perfect Rolls, the object outline, the minimap modes and the outline map (N key), pins, entrances, radar markers on the maps and plugin unloading use a second small module, GDCompanionExt.dll, which the app loads into the game the first time
   you use one of them; it answers on 127.0.0.1:27632. Both ports are local only. Disconnect (or closing the app) switches everything back off.
 
 DATA

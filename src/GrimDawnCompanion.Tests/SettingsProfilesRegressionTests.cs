@@ -92,6 +92,9 @@ internal static class SettingsProfilesRegressionTests
         var module = File.ReadAllText(Path.Combine(root, "src", "GDCompanionExt", "GDCompanionExt.cpp"));
         require(module.Contains("snprintf(b, MAX_PATH + 96, \"Z:\\\\tmp\\\\%s\", file)") && module.Contains("const bool isMiniWidget = camera == 1 && m[0x161] == 1") && module.Contains("static std::atomic<int> g_pinCount{0}") && module.Contains("!(size >= 0.5f && size <= 4.f)"),
             "module source: the Wine temp path, the minimap recognised by flag, atomic pin counts and finite checks stay in");
+        var rolls = File.ReadAllText(Path.Combine(app, "MainWindow.Rolls.cs"));
+        require(rolls.Split("private void ScheduleMinimapApply", 2)[1].Split("private async void MinimapApplyTick", 2)[0].Contains("MinimapKeyBox is null || OutlineMapBox is null") && rolls.Contains("private void OutlineLookSelectionChanged"),
+            "minimap and outline sliders apply by themselves and ignore events while the window is being built");
         // loading must set the controls and then run the same code as a click, one step after the other (and only for a connected game with a loaded character)
         require(code.Contains("await ApplyMinimapModesAsync()") && code.Contains("await TogglePerfectRollsAsync()") && code.Contains("await ChangeGameplayAssistsAsync(") && code.Contains("CharacterLoaded"),
             "settings profiles: applying runs the normal switches in order and waits for a loaded character");

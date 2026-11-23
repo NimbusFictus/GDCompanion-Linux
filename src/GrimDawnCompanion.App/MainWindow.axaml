@@ -563,7 +563,7 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
                       <TextBlock Text="Line colour" VerticalAlignment="Center" Width="110"/>
-                      <ComboBox x:Name="OutlineColorBox" SelectedIndex="0" Width="240" IsEnabled="{Binding IsConnected}">
+                      <ComboBox x:Name="OutlineColorBox" SelectedIndex="0" Width="240" SelectionChanged="OutlineLookSelectionChanged" IsEnabled="{Binding IsConnected}">
                         <ComboBoxItem Content="Ice blue"/><ComboBoxItem Content="White"/><ComboBoxItem Content="Gold"/><ComboBoxItem Content="Green"/><ComboBoxItem Content="Red"/><ComboBoxItem Content="Violet"/>
                       </ComboBox>
                       <CheckBox x:Name="OutlineGlowBox" Content="Soft glow" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}"/>
@@ -594,7 +594,7 @@
                       </StackPanel>
                       <CheckBox x:Name="ObsScriptedBox" Content="Scripted objects and path blockers (also signposts and other props)" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
                     </StackPanel>
-                    <TextBlock Text="The outline map draws the walkable areas of the level you are in (the game's path data) as lines around your character, without a window, and is not clickable. Fog of war is not applied yet; only the level you stand in is known, so it ends at the level's edge. Press Apply after changing the sliders." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,8,0,0"/>
+                    <TextBlock Text="The outline map draws the walkable areas of the level you are in (the game's path data) as lines around your character, without a window, and is not clickable. Parts you have not explored are left out (tick box above) and what you explored stays drawn after the game unloads it. Changes to the sliders and the colour apply by themselves a moment after you stop moving them." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,8,0,0"/>
                     <TextBlock x:Name="MinimapModesStatusText" TextWrapping="Wrap" Margin="24,8,0,0"/>
                   </StackPanel>
                 </Border>
