@@ -584,6 +584,7 @@
                       <TextBlock x:Name="MinimapSizeValueText" Text="1.7 x" VerticalAlignment="Center" MinWidth="44"/>
                     </StackPanel>
                     <CheckBox x:Name="OutlineMapBox" Content="Outline map as a third mode (N cycles: minimap, more area, outline map)" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="24,12,0,5"/>
+                    <CheckBox x:Name="OutlineFogBox" Content="Leave out the parts of the map I have not explored yet (fog of war)" IsChecked="True" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="24,0,0,5"/>
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,0,0,0">
                       <TextBlock Text="Outline opacity" VerticalAlignment="Center" Width="110"/>
                       <Slider x:Name="OutlineAlphaSlider" Minimum="10" Maximum="100" Value="60" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>

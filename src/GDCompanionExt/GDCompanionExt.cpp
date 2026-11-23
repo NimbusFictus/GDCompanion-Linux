@@ -1752,6 +1752,57 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
 }
 
 // control thread, every 50 ms: while mode 3 is on, look every 1.5 s whether the player's level or its neighbours (or their meshes) changed and rebuild the lines
+
+// ---- Fog of war for the outline map (1.23): lines and boxes in parts of the map the character has not explored are not drawn ----
+// The game's own question FogOfWar::IsInFog(Vec3 region-relative) is asked for three points of every line (both ends and the middle) and for the centre of every obstacle box; a line is hidden only when all its points
+// are in fog. Every region has its own FogOfWar (Region::GetFogOfWar), 18 x 18 cells covering the region's 144 x 144 units; a point is asked of the region that contains it, a point in no region counts as visible.
+// Measured with the fog probe (test115): in a dungeon almost everything is fog, in the open world the explored part is one area.
+static std::atomic<bool> g_fogHide{true};
+static unsigned char* g_segFog = nullptr; static int g_segFogCount = 0;
+static unsigned char g_obsFog[kMaxObs];
+static void NavApplyFog(void** regions, int regionCount)
+{
+    typedef void* (__fastcall* FogOfRegionFn)(void*, bool);
+    typedef bool  (__fastcall* InFogFn)(void*, const float*);
+    static FogOfRegionFn getFog = nullptr; static InFogFn inFog = nullptr;
+    if (!getFog) { HMODULE engine = GetModuleHandleA("Engine.dll"); getFog = reinterpret_cast<FogOfRegionFn>(GetProcAddress(engine, "?GetFogOfWar@Region@GAME@@QEAAPEAVFogOfWar@2@_N@Z")); inFog = reinterpret_cast<InFogFn>(GetProcAddress(engine, "?IsInFog@FogOfWar@GAME@@QEBA_NAEBVVec3@2@@Z")); }
+    NavApi& api = Api();
+    auto clear = [&]() { AcquireSRWLockExclusive(&g_navLock); g_segFogCount = 0; std::memset(g_obsFog, 0, sizeof(g_obsFog)); ReleaseSRWLockExclusive(&g_navLock); };
+    if (!g_fogHide.load() || !getFog || !inFog || !api.ok) { clear(); return; }
+    struct FR { void* fog; int ox, oz; } rs[10]; int rc = 0;
+    for (int i = 0; i < regionCount && rc < 10; ++i)
+    {
+        void* fog = getFog(regions[i], false); const int* off = api.offset(regions[i]); int o[3] = {0, 0, 0};
+        if (!Readable(fog) || !off || !ReadMem(off, o, 12)) continue;
+        rs[rc].fog = fog; rs[rc].ox = o[0]; rs[rc].oz = o[2]; ++rc;
+    }
+    if (rc == 0) { clear(); return; }
+    auto fogged = [&](float wx, float wz) -> bool {   // true only when the game says this point is in fog; a point outside every region is not
+        for (int r = 0; r < rc; ++r)
+        {
+            const float rx = wx - rs[r].ox, rz = wz - rs[r].oz;
+            if (rx >= 0.f && rx < 144.f && rz >= 0.f && rz < 144.f) { const float v[3] = { rx, 0.f, rz }; return inFog(rs[r].fog, v); }
+        }
+        return false;
+    };
+    RawArray<unsigned char> segFlags; const int n = g_navSegCount;
+    if (n > 0 && !segFlags.resizeZero(n)) return;
+    for (int i = 0; i < n; ++i)
+    {
+        const NavSeg& g = g_navSegs[i];
+        segFlags.data[i] = (fogged(g.x0, g.z0) && fogged(g.x1, g.z1) && fogged((g.x0 + g.x1) * 0.5f, (g.z0 + g.z1) * 0.5f)) ? 1 : 0;
+    }
+    unsigned char obsFlags[kMaxObs]; std::memset(obsFlags, 0, sizeof(obsFlags));
+    for (int i = 0; i < g_obsCount && i < kMaxObs; ++i) obsFlags[i] = fogged((g_obs[i].x0 + g_obs[i].x1) * 0.5f, (g_obs[i].z0 + g_obs[i].z1) * 0.5f) ? 1 : 0;
+    unsigned char* old = nullptr;
+    AcquireSRWLockExclusive(&g_navLock);
+    old = g_segFog; g_segFog = nullptr; g_segFogCount = 0;
+    if (n > 0) { g_segFog = static_cast<unsigned char*>(VirtualAlloc(nullptr, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)); if (g_segFog) { std::memcpy(g_segFog, segFlags.data, n); g_segFogCount = n; } }
+    std::memcpy(g_obsFog, obsFlags, sizeof(obsFlags));
+    ReleaseSRWLockExclusive(&g_navLock);
+    if (old) VirtualFree(old, 0, MEM_RELEASE);
+}
+
 static void NavTick()
 {
     if (g_miniMode.load(std::memory_order_relaxed) != 3) return;
@@ -1788,7 +1839,7 @@ static void NavTick()
         if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines, %d obstacle boxes", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount, g_obsCount); }
     }
     if (blobCount == 0) return;
-    if (sig == g_navSig) return;   // the same meshes as before
+    if (sig == g_navSig) { NavApplyFog(regions, regionCount); return; }   // the same meshes as before: only the fog changes
     // anchor: a tile of the player's own level
     int anchorTx = 0, anchorTz = 0; bool anchored = false;
     for (unsigned i = 0; i + 64 < sizes[0] && !anchored; ++i)
@@ -1801,6 +1852,7 @@ static void NavTick()
     ReleaseSRWLockExclusive(&g_navLock);
     if (old) VirtualFree(old, 0, MEM_RELEASE);
     Log("outline map: %d lines from %d level(s)", count, blobCount);
+    NavApplyFog(regions, regionCount);
 }
 
 
@@ -1834,6 +1886,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     AcquireSRWLockShared(&g_navLock);
     for (int i = 0; i < g_navSegCount; ++i)
     {
+        if (g_segFogCount == g_navSegCount && g_segFog && g_segFog[i]) continue;   // not explored yet
         const NavSeg& s = g_navSegs[i];
         const float ax = s.x0 - cx, az = s.z0 - cz, bx = s.x1 - cx, bz = s.z1 - cz;
         if (ax * ax + az * az > r2 && bx * bx + bz * bz > r2) continue;
@@ -1843,6 +1896,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     const float obsColor[4] = { 1.0f, 0.72f, 0.35f, g_outAlpha.load(std::memory_order_relaxed) };
     for (int i = 0; i < g_obsCount; ++i)
     {   // footprints of objects that block the way: four lines each
+        if (g_obsFog[i]) continue;   // not explored yet
         const ObsRect& r = g_obs[i];
         static const float setPieceColor[4] = { 0.80f, 0.62f, 1.0f, 0.0f }; float shown[4] = { obsColor[0], obsColor[1], obsColor[2], obsColor[3] }; if (r.kind == 16) { shown[0] = setPieceColor[0]; shown[1] = setPieceColor[1]; shown[2] = setPieceColor[2]; if (shown[3] < 0.9f) shown[3] = 0.9f; }   // set piece squares: violet, strong
         const float xs[4] = { r.x0, r.x1, r.x1, r.x0 }, zs[4] = { r.z0, r.z0, r.z1, r.z1 };
@@ -2171,6 +2225,11 @@ static void Handle(SOCKET client, char* line)
         float x = 0, z = 0;
         if (std::sscanf(line + 9, "%f %f", &x, &z) != 2) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (FOGPROBE <x> <z>)\n");
         else FogProbe(x, z, answer, sizeof(answer));
+    }
+    else if (!std::strncmp(line, "MAPFOG ", 7) && (line[7] == '0' || line[7] == '1'))
+    {   // MAPFOG 0/1: the outline map leaves out the parts of the map that are still in fog of war (default 1)
+        g_fogHide.store(line[7] == '1'); g_navLast = 0; Log("outline map: fog of war %s", line[7] == '1' ? "hides unexplored parts" : "ignored");
+        std::snprintf(answer, sizeof(answer), "OK MAPFOG %c\n", line[7]);
     }
     else if (!std::strncmp(line, "MAPOUT ", 7))
     {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key

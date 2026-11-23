@@ -143,6 +143,7 @@ public partial class MainWindow
             double? px = null, pz = null;
             if (outline) { try { var pos = await _bridge.GetPlayerPositionAsync(_lifetime.Token); px = pos.X; pz = pos.Z; } catch (Exception) { } }   // the module finds where the character's position is stored by comparing with this
             var outAnswer = await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, outline, OutlineAlphaSlider.Value / 100.0, OutlineScaleSlider.Value, OutlineRadiusSlider.Value, px, pz, _lifetime.Token);
+            if (outline) await _bridge.SetOutlineFogAsync(AppContext.BaseDirectory, OutlineFogBox.IsChecked == true, _lifetime.Token);
             MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap, {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window" + (outline ? " and the outline map." + (outAnswer.Contains("position=ok", StringComparison.Ordinal) ? "" : " Character position: " + outAnswer[(outAnswer.IndexOf("position=", StringComparison.Ordinal) + 9)..]) : ".") : "Off.";
         }
         catch (Exception ex) { MinimapKeyBox.IsChecked = false; MinimapModesStatusText.Text = "Not available: " + ex.Message; }

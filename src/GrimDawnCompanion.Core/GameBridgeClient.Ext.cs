@@ -192,6 +192,16 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    /// <summary>The outline map leaves out the parts of the map the character has not explored yet (fog of war); on by default.</summary>
+    public async Task<string> SetOutlineFogAsync(string appDirectory, bool hideUnexplored, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync("MAPFOG " + (hideUnexplored ? 1 : 0), cancellationToken);
+        if (!answer.StartsWith("OK MAPFOG", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>Research: lists the objects within the radius around a world point (class, footprint, distance) into /tmp/gdc-navobj.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
     public async Task<string> ListNearbyObjectsAsync(string appDirectory, double radius, double x, double z, CancellationToken cancellationToken = default)
     {
