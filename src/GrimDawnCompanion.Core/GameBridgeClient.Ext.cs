@@ -192,6 +192,16 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    /// <summary>How the outline map's lines look: width 1 to 3 pixels, soft glow, colour preset 0 ice blue, 1 white, 2 gold, 3 green, 4 red, 5 violet.</summary>
+    public async Task<string> SetOutlineLookAsync(string appDirectory, int width, bool glow, int colorPreset, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync($"MAPLOOK {Math.Clamp(width, 1, 3)} {(glow ? 1 : 0)} {Math.Clamp(colorPreset, 0, 5)}", cancellationToken);
+        if (!answer.StartsWith("OK MAPLOOK", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>The outline map leaves out the parts of the map the character has not explored yet (fog of war); on by default.</summary>
     public async Task<string> SetOutlineFogAsync(string appDirectory, bool hideUnexplored, CancellationToken cancellationToken = default)
     {

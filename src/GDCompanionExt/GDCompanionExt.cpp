@@ -481,6 +481,7 @@ static std::atomic<float> g_bigAlpha{1.0f};
 // update and just before the drawing: base * factor. A bigger number shows more of the world. The key is only watched while MINIMAP switched it on.
 static std::atomic<int> g_miniMode{1};
 static std::atomic<bool> g_outlineEnabled{false};                 // mode 3 (outline map) takes part in the N cycle
+static std::atomic<int> g_outWidth{1}, g_outColor{0}; static std::atomic<bool> g_outGlow{false};   // outline look: line width in pixels (1 to 3), colour preset, soft glow around the lines
 static std::atomic<float> g_outAlpha{0.6f}, g_outScale{5.0f}, g_outRadius{60.0f};   // line opacity, pixels per world unit, world radius drawn around the player
 static void NavDrawOutline(void* map, void* canvas, const float* offset);
 static std::atomic<float> g_miniFactor{2.0f};
@@ -1882,7 +1883,18 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     const int W = canvasW(canvas), H = canvasH(canvas);
     if (W < 200 || H < 200 || W > 16000 || H > 16000) return;
     const float sx = W * 0.5f, sy = H * 0.5f, radius = g_outRadius.load(std::memory_order_relaxed), r2 = radius * radius;
-    const float color[4] = { 0.55f, 0.88f, 1.0f, g_outAlpha.load(std::memory_order_relaxed) };
+    static const float presets[6][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.85f, 0.65f, 1.0f} };
+    const int look = g_outColor.load(std::memory_order_relaxed), width = g_outWidth.load(std::memory_order_relaxed); const bool glow = g_outGlow.load(std::memory_order_relaxed);
+    const float* pc = presets[look < 0 || look > 5 ? 0 : look];
+    const float alpha = g_outAlpha.load(std::memory_order_relaxed);
+    const float color[4] = { pc[0], pc[1], pc[2], alpha }, glowColor[4] = { pc[0], pc[1], pc[2], alpha * 0.28f };
+    // a line of the chosen width (1 to 3 pixels: copies shifted by whole pixels) with an optional soft glow (dim copies two pixels away) underneath
+    auto thickLine = [&](const float* a, const float* b)
+    {
+        if (glow) { static const float g[4][2] = { {2.f, 0.f}, {-2.f, 0.f}, {0.f, 2.f}, {0.f, -2.f} }; for (int k = 0; k < 4; ++k) { const float a2[2] = { a[0] + g[k][0], a[1] + g[k][1] }, b2[2] = { b[0] + g[k][0], b[1] + g[k][1] }; line(canvas, a2, b2, glowColor); } }
+        const int lo = width == 3 ? -1 : 0, hi = width == 1 ? 0 : (width == 2 ? 1 : 1);
+        for (int dy = lo; dy <= hi; ++dy) for (int dx = lo; dx <= hi; ++dx) { const float a2[2] = { a[0] + dx, a[1] + dy }, b2[2] = { b[0] + dx, b[1] + dy }; line(canvas, a2, b2, color); }
+    };
     AcquireSRWLockShared(&g_navLock);
     for (int i = 0; i < g_navSegCount; ++i)
     {
@@ -1891,7 +1903,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         const float ax = s.x0 - cx, az = s.z0 - cz, bx = s.x1 - cx, bz = s.z1 - cz;
         if (ax * ax + az * az > r2 && bx * bx + bz * bz > r2) continue;
         const float a[2] = { sx + ex[0] * ax + ez[0] * az, sy + ex[1] * ax + ez[1] * az }, b[2] = { sx + ex[0] * bx + ez[0] * bz, sy + ex[1] * bx + ez[1] * bz };
-        line(canvas, a, b, color);
+        thickLine(a, b);
     }
     const float obsColor[4] = { 1.0f, 0.72f, 0.35f, g_outAlpha.load(std::memory_order_relaxed) };
     for (int i = 0; i < g_obsCount; ++i)
@@ -2230,6 +2242,12 @@ static void Handle(SOCKET client, char* line)
     {   // MAPFOG 0/1: the outline map leaves out the parts of the map that are still in fog of war (default 1)
         g_fogHide.store(line[7] == '1'); g_navLast = 0; Log("outline map: fog of war %s", line[7] == '1' ? "hides unexplored parts" : "ignored");
         std::snprintf(answer, sizeof(answer), "OK MAPFOG %c\n", line[7]);
+    }
+    else if (!std::strncmp(line, "MAPLOOK ", 8))
+    {   // MAPLOOK <line width 1..3> <glow 0/1> <colour preset 0..5>: how the outline map's lines look
+        int w = 1, g = 0, c = 0;
+        if (std::sscanf(line + 8, "%d %d %d", &w, &g, &c) != 3 || w < 1 || w > 3 || c < 0 || c > 5) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPLOOK <1..3> <0|1> <0..5>)\n");
+        else { g_outWidth.store(w); g_outGlow.store(g != 0); g_outColor.store(c); Log("outline map: look width %d glow %d colour %d", w, g, c); std::snprintf(answer, sizeof(answer), "OK MAPLOOK %d %d %d\n", w, g, c); }
     }
     else if (!std::strncmp(line, "MAPOUT ", 7))
     {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key

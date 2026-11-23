@@ -125,6 +125,7 @@ public partial class MainWindow
     {
         if (ReferenceEquals(sender, OutlineAlphaSlider) && OutlineAlphaValueText is not null) OutlineAlphaValueText.Text = $"{(int)Math.Round(e.NewValue)} %";
         else if (ReferenceEquals(sender, OutlineScaleSlider) && OutlineScaleValueText is not null) OutlineScaleValueText.Text = $"{(int)Math.Round(e.NewValue)} px/unit";
+        else if (ReferenceEquals(sender, OutlineWidthSlider) && OutlineWidthValueText is not null) OutlineWidthValueText.Text = $"{(int)Math.Round(e.NewValue)} px";
         else if (ReferenceEquals(sender, OutlineRadiusSlider) && OutlineRadiusValueText is not null) OutlineRadiusValueText.Text = $"{(int)Math.Round(e.NewValue)} units";
     }
 
@@ -143,6 +144,7 @@ public partial class MainWindow
             double? px = null, pz = null;
             if (outline) { try { var pos = await _bridge.GetPlayerPositionAsync(_lifetime.Token); px = pos.X; pz = pos.Z; } catch (Exception) { } }   // the module finds where the character's position is stored by comparing with this
             var outAnswer = await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, outline, OutlineAlphaSlider.Value / 100.0, OutlineScaleSlider.Value, OutlineRadiusSlider.Value, px, pz, _lifetime.Token);
+            if (outline) await _bridge.SetOutlineLookAsync(AppContext.BaseDirectory, (int)Math.Round(OutlineWidthSlider.Value), OutlineGlowBox.IsChecked == true, Math.Max(0, OutlineColorBox.SelectedIndex), _lifetime.Token);
             if (outline) await _bridge.SetOutlineFogAsync(AppContext.BaseDirectory, OutlineFogBox.IsChecked == true, _lifetime.Token);
             MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap, {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window" + (outline ? " and the outline map." + (outAnswer.Contains("position=ok", StringComparison.Ordinal) ? "" : " Character position: " + outAnswer[(outAnswer.IndexOf("position=", StringComparison.Ordinal) + 9)..]) : ".") : "Off.";
         }

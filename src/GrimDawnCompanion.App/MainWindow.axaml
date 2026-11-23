@@ -600,6 +600,18 @@
                       <Slider x:Name="OutlineRadiusSlider" Minimum="30" Maximum="120" Value="60" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
                       <TextBlock x:Name="OutlineRadiusValueText" Text="60 units" VerticalAlignment="Center" MinWidth="70"/>
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
+                      <TextBlock Text="Line width" VerticalAlignment="Center" Width="110"/>
+                      <Slider x:Name="OutlineWidthSlider" Minimum="1" Maximum="3" Value="1" TickFrequency="1" IsSnapToTickEnabled="True" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
+                      <TextBlock x:Name="OutlineWidthValueText" Text="1 px" VerticalAlignment="Center" MinWidth="70"/>
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
+                      <TextBlock Text="Line colour" VerticalAlignment="Center" Width="110"/>
+                      <ComboBox x:Name="OutlineColorBox" SelectedIndex="0" Width="240" IsEnabled="{Binding IsConnected}">
+                        <ComboBoxItem Content="Ice blue"/><ComboBoxItem Content="White"/><ComboBoxItem Content="Gold"/><ComboBoxItem Content="Green"/><ComboBoxItem Content="Red"/><ComboBoxItem Content="Violet"/>
+                      </ComboBox>
+                      <CheckBox x:Name="OutlineGlowBox" Content="Soft glow" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}"/>
+                    </StackPanel>
                     <TextBlock Text="Obstacles drawn as orange boxes on the outline map:" Margin="24,12,0,2"/>
                     <StackPanel Margin="24,0,0,0">
                       <CheckBox x:Name="ObsDecorationsBox" Content="Decorations the game places later (tables, chairs, fences)" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
