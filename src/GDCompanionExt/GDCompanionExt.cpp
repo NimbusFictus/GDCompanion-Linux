@@ -1533,7 +1533,8 @@ static bool NavSimplify(RawArray<NavSeg>& segs, float ox, float oz, float cell)
     {
         const NavSeg& g = segs.data[i];
         SimpVert* a = find(keyOf(ik(g.x0, ox), ik(g.z0, oz)), true); SimpVert* b = find(keyOf(ik(g.x1, ox), ik(g.z1, oz)), true);
-        if (a->n < 4) a->e[a->n++] = static_cast<int>(i); if (b->n < 4) b->e[b->n++] = static_cast<int>(i);
+        if (a->n < 4) { a->e[a->n++] = static_cast<int>(i); }
+        if (b->n < 4) { b->e[b->n++] = static_cast<int>(i); }
     }
     RawArray<unsigned char> used; if (!used.resizeZero(N)) return false;
     RawArray<long long> chainX, chainZ; RawArray<unsigned char> keep;
