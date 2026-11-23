@@ -73,6 +73,7 @@ public static class SpawnProfileStore
         catch (Exception ex) when (ex is JsonException or IOException) { throw new InvalidDataException("This is not a readable spawn profile file (" + ex.Message + ")."); }
         if (profiles is null || profiles.Count == 0) throw new InvalidDataException("The file contains no profiles.");
         if (profiles.Count > 200) throw new InvalidDataException("The file contains more than 200 profiles.");
+        if (profiles.Any(p => p is null)) throw new InvalidDataException("The file contains an empty profile entry.");
         foreach (var profile in profiles)
         {
             profile.Name = Clean(profile.Name, 80);

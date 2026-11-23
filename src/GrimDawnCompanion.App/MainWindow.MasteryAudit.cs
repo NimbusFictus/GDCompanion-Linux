@@ -96,7 +96,7 @@ public partial class MainWindow
         catch (Exception ex)
         {
             MasteryResetResult.Text = _masteryResetAttempted
-                ? $"UNKNOWN OUTCOME — do not retry or allocate points. Reconnect and check transaction {_masteryResetPlan?.Token}.\n{ex.Message}"
+                ? $"UNKNOWN OUTCOME — do not retry or allocate points. Reconnect and check transaction {_masteryResetPlan?.Token}. If Grim Dawn was restarted in the meantime, restart the companion too: the check can no longer find the transaction.\n{ex.Message}"
                 : "Preflight failed. No reset submitted.\n" + ex.Message;
         }
         finally { _masteryAuditBusy = false; UpdateMasteryAuditUi(); }

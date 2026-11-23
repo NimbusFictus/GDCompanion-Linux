@@ -85,7 +85,7 @@ public sealed class WorldMarkerCatalogService
         var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
             .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
         if (archives.Length == 0) throw new FileNotFoundException("No installed Grim Dawn Levels.arc files were found.");
-        ClassifyOverride = path =>
+        ClassifyOverride.Value = path =>
         {
             var record = path.ToLowerInvariant();
             if (record.StartsWith("records/creatures/enemies/", StringComparison.Ordinal)) return "Monster";
@@ -124,7 +124,7 @@ public sealed class WorldMarkerCatalogService
                 finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
             }
         }
-        finally { ClassifyOverride = null; }
+        finally { ClassifyOverride.Value = null; }
         return count;
     }
 
@@ -160,7 +160,7 @@ public sealed class WorldMarkerCatalogService
         var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
             .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
         if (archives.Length == 0) throw new FileNotFoundException("No installed Grim Dawn Levels.arc files were found.");
-        ClassifyOverride = path => records.Contains(path.Replace('\\', '/').ToLowerInvariant()) ? "Dungeon Entrance" : null;
+        ClassifyOverride.Value = path => records.Contains(path.Replace('\\', '/').ToLowerInvariant()) ? "Dungeon Entrance" : null;
         var count = 0;
         try
         {
@@ -191,7 +191,7 @@ public sealed class WorldMarkerCatalogService
                 finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
             }
         }
-        finally { ClassifyOverride = null; }
+        finally { ClassifyOverride.Value = null; }
         return count;
     }
 
@@ -637,6 +637,7 @@ public sealed class WorldMarkerCatalogService
             cursor += 4;
             if (lengthRaw > int.MaxValue) return;
             var length = (int)lengthRaw;
+            if (length > dataEnd - cursor) return;   // a damaged length must not allocate gigabytes
             strings[index] = Encoding.UTF8.GetString(ReadBytes(world, cursor, length));
             cursor += length;
         }
@@ -675,7 +676,7 @@ public sealed class WorldMarkerCatalogService
     {
         if (recordIndexRaw >= (uint)strings.Length) return;
         var recordPath = strings[(int)recordIndexRaw].Replace('\\', '/');
-        var category = ClassifyOverride?.Invoke(recordPath) ?? Classify(recordPath);
+        var category = ClassifyOverride.Value?.Invoke(recordPath) ?? Classify(recordPath);
         string[]? questPaths = null;
         if (questRecords?.TryGetValue(recordPath, out questPaths) == true && category is null)
             category = "Quest Objective";
@@ -737,7 +738,8 @@ public sealed class WorldMarkerCatalogService
     }
 
     /// <summary>Set only by the placement dump: lets creature placements through that the normal marker catalog ignores.</summary>
-    internal static Func<string, string?>? ClassifyOverride;
+    // per async flow, not shared: the monster dump, the entrance dump and the navigation catalog run at the same time and each must only see its own classifier (a shared static field let one dump reset or replace another's)
+    internal static readonly AsyncLocal<Func<string, string?>?> ClassifyOverride = new();
 
     private static string? Classify(string path)
     {

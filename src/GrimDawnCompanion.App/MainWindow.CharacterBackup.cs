@@ -11,7 +11,8 @@ public partial class MainWindow
     {
         try
         {
-            var entry = CharacterBackup.Create(_bridge.WinePrefix, characterName, reason);
+            var prefix = _bridge.WinePrefix;
+            var entry = await Task.Run(() => CharacterBackup.Create(prefix, characterName, reason));   // on a thread of its own: it copies twice and may sleep 1.5 s, the window must keep renewing the assists
             SetStatus("Character backed up", $"{characterName} → {entry.Path}", 100);
             RefreshBackupList();
             return true;
@@ -42,6 +43,7 @@ public partial class MainWindow
         { await ShowDialogAsync("Close Grim Dawn first. A running game overwrites restored files when it saves (the main menu is not enough: it can still write the character).", "Game is running"); return; }
         if (!await ShowConfirmDialogAsync($"Restore '{row.Entry.Character}' from {row.Entry.CreatedUtc.ToLocalTime():g} ({row.Entry.Reason})?\n\n" +
             "The current character folder is not deleted: it is renamed to '…before-restore-…' next to the save.", "Restore backup")) return;
+        if (GameBridgeClient.IsAnyGameRunning()) { await ShowDialogAsync("Grim Dawn was started while the question was open. Close it first.", "Game is running"); return; }   // checked again: the game may have started in between
         try
         {
             var moved = CharacterBackup.Restore(row.Entry);
@@ -66,7 +68,9 @@ public partial class MainWindow
 
     private async void BackupNow(object sender, RoutedEventArgs e)
     {
-        var name = CharacterBackup.NewestCharacter(_bridge.WinePrefix);
+        string? name;
+        try { name = CharacterBackup.NewestCharacter(_bridge.WinePrefix); }
+        catch (Exception ex) { await ShowDialogAsync("The save folder could not be read: " + ex.Message, "Backup"); return; }
         if (name is null) { await ShowDialogAsync("No character save folder found (looked in Steam Cloud userdata and the Wine prefix Documents).", "Backup"); return; }
         if (await BackupBeforeChangeAsync(name, "manual")) BackupStatusText.Text = $"Backed up '{name}' (the most recently played character).";
     }

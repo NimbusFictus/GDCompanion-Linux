@@ -39,8 +39,13 @@ public partial class MainWindow
             if (_monsterLocator is null)
             {
                 DropPinStatusText.Text = "Reading the game maps once (about a minute)…";
-                var placements = await MonsterPlacementStore.LoadOrBuildAsync(_game, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => DropPinStatusText.Text = text), _lifetime.Token);
-                _monsterLocator = new MonsterLocator(placements, _document.ProxyNodes);
+                // on a thread of its own: the first read of the game maps takes about a minute and the window must keep answering (the assists need renewing every few seconds)
+                var game = _game; var proxyNodes = _document.ProxyNodes; var token = _lifetime.Token;
+                _monsterLocator = await Task.Run(async () =>
+                {
+                    var placements = await MonsterPlacementStore.LoadOrBuildAsync(game, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => DropPinStatusText.Text = text), token);
+                    return new MonsterLocator(placements, proxyNodes);
+                });
             }
             var markers = new List<WorldMarkerRecord>(); var without = new List<string>(); var likely = 0; var possible = 0;
             foreach (var monster in monsters) _pinKinds[monster.RecordPath] = PinKindFor(monster.Class);
@@ -101,8 +106,13 @@ public partial class MainWindow
             if (_monsterLocator is null)
             {
                 DropPinStatusText.Text = "Reading the game maps once (about a minute)…";
-                var placements = await MonsterPlacementStore.LoadOrBuildAsync(_game, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => DropPinStatusText.Text = text), _lifetime.Token);
-                _monsterLocator = new MonsterLocator(placements, _document.ProxyNodes);
+                // on a thread of its own: the first read of the game maps takes about a minute and the window must keep answering (the assists need renewing every few seconds)
+                var game = _game; var proxyNodes = _document.ProxyNodes; var token = _lifetime.Token;
+                _monsterLocator = await Task.Run(async () =>
+                {
+                    var placements = await MonsterPlacementStore.LoadOrBuildAsync(game, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => DropPinStatusText.Text = text), token);
+                    return new MonsterLocator(placements, proxyNodes);
+                });
             }
             var player = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             const double radius = 120;

@@ -33,7 +33,7 @@ public sealed class GdSaveReader
 
     private void Need(int count)
     {
-        if (count < 0 || Position + count > _data.Length) throw new InvalidDataException("The save file ends unexpectedly.");
+        if (count < 0 || count > _data.Length - Position) throw new InvalidDataException("The save file ends unexpectedly.");
     }
 
     private void Transform(byte raw) => _state ^= _table[raw];
@@ -59,8 +59,9 @@ public sealed class GdSaveReader
 
     public string ReadString()
     {
-        var length = checked((int)ReadUInt32());
-        if (length < 0 || length > 1_000_000) throw new InvalidDataException("Implausible string length in the save file.");
+        var rawLength = ReadUInt32();   // unsigned first: a damaged length of 0x80000000 or more used to throw an OverflowException that no caller expected
+        if (rawLength > 1_000_000) throw new InvalidDataException("Implausible string length in the save file.");
+        var length = (int)rawLength;
         Need(length);
         var bytes = new byte[length];
         for (var i = 0; i < length; i++) bytes[i] = ReadByte();
@@ -73,7 +74,7 @@ public sealed class GdSaveReader
         Need(4);
         var value = BitConverter.ToUInt32(_data, Position) ^ _state;
         Position += 4;
-        if (value > int.MaxValue || Position + (int)value > _data.Length) throw new InvalidDataException("A block in the save file is larger than the file.");
+        if (value > int.MaxValue || (int)value > _data.Length - Position) throw new InvalidDataException("A block in the save file is larger than the file.");
         return (int)value;
     }
 

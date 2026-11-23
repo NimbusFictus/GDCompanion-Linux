@@ -385,7 +385,7 @@ public static class EntranceRecords
     {
         var name = Path.GetFileNameWithoutExtension(recordPath.Replace('\\', '/')).ToLowerInvariant();
         var core = name.Replace("ugdoor_", "").Replace("_doorglow", "").Replace("_doorframe", "").Replace("_exitpoint", "").Replace('_', ' ').Trim();
-        var kind = name.Contains("exit") ? "Exit" : name.Contains("boat") || name.Contains("ferry") ? "Boat" : name.Contains("ent") ? "Entrance" : "Door";
+        var kind = name.Contains("exit") ? "Exit" : name.Contains("boat") || name.Contains("ferry") ? "Boat" : System.Text.RegularExpressions.Regex.IsMatch(name, @"entrance|(?<!m)ent(?=[a-z]?\d|one|short|tall|_|$)") ? "Entrance" : "Door";   // "ent" followed by a number, "one" (one way) and so on, not any word that contains "ent" (basement, tent)
         var text = kind + ": " + core;
         return text.Length > 36 ? text[..36] : text;
     }

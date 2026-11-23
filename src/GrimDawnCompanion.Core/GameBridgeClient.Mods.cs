@@ -86,11 +86,18 @@ public sealed partial class GameBridgeClient
     /// <summary>The file path of a /proc/pid/maps line when it is a mapped .asi (the path may contain spaces and may end in " (deleted)"); otherwise null.</summary>
     public static string? MapsPath(string line)
     {
+        var path = MapsFile(line);
+        return path is not null && path.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) ? path : null;
+    }
+
+    /// <summary>The file path of a /proc/pid/maps line, whatever its extension (the Ext module is a .dll: the guard against loading it twice has to see it); otherwise null.</summary>
+    public static string? MapsFile(string line)
+    {
         var parts = line.Split(' ', 6, StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 6) return null;
         var path = parts[5].Trim();
         if (path.EndsWith(" (deleted)", StringComparison.Ordinal)) path = path[..^10];
-        return path.EndsWith(".asi", StringComparison.OrdinalIgnoreCase) ? path : null;
+        return path.Length > 0 ? path : null;
     }
 
     /// <summary>Puts a copy of a module where Wine can load it (a spaceless path). Not rewritten when that file is already in the game, and never truncated in place: it is written under a temporary name and renamed.</summary>
@@ -106,7 +113,7 @@ public sealed partial class GameBridgeClient
     {
         try
         {
-            return File.ReadLines($"/proc/{pid}/maps").Select(MapsPath)
+            return File.ReadLines($"/proc/{pid}/maps").Select(MapsFile)
                 .Any(p => p is not null && string.Equals(Path.GetFileName(p), fileName, StringComparison.OrdinalIgnoreCase));
         }
         catch (Exception) { return false; }

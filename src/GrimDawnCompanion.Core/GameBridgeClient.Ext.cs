@@ -17,9 +17,16 @@ public sealed partial class GameBridgeClient
         await client.ConnectAsync("127.0.0.1", ExtPort, timeout.Token);
         var stream = client.GetStream();
         await stream.WriteAsync(Encoding.ASCII.GetBytes(command + "\n"), timeout.Token);
-        var buffer = new byte[512];
-        var length = await stream.ReadAsync(buffer, timeout.Token);
-        return Encoding.ASCII.GetString(buffer, 0, length).Trim();
+        // one answer is one line; a single read can return part of it (TCP segments), so read until the line ends
+        var buffer = new byte[4096]; var total = 0;
+        while (total < buffer.Length)
+        {
+            var length = await stream.ReadAsync(buffer.AsMemory(total), timeout.Token);
+            if (length == 0) break;
+            total += length;
+            if (Array.IndexOf(buffer, (byte)'\n', 0, total) >= 0) break;
+        }
+        return Encoding.ASCII.GetString(buffer, 0, total).Trim();
     }
 
     /// <summary>Sends a command whose answer has many lines and ends with a line "END".</summary>
@@ -32,13 +39,20 @@ public sealed partial class GameBridgeClient
         var stream = client.GetStream();
         await stream.WriteAsync(Encoding.ASCII.GetBytes(command + "\n"), timeout.Token);
         var text = new StringBuilder(); var buffer = new byte[8192];
-        while (!text.ToString().TrimEnd().EndsWith("END", StringComparison.Ordinal))
+        while (!EndsWithEndLine(text.ToString()))
         {
             var length = await stream.ReadAsync(buffer, timeout.Token);
             if (length == 0) break;
             text.Append(Encoding.ASCII.GetString(buffer, 0, length));
         }
         return text.ToString();
+    }
+
+    /// <summary>True when the last line of the text is exactly END (a line that merely ends in the letters END is not the end).</summary>
+    public static bool EndsWithEndLine(string text)
+    {
+        var t = text.TrimEnd();
+        return t == "END" || t.EndsWith("\nEND", StringComparison.Ordinal);
     }
 
     /// <summary>Reads the game's map widget objects (read-only) for the map probe. The table rva belongs to one game build.</summary>

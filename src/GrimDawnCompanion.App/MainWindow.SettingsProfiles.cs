@@ -63,13 +63,17 @@ public partial class MainWindow
         if (!_settings.SettingsProfiles.TryGetValue(name, out var values)) { SettingsProfileStatusText.Text = $"Profile \"{name}\" does not exist."; return; }
         if (!_viewModel.IsConnected) { SettingsProfileStatusText.Text = "Connect to Grim Dawn first."; return; }
         if (!CharacterLoaded) { _profilePending = name; SettingsProfileStatusText.Text = $"Profile \"{name}\" is waiting: it is applied as soon as a character is loaded."; return; }
-        if (!await _profileGate.WaitAsync(0)) { SettingsProfileStatusText.Text = "A profile is being applied already."; return; }
+        if (!await _profileGate.WaitAsync(0))
+        {   // one is being applied: an automatic apply (a new character) must not be lost, it runs when the gate is free again
+            if (automatic) _profilePending = name;
+            SettingsProfileStatusText.Text = "A profile is being applied already."; return;
+        }
         _profilePending = null;
         var steps = new List<string>();
         try
         {
             SettingsProfileStatusText.Text = $"Applying \"{name}\" …";
-            var petsBefore = PetsInvincibleBox.IsChecked == true; var rollsBefore = PerfectRollsBox.IsChecked == true; var outlineBefore = OutlineBox.IsChecked == true; var pinsBefore = MapPinsBox.IsChecked == true; var pinsMiniBefore = MapPinsMiniBox.IsChecked == true;
+            var entrancesBefore = EntrancePinsBox.IsChecked == true; var radarMapsBefore = RadarOnMapsBox.IsChecked == true; var outlineMaskBefore = OutlineCategories(); var petsBefore = PetsInvincibleBox.IsChecked == true; var rollsBefore = PerfectRollsBox.IsChecked == true; var outlineBefore = OutlineBox.IsChecked == true; var pinsBefore = MapPinsBox.IsChecked == true; var pinsMiniBefore = MapPinsMiniBox.IsChecked == true;
             PutProfileIntoControls(values);
             // the map: opacity of the game's maps, obstacle kinds, then the minimap modes with everything of the outline map (it sends look, colours, fog and full screen too)
             if (_connectedAndLive())
@@ -88,12 +92,22 @@ public partial class MainWindow
                 if (PetsInvincibleBox.IsChecked == true != petsBefore && values.ContainsKey("PetsInvincibleBox")) { await TogglePetsInvincibleAsync(); steps.Add("pets"); }
                 if (PerfectRollsBox.IsChecked == true != rollsBefore && values.ContainsKey("PerfectRollsBox")) { await TogglePerfectRollsAsync(); steps.Add("perfect rolls"); }
                 if (OutlineBox.IsChecked == true != outlineBefore && values.ContainsKey("OutlineBox")) { await ToggleOutlineAsync(); steps.Add("object outline"); }
+                else if (OutlineBox.IsChecked == true && values.ContainsKey("OutlineBox") && OutlineCategories() != outlineMaskBefore && OutlineCategories() != 0)
+                {   // the outline stays on but the categories differ: the game only learns of them through this call
+                    await _bridge.SetOutlineAsync(AppContext.BaseDirectory, true, OutlineCategories(), _lifetime.Token); steps.Add("outline categories");
+                }
+                if (values.ContainsKey("EntrancePinsBox") && (EntrancePinsBox.IsChecked == true) != entrancesBefore) { EntrancePinsChanged(this, new RoutedEventArgs()); steps.Add("entrances"); }
+                if (values.ContainsKey("RadarOnMapsBox") && (RadarOnMapsBox.IsChecked == true) != radarMapsBefore) { RadarOnMapsChanged(this, new RoutedEventArgs()); steps.Add("radar on the maps"); }
                 // the assists of the game engine: the selection of the four boxes in one change
                 if (values.ContainsKey("AssistInvincibleBox") && _assistStatus is { PlayerId: not 0 } status)
                 {
                     var mask = (AssistInvincibleBox.IsChecked == true ? 1u : 0) | (AssistEnergyBox.IsChecked == true ? 2u : 0) | (AssistCooldownBox.IsChecked == true ? 4u : 0) | (AssistSpeedBox.IsChecked == true ? 8u : 0);
                     var speed = (mask & 8) != 0 ? (uint)Math.Clamp((int)Math.Round(AssistSpeedSlider.Value), 100, 200) : 100u;
                     if (mask != status.Mask || speed != status.SpeedPercent) { await ChangeGameplayAssistsAsync(status, new GameplayAssistSelection(mask, speed)); steps.Add("assists"); }
+                }
+                if (values.TryGetValue(ProfileRadarKey, out var radarOff) && radarOff < 0.5 && _viewModel.NavigationActive && !_navigationBusy)
+                {
+                    ToggleNavigationMarkers(this, new RoutedEventArgs()); steps.Add("radar off");
                 }
                 if (values.TryGetValue(ProfileRadarKey, out var radar) && radar >= 0.5 && !_viewModel.NavigationActive && _bridge.SupportsNavigationOverlay && _navigationCatalog is not null && !_navigationBusy)
                 {
@@ -104,6 +118,7 @@ public partial class MainWindow
         }
         catch (Exception ex) { SettingsProfileStatusText.Text = $"Profile \"{name}\" was not fully applied: {ex.Message}"; }
         finally { _profileGate.Release(); }
+        if (_profilePending is { } waiting && waiting != name) { var again = waiting; Dispatcher.UIThread.Post(() => { _ = ApplyProfileAsync(again, true); }, DispatcherPriority.Background); }
 
         bool _connectedAndLive() => _viewModel.IsConnected && !_shutdownStarted;
     }
@@ -241,6 +256,7 @@ public partial class MainWindow
         if (SettingsProfileListBox.SelectedItem is not string name) { SettingsProfileStatusText.Text = "Choose a profile first."; return; }
         _settings.SettingsProfiles.Remove(name);
         if (string.Equals(_settings.StartupProfile, name, StringComparison.Ordinal)) _settings.StartupProfile = null;
+        foreach (var key in _settings.CharacterProfiles.Where(kv => string.Equals(kv.Value, name, StringComparison.Ordinal)).Select(kv => kv.Key).ToList()) _settings.CharacterProfiles.Remove(key);   // a deleted profile must not stay bound to a character
         try { await _settings.SaveAsync(); SettingsProfileStatusText.Text = $"Deleted \"{name}\"."; } catch (Exception ex) { SettingsProfileStatusText.Text = "Not saved: " + ex.Message; }
         SettingsRefreshProfileList();
     }

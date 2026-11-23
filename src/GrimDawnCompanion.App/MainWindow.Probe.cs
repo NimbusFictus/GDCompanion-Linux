@@ -55,22 +55,29 @@ public partial class MainWindow
 
     private async void MapDrawChanged(object sender, RoutedEventArgs e) => await MapDrawChangedAsync();
 
-    private async Task MapDrawChangedAsync()
+    /// <summary>Applies the pin switches (big map, minimap and outline map, test cross). Returns false and unticks them when the module could not do it.</summary>
+    private async Task<bool> MapDrawChangedAsync()
     {
         var pins = MapPinsBox.IsChecked == true; var cross = MapCrossBox.IsChecked == true; var mini = MapPinsMiniBox.IsChecked == true;
         try
         {
             if (!_viewModel.IsConnected) throw new InvalidOperationException("Connect to the game first.");
+            if (!(pins || mini || cross))
+            {   // everything off: tell the module first (the watch may stay on for the minimap key or the map opacity; the drawing used to stay on then)
+                try { await GameBridgeClient.SetMapDrawAsync(false, false, _lifetime.Token); await GameBridgeClient.SetMapPinsMiniAsync(false, _lifetime.Token); } catch (Exception) { /* the module is not loaded or the watch is not on: nothing is drawn */ }
+            }
             await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || mini || cross || _bigMapAlphaChanged || MinimapKeyBox.IsChecked == true, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing needs it
             if (pins || mini) { await SyncBigMapPinsAsync(); await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); await SendPinLookAsync(); }
             if (pins || mini || cross) { await GameBridgeClient.SetMapDrawAsync(pins, cross, _lifetime.Token); await GameBridgeClient.SetMapPinsMiniAsync(mini, _lifetime.Token); }
             var text = "Pins: big map " + (pins ? "on" : "off") + ", minimap and outline map " + (mini ? "on" : "off") + ", test cross " + (cross ? "on" : "off") + (pins ? ". Open the big map (M)." : ".");
             MapWatchStatusText.Text = text; if (pins || mini) DropPinStatusText.Text = text;
+            return true;
         }
         catch (Exception ex)
         {
             MapPinsBox.IsChecked = false; MapCrossBox.IsChecked = false; MapPinsMiniBox.IsChecked = false;
             MapWatchStatusText.Text = "Not possible: " + ex.Message; DropPinStatusText.Text = "Big map not possible: " + ex.Message;
+            return false;
         }
     }
 
@@ -78,7 +85,16 @@ public partial class MainWindow
     private static int PinKindFor(string monsterClass) => monsterClass switch { "SuperBoss" or "Boss" or "Quest" => 7, "Hero" => 2, "Champion" => 4, "Common" => 1, _ => 0 };
 
     /// <summary>Sends the current monster pins to the module (called when the pins change while drawing is on).</summary>
+    private readonly SemaphoreSlim _pinSyncGate = new(1, 1);
+
     private async Task SyncBigMapPinsAsync()
+    {
+        await _pinSyncGate.WaitAsync(_lifetime.Token);   // two syncs at once could deliver the older list last (cleared pins coming back)
+        try { await SyncBigMapPinsCoreAsync(); }
+        finally { _pinSyncGate.Release(); }
+    }
+
+    private async Task SyncBigMapPinsCoreAsync()
     {
         var all = _monsterPins.Select(m => (X: m.WorldX, Z: m.WorldZ, Kind: _pinKinds.GetValueOrDefault(m.RecordPath, 0), Name: m.DisplayName))
             .Concat(_collectiblePins.Select(c => (X: c.X, Z: c.Z, Kind: c.Kind, Name: (string?)c.Name)))

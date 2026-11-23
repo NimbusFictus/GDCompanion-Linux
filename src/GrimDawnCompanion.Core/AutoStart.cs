@@ -60,7 +60,7 @@ public static class AutoStart
             exec "$@"
             """.Replace("\r", "") + "\n";
         File.WriteAllText(WrapperPath, script.Replace("            ", ""));
-        try { File.SetUnixFileMode(WrapperPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute); } catch (PlatformNotSupportedException) { }
+        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(WrapperPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // (no Unix permissions on Windows)
     }
 
     /// <summary>The launch options Steam has stored for Grim Dawn (app 219990), or null when none could be read.</summary>

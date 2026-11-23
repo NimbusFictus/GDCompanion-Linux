@@ -67,7 +67,7 @@ public partial class MainWindow
             ShowStoredBookmarks(await _bookmarkStore.SetHotkeyAsync(bookmark.Id, hotkey, _lifetime.Token));
             _pendingBookmarkHotkey = null;
             BookmarkHotkeyBox.Text = "Press a key combination here";
-            SetStatus(hotkey is null ? "Hotkey removed" : "Hotkey saved", bookmark.Name + (hotkey is null ? " has no assigned hotkey." : $": {hotkey}. Active only while Grim Dawn has focus."), 100);
+            SetStatus(hotkey is null ? "Hotkey removed" : "Hotkey saved", bookmark.Name + (hotkey is null ? " has no assigned hotkey." : $": {hotkey}. Saved, but hotkeys do not fire on Linux yet (the game window's key state cannot be read); use the Return button."), 100);
         }
         catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not update hotkey"); }
         finally { _bookmarkBusy = false; UpdateBookmarkUi(); }
@@ -110,6 +110,9 @@ public partial class MainWindow
         return true; // TODO: X11 focus detection for Wine windows
     }
 
+    // key detection is a stub on Linux (see BookmarkKeyDown): until it exists the readiness poll (a bridge read every 300 ms that competes with the radar and the assists) is not run
+    private const bool BookmarkHotkeysWork = false;
+
     private static bool BookmarkKeyDown(int key)
     {
         // On Linux, use X11 key state polling or Avalonia's global key hooks.
@@ -123,7 +126,7 @@ public partial class MainWindow
         var eligible = _bookmarkPollPrimed && focused && !_bookmarkBusy && !_viewModel.IsBusy &&
             _bridge.SupportsPersistentBookmarks && _navigationCatalog is not null;
         if(!eligible) _bookmarkReturnGuard.InvalidateReadiness();
-        else if(!_bookmarkReadinessBusy && Environment.TickCount64>=_bookmarkNextReadinessCheck && _viewModel.PositionBookmarks.Any(b=>b.Hotkey is not null))
+        else if(BookmarkHotkeysWork && !_bookmarkReadinessBusy && Environment.TickCount64>=_bookmarkNextReadinessCheck && _viewModel.PositionBookmarks.Any(b=>b.Hotkey is not null))
             _=PollBookmarkReadinessAsync();
         eligible=eligible && _bookmarkReturnGuard.IsReady(Environment.TickCount64);
         PositionBookmark? activate = null;

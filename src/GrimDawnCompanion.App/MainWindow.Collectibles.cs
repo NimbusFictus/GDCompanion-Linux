@@ -57,7 +57,7 @@ public partial class MainWindow
                 }
             }
             _collectiblePins = pins;
-            if (!PinsOnAnyMap) { MapPinsBox.IsChecked = true; await MapDrawChangedAsync(); }
+            if (!PinsOnAnyMap) { MapPinsBox.IsChecked = true; if (!await MapDrawChangedAsync()) return; }   // the status already says why
             else await SyncBigMapPinsAsync();
             var diffName = new[] { "Normal", "Elite", "Ultimate" }[difficulty];
             CollectStatusText.Text = $"{name} ({diffName}): pinned {shrineCount} devotion shrines, {riftCount} rift gates and {loreCount} lore notes that this character has not found yet." +

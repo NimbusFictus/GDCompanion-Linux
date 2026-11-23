@@ -38,6 +38,7 @@ public partial class MainWindow
         }
         catch (InvalidDataException ex) { _viewModel.BuildCompareText = "The character file could not be read: " + ex.Message; }
         catch (IOException ex) { _viewModel.BuildCompareText = "The character file could not be opened: " + ex.Message; }
+        catch (Exception ex) { _viewModel.BuildCompareText = "The character file could not be compared (damaged or from a modded game?): " + ex.Message; }   // an async void handler must not let any exception end the app
     }
 
     private async void LoadBuild(object sender, RoutedEventArgs e)

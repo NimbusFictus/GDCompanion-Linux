@@ -243,7 +243,17 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Connects to the running game. silent = automatic attempt: no dialogs, failures only show in the status line.</summary>
+    private bool _connectInFlight;
+
     private async Task<bool> ConnectCoreAsync(bool silent)
+    {
+        if (_connectInFlight) return false;   // a manual click and the auto-connect tick must not both inject and open a relay
+        _connectInFlight = true;
+        try { return await ConnectCoreInnerAsync(silent); }
+        finally { _connectInFlight = false; }
+    }
+
+    private async Task<bool> ConnectCoreInnerAsync(bool silent)
     {
         if (_game is null) { if (!silent) await ShowDialogAsync("Choose a valid Grim Dawn installation first."); return false; }
         if (_viewModel.Compatibility?.CanConnect != true) { if (!silent) await ShowDialogAsync("Compatibility verification has not passed. Open Compatibility for details."); return false; }
@@ -804,6 +814,7 @@ public partial class MainWindow : Window
                     var pins = NavigationOverlayProjection.Build(player, _monsterPins, [], false, true, NavigationCatalogRange, _currentLevelPath, _minimapGeometry.Projection, null, PoiFilter.All);
                     selected = selected.Concat(pins.Take(Math.Max(0, 112 - selected.Count))).ToList();
                 }
+                if (!_viewModel.NavigationActive) return;   // switched off while this update was running: no frame after the clear
                 await _bridge.SetNativeRadarFrameAsync(_nativeRadarContext, selected, _lifetime.Token);
                 _nativeRadarSubmitted = true;
             }
@@ -833,6 +844,7 @@ public partial class MainWindow : Window
     private async Task DisableNavigationOverlayAsync(bool clearBridgeState)
     {
         _navigationTimer?.Stop();
+        _viewModel.NavigationActive = false;   // first: an update that is still running sees it and sends nothing after the clear
         if (_bridge.IsConnected && _bridge.SupportsNativeRadar)
         {
             try { await _bridge.ClearNativeRadarAsync(_lifetime.Token); } catch { }
@@ -926,7 +938,11 @@ public partial class MainWindow : Window
         {
             var game = AutoStart.FindRunningGame();
             if (game is null) { _autoConnectPid = null; _autoConnectFailures = 0; return; }
-            if (_viewModel.IsConnected) return;
+            if (_viewModel.IsConnected)
+            {
+                if (_bridge.IsGameProcessRunning) return;
+                await DisconnectGameAsync();   // the game that was connected is gone (crash, restart): drop the old connection so the new run is connected
+            }
             if (_autoConnectPid != game.Value.Pid) { _autoConnectPid = game.Value.Pid; _autoConnectFailures = 0; _manualDisconnectPid = _manualDisconnectPid == game.Value.Pid ? _manualDisconnectPid : null; }
             if (_manualDisconnectPid == game.Value.Pid || _autoConnectFailures >= AutoConnectMaxFailures) return;
             if (game.Value.AgeSeconds < AutoConnectMinGameAgeSeconds) return;
@@ -993,7 +1009,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (_shutdownStarted) return;
         _shutdownStarted = true;
-        await SaveTableLayoutsAsync();
+        try { await SaveTableLayoutsAsync(); } catch (Exception) { /* the layouts are a convenience; the shutdown below must still run (it puts the game's tables back) */ }
         StopBookmarkHotkeys();
         SuspendGameplayAssistUi();
         try
@@ -1027,10 +1043,11 @@ public partial class MainWindow : Window
             AllowMultiple = false
         });
         if (folders.Count == 0) return;
+        if (_viewModel.IsBusy) { await ShowDialogAsync("The catalog is being built. Wait until it is done, then choose the folder."); return; }
         var folder = folders[0].Path.LocalPath;
         if (!GameLocator.IsValid(folder)) { await ShowDialogAsync("That folder does not contain the x64 Grim Dawn installation and database."); return; }
         _settings.GameDirectory = folder;
-        await _settings.SaveAsync();
+        try { await _settings.SaveAsync(); } catch (Exception ex) { await ShowDialogAsync("The setting could not be saved (it is used for this run only): " + ex.Message); }
         _game = GameLocator.Locate(folder);
         _viewModel.GameDirectory = _game!.RootDirectory;
         await InitializeAsync();

@@ -80,6 +80,18 @@ internal static class SettingsProfilesRegressionTests
             "entrances: the list of dungeon entrance records is complete and normalised");
         require(EntranceRecords.Label("records/level art/undergrounds/doorobjects/ugdoor_caveenta01.dbr") == "Entrance: caveenta01" && EntranceRecords.Label("records/level art/undergrounds/doorobjects/ugdoor_caveexitonewaya01_glowshaft.dbr").StartsWith("Exit:") && EntranceRecords.Label("x/ugdoor_boat01.dbr").StartsWith("Boat:") && EntranceRecords.Label("x/" + new string('a', 80) + ".dbr").Length <= 36,
             "entrances: pin labels say Entrance, Exit or Boat and are short");
+        // audit fixes (2026-11-23)
+        require(EntranceRecords.Label("x/ugdoor_basement01.dbr").StartsWith("Door:") && EntranceRecords.Label("x/ugdoor_catacombent01a_doorglow.dbr").StartsWith("Entrance:") && EntranceRecords.Label("x/ugdoor_waspent01.dbr").StartsWith("Entrance:"),
+            "entrances: only real entrance names say Entrance (basement is a Door)");
+        require(GameBridgeClient.MapsFile("7f00-7f10 r-xp 00000000 08:01 123 /tmp/GDCompanionExt_42.dll") == "/tmp/GDCompanionExt_42.dll" && GameBridgeClient.MapsPath("7f00-7f10 r-xp 00000000 08:01 123 /tmp/GDCompanionExt_42.dll") is null,
+            "module: the guard against loading it twice sees a mapped .dll (it only saw .asi files before)");
+        require(GameBridgeClient.EndsWithEndLine("OBJ 1\nEND\n") && !GameBridgeClient.EndsWithEndLine("SECOND\n") && !GameBridgeClient.EndsWithEndLine("ENDING"), "module answers: END counts only as a whole last line");
+        var tmpProfiles = Path.Combine(Path.GetTempPath(), "gdc-test-null-" + Guid.NewGuid().ToString("N") + ".json");
+        try { File.WriteAllText(tmpProfiles, "[null]"); var refused = false; try { SpawnProfileStore.Import(tmpProfiles); } catch (InvalidDataException) { refused = true; } require(refused, "spawn profiles: an import file with an empty entry is refused instead of crashing"); }
+        finally { File.Delete(tmpProfiles); }
+        var module = File.ReadAllText(Path.Combine(root, "src", "GDCompanionExt", "GDCompanionExt.cpp"));
+        require(module.Contains("snprintf(b, MAX_PATH + 96, \"Z:\\\\tmp\\\\%s\", file)") && module.Contains("const bool isMiniWidget = camera == 1 && m[0x161] == 1") && module.Contains("static std::atomic<int> g_pinCount{0}") && module.Contains("!(size >= 0.5f && size <= 4.f)"),
+            "module source: the Wine temp path, the minimap recognised by flag, atomic pin counts and finite checks stay in");
         // loading must set the controls and then run the same code as a click, one step after the other (and only for a connected game with a loaded character)
         require(code.Contains("await ApplyMinimapModesAsync()") && code.Contains("await TogglePerfectRollsAsync()") && code.Contains("await ChangeGameplayAssistsAsync(") && code.Contains("CharacterLoaded"),
             "settings profiles: applying runs the normal switches in order and waits for a loaded character");
