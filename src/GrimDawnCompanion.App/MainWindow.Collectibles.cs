@@ -29,27 +29,29 @@ public partial class MainWindow
             var save = await Task.Run(() => PlayerSaveReader.Read(Path.Combine(folder, "player.gdc")));
             var root = _game.RootDirectory;
             var pins = new List<(float X, float Z, int Kind, string Name)>();
-            var shrineCount = 0; var riftCount = 0; var loreCount = 0;
+            var shrineCount = 0; var riftCount = 0; var loreCount = 0; var elsewhere = 0;
+            var family = LevelFamily(capture.Location.Region);   // the area the character is in (empty = unknown: nothing is left out)
+            bool Here(string? level) { if (family.Length == 0 || LevelFamily(level) == family) return true; elsewhere++; return false; }
             if (CollectShrinesBox.IsChecked == true)
             {
                 CollectStatusText.Text = "Reading the shrines of the game maps …";
                 _shrines ??= await Task.Run(() => WorldMarkerCatalogService.ReadDevotionShrines(root));
                 var seen = save.ShrineLists[difficulty * 2].Concat(save.ShrineLists[difficulty * 2 + 1]).ToHashSet();
-                foreach (var s in _shrines.Where(s => !seen.Contains(s.IdHex))) { pins.Add((s.X, s.Z, 8, ShrineLabel(s))); shrineCount++; }
+                foreach (var s in _shrines.Where(s => !seen.Contains(s.IdHex)).DistinctBy(s => s.IdHex).Where(s => Here(s.LevelName))) { pins.Add((s.X, s.Z, 8, ShrineLabel(s))); shrineCount++; }
             }
             if (CollectRiftsBox.IsChecked == true)
             {
                 CollectStatusText.Text = "Reading the rift gates of the game maps …";
                 _riftGates ??= await Task.Run(() => WorldMarkerCatalogService.ReadRiftGates(root));
                 var active = save.ActivatedRiftGates;
-                foreach (var g in _riftGates.Where(g => !active.Contains(g.IdHex))) { pins.Add((g.X, g.Z, 11, "Rift gate: " + GateLabel(g))); riftCount++; }
+                foreach (var g in _riftGates.Where(g => !active.Contains(g.IdHex)).DistinctBy(g => g.IdHex).Where(g => Here(g.LevelName))) { pins.Add((g.X, g.Z, 11, "Rift gate: " + GateLabel(g))); riftCount++; }
             }
             if (CollectLoreBox.IsChecked == true)
             {
                 var placements = await LoadLorePlacementsAsync();
                 var names = _viewModel.Items.Where(i => i.RecordPath.Contains("/loreobjects/", StringComparison.OrdinalIgnoreCase))
                     .GroupBy(i => i.RecordPath.Replace('\\', '/').ToLowerInvariant()).ToDictionary(g => g.Key, g => g.First().Name);
-                foreach (var l in placements.Where(l => !save.LoreNotes.Contains(l.Record)))
+                foreach (var l in placements.Where(l => !save.LoreNotes.Contains(l.Record) && Here(l.Level)))
                 {
                     pins.Add((l.X, l.Z, 10, "Note: " + (names.GetValueOrDefault(l.Record) ?? Path.GetFileNameWithoutExtension(l.Record)))); loreCount++;
                 }
@@ -59,13 +61,20 @@ public partial class MainWindow
             else await SyncBigMapPinsAsync();
             var diffName = new[] { "Normal", "Elite", "Ultimate" }[difficulty];
             CollectStatusText.Text = $"{name} ({diffName}): pinned {shrineCount} devotion shrines, {riftCount} rift gates and {loreCount} lore notes that this character has not found yet." +
-                (pins.Count == 0 ? " Tick at least one kind." : "") + " The pins show on the maps where the pin switches above are on; the colours and the filter are in Navigation > Transparent Map.";
+                (elsewhere > 0 ? $" {elsewhere} more lie in other map areas than the one you are in and are left out." : "") + (pins.Count == 0 ? " Nothing to pin here (or no kind ticked)." : "") + " The pins show on the maps where the pin switches above are on; the colours and the filter are in Navigation > Transparent Map.";
         }
         catch (Exception ex) { CollectStatusText.Text = "Could not pin the collectibles: " + ex.Message; }
         finally { _pinBusy = false; }
     }
 
-    private sealed record LorePlacement(string Record, float X, float Z);
+    private sealed record LorePlacement(string Record, float X, float Z, string Level);
+
+    /// <summary>The map area a level belongs to: the file name without its number (Levels/Region0A004.lvl -> region0a). The game maps of the base game and the expansions reuse the same coordinates, so a pin only counts where it lies in the same area as the loaded character.</summary>
+    private static string LevelFamily(string? levelPath)
+    {
+        var name = Path.GetFileNameWithoutExtension((levelPath ?? "").Replace('\\', '/')).ToLowerInvariant();
+        return name.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+    }
 
     /// <summary>Where the lore notes lie in the world: read once from the game maps into a small file in the app's data folder, then from that file.</summary>
     private async Task<List<LorePlacement>> LoadLorePlacementsAsync()
@@ -87,7 +96,7 @@ public partial class MainWindow
             if (!float.TryParse(f[5], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var x) ||
                 !float.TryParse(f[7], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var z)) continue;
             var record = f[3].Replace('\\', '/').ToLowerInvariant();
-            if (seen.Add((record, (int)MathF.Round(x), (int)MathF.Round(z)))) result.Add(new LorePlacement(record, x, z));
+            if (seen.Add((record, (int)MathF.Round(x), (int)MathF.Round(z)))) result.Add(new LorePlacement(record, x, z, f[1]));
         }
         return result;
     }
