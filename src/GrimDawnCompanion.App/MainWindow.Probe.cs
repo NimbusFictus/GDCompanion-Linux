@@ -53,14 +53,16 @@ public partial class MainWindow
         catch (Exception ex) { MapWatchStatusText.Text = "No answer (start watching first): " + ex.Message; }
     }
 
-    private async void MapDrawChanged(object sender, RoutedEventArgs e)
+    private async void MapDrawChanged(object sender, RoutedEventArgs e) => await MapDrawChangedAsync();
+
+    private async Task MapDrawChangedAsync()
     {
         var pins = MapPinsBox.IsChecked == true; var cross = MapCrossBox.IsChecked == true;
         try
         {
             if (!_viewModel.IsConnected) throw new InvalidOperationException("Connect to the game first.");
             await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || cross || _bigMapAlphaChanged || MinimapKeyBox.IsChecked == true, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing is drawn
-            if (pins) await SyncBigMapPinsAsync();
+            if (pins) { await SyncBigMapPinsAsync(); await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); }
             if (pins || cross) await GameBridgeClient.SetMapDrawAsync(pins, cross, _lifetime.Token);
             var text = "Big map: pins " + (pins ? "on" : "off") + ", test cross " + (cross ? "on" : "off") + (pins || cross ? ". Open the big map (M)." : ".");
             MapWatchStatusText.Text = text; if (pins) DropPinStatusText.Text = text;
@@ -78,6 +80,15 @@ public partial class MainWindow
     /// <summary>Sends the current monster pins to the module (called when the pins change while drawing is on).</summary>
     private async Task SyncBigMapPinsAsync()
     {
-        await GameBridgeClient.SetMapPinsAsync(_monsterPins.Select(m => (m.WorldX, m.WorldZ, _pinKinds.GetValueOrDefault(m.RecordPath, 0))), _lifetime.Token);
+        await GameBridgeClient.SetMapPinsAsync(_monsterPins.Select(m => (m.WorldX, m.WorldZ, _pinKinds.GetValueOrDefault(m.RecordPath, 0), m.DisplayName)), _lifetime.Token);
+    }
+
+    // the list of pin names changed: send it when the pins are on the big map (otherwise it is sent when they are switched on)
+    private async void MapPinNamesChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
+    {
+        // SelectionChanged fires while the window is being built, when the named controls are not assigned yet
+        if (MapPinNamesBox is null || MapPinsBox is null || !MapPinNamesBox.IsLoaded || _profileApplying || !_viewModel.IsConnected || MapPinsBox.IsChecked != true) return;
+        try { await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); DropPinStatusText.Text = "Pin names: " + new[] { "off", "next to the mouse pointer", "always" }[Math.Clamp(MapPinNamesBox.SelectedIndex, 0, 2)] + ". Open the big map (M)."; }
+        catch (Exception ex) { DropPinStatusText.Text = "Pin names not changed: " + ex.Message; }
     }
 }

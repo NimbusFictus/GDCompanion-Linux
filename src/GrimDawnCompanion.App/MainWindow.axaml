@@ -134,10 +134,16 @@
                 <WrapPanel>
                   <Button Classes="secondary" Content="Pin Selected on Radar" Click="PinSelectedMonsters" Margin="0,0,8,6"/>
                   <Button Classes="secondary" Content="Pin All Bosses and Heroes" Click="PinAllBossesAndHeroes" Margin="0,0,8,6"/>
-                  <Button Classes="secondary" Content="Pin Monsters Near Me (test)" Click="PinNearMe" ToolTip.Tip="Pins every monster and spawn group within 120 units of your character, to check the pins on the radar and the big map" Margin="0,0,8,6"/>
+                  <Button Classes="secondary" Content="Pin Monsters Near Me" Click="PinNearMe" ToolTip.Tip="Pins every monster and spawn group within 120 units of your character, to check the pins on the radar and the big map" Margin="0,0,8,6"/>
                   <Button Classes="secondary" Content="Clear Pins" Click="ClearMonsterPins" Margin="0,0,8,6"/>
                 </WrapPanel>
                 <CheckBox x:Name="MapPinsBox" Content="Also show the pins on the big map (M)" Click="MapDrawChanged" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,4"/>
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="24,0,0,6">
+                  <TextBlock Text="Names of the pins on the big map" VerticalAlignment="Center" Foreground="{StaticResource PrimaryText}"/>
+                  <ComboBox x:Name="MapPinNamesBox" SelectedIndex="1" Width="210" SelectionChanged="MapPinNamesChanged" ToolTip.Tip="Next to the mouse pointer: hold the pointer over a pin on the big map (M) to see its name. Always: every pin shows its name (crowded when many pins are on the map).">
+                    <ComboBoxItem Content="Off"/><ComboBoxItem Content="Next to the mouse pointer"/><ComboBoxItem Content="Always"/>
+                  </ComboBox>
+                </StackPanel>
                 <TextBlock Text="Colours on the big map: red = boss or quest monster, purple = hero, orange = champion, teal = regular monster, gold = spawn area or test pin. The radar shows gold stars with the name on hover." Foreground="{StaticResource SecondaryText}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,6"/>
                 <TextBlock x:Name="DropPinStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8"/>
                 <CheckBox Content="Also show chests and loot pools (technical, hard to read)" IsChecked="{Binding ShowDropTechnical}" Foreground="{StaticResource PrimaryText}" Margin="0,12,0,6"/>

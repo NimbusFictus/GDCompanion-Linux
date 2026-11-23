@@ -346,13 +346,36 @@ public sealed partial class GameBridgeClient
         if (!answer.StartsWith("OK MAPDRAW", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
     }
 
-    public static async Task SetMapPinsAsync(IEnumerable<(float X, float Z, int Kind)> pins, CancellationToken cancellationToken = default)
+    /// <summary>Sends the pins to draw on the big map: world position, colour kind and the name that can be shown next to the pin (printable ASCII, at most 39 characters).</summary>
+    public static async Task SetMapPinsAsync(IEnumerable<(float X, float Z, int Kind, string? Name)> pins, CancellationToken cancellationToken = default)
     {
         var list = pins.Take(800).ToList();
-        var text = new StringBuilder($"MAPPINS {list.Count} ");
-        foreach (var p in list) text.Append(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.X:0.##},{p.Z:0.##},{p.Kind};"));
-        var answer = await ExtCommandAsync(text.ToString(), cancellationToken);
+        var body = new StringBuilder();
+        var sent = 0;
+        foreach (var p in list)
+        {
+            var line = string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.X:0.##},{p.Z:0.##},{p.Kind},{CleanPinName(p.Name)};");
+            if (body.Length + line.Length > 60000) break;   // the module reads one line of at most 64 KB
+            body.Append(line); sent++;
+        }
+        var answer = await ExtCommandAsync($"MAPPINS {sent} " + body, cancellationToken);
         if (!answer.StartsWith("OK MAPPINS", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+    }
+
+    /// <summary>Printable ASCII only, no ';' or ',' (the separators of the line), at most 39 characters.</summary>
+    public static string CleanPinName(string? name)
+    {
+        if (string.IsNullOrEmpty(name)) return "";
+        var text = new StringBuilder();
+        foreach (var c in name) { if (text.Length >= 39) break; if (c is >= ' ' and < (char)127 && c != ';' && c != ',') text.Append(c); }
+        return text.ToString().Trim();
+    }
+
+    /// <summary>Names of the pins on the big map: 0 off, 1 only next to the mouse pointer, 2 always.</summary>
+    public static async Task SetMapPinNamesAsync(int mode, CancellationToken cancellationToken = default)
+    {
+        var answer = await ExtCommandAsync("MAPNAMES " + Math.Clamp(mode, 0, 2), cancellationToken);
+        if (!answer.StartsWith("OK MAPNAMES", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
     }
 
     /// <summary>Puts the game table back and unloads the module (no error when it was never loaded).</summary>

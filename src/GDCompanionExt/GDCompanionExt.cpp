@@ -8,7 +8,7 @@
 // Control: TCP 127.0.0.1:27632, one text line per command:   PING | STATUS | PETS 1 | PETS 0 | OUTLINE 1 | OUTLINE 0 | OUTLINE ? | PROBE <vtable rva hex> | SHUTDOWN
 //   FREEPLUGIN <name>.asi   (Mods page: unloads a plugin that was loaded into the game)
 //   ROLLS 1 | ROLLS 0 | ROLLS ?   | ROLLSTATS   (Perfect Rolls, see below; ROLLSTATS counts the calls of each patched function)
-//   MAPWATCH <table rva> <render rva> | MAPWATCH 0 | MAPSTATS | MAPDRAW <pins 0/1> <cross 0/1> | MAPPINS <n> x,z,k;x,z,k;...
+//   MAPWATCH <table rva> <render rva> | MAPWATCH 0 | MAPSTATS | MAPDRAW <pins 0/1> <cross 0/1> | MAPPINS <n> x,z,k[,name];x,z,k[,name];... | MAPNAMES <0 off|1 near the pointer|2 always>
 //   HLSCAN <ClassName> | HLDIFF   (hover probe, read-only, see below)
 //
 // Map render watch/draw: replaces the render entry of the map widget's function table by a wrapper that calls the original (so the official radar hook keeps working), counts calls per map
@@ -434,7 +434,7 @@ static void** g_renderSlot = nullptr;
 static ProjectFn g_project = nullptr;
 static RectFn g_rect = nullptr;
 static std::atomic<bool> g_drawPins{false}, g_drawCross{false};
-struct Pin { float x, z; int kind; };
+struct Pin { float x, z; int kind; char name[40]; };
 static Pin g_pins[800];
 static int g_pinCount = 0;
 static SRWLOCK g_pinLock = SRWLOCK_INIT;
@@ -463,6 +463,60 @@ static void Record(void* map, const float* offset)
     ReleaseSRWLockExclusive(&g_statLock);
 }
 
+
+// ---- text on the canvas: pin names on the big map (1.12) ----
+// GraphicsCanvas::RenderColoredText2d(x, y, const char* text, const std::string& style, const Color&, FontLayout) takes the font as the NAME OF A STYLE RECORD (a std::string). The engine looks the style up with
+// StyleManager::GetStyle and reads the result without checking it (Engine.dll 0x9ee20 and 0x9f860: GetStyle is called and [rax+0x48..0x6c] read at once), so a wrong name would crash the game.
+// The module therefore asks StyleManager::GetStyle itself first and draws text only when that gives a style. The std::string is built by hand in the MSVC x64 release layout
+// (16 bytes of inline buffer or a pointer, size, capacity; a capacity of 16 or more means "pointer"), around a buffer of ours that stays alive; the engine only reads it.
+static bool Readable(const void* p, size_t n);   // defined further down
+static inline bool Readable(const void* p) { return Readable(p, 8); }
+struct MsvcString { union { char buf[16]; char* ptr; }; unsigned long long size, cap; };
+static std::atomic<int> g_pinNameMode{1};   // 0 off, 1 only next to the mouse pointer, 2 always
+static MsvcString g_textStyle;
+static bool g_textTried = false, g_textOk = false;
+using TextFn = void(__fastcall*)(void*, int, int, const char*, const MsvcString*, const float*, int);
+static TextFn g_text = nullptr;
+static void TextInit()
+{
+    if (g_textTried) return;
+    g_textTried = true;
+    HMODULE engine = GetModuleHandleA("Engine.dll"); if (!engine) return;
+    using GetMgrFn = void*(__fastcall*)(); using GetStyleFn = void*(__fastcall*)(void*, const MsvcString*);
+    GetMgrFn getMgr = reinterpret_cast<GetMgrFn>(GetProcAddress(engine, "?Get@?$Singleton@VStyleManager@GAME@@@GAME@@SAPEAVStyleManager@2@XZ"));
+    GetStyleFn getStyle = reinterpret_cast<GetStyleFn>(GetProcAddress(engine, "?GetStyle@StyleManager@GAME@@QEAAPEAUFontStyle@2@AEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@@Z"));
+    g_text = reinterpret_cast<TextFn>(GetProcAddress(engine, "?RenderColoredText2d@GraphicsCanvas@GAME@@QEAAXHHPEBDAEBV?$basic_string@DU?$char_traits@D@std@@V?$allocator@D@2@@std@@AEBVColor@2@W4FontLayout@2@@Z"));
+    if (!getMgr || !getStyle || !g_text) { Log("pin names: text functions not found in Engine.dll"); return; }
+    static const char kName[] = "records/ui/styles/text/style_textwhite_sizen.dbr";   // the HUD's own font (hudFont in hud_mastertable.dbr), so it is loaded
+    std::memset(&g_textStyle, 0, sizeof(g_textStyle));
+    g_textStyle.ptr = const_cast<char*>(kName); g_textStyle.size = sizeof(kName) - 1; g_textStyle.cap = sizeof(kName) - 1;   // 49 characters: pointer form
+    void* mgr = getMgr();
+    if (!Readable(mgr, 8)) { Log("pin names: no style manager"); return; }
+    void* style = getStyle(mgr, &g_textStyle);
+    if (!Readable(style, 8) || !Readable(static_cast<unsigned char*>(style) + 0x60, 8)) { Log("pin names: the game has no style '%s' (GetStyle gave %p)", kName, style); return; }
+    g_textOk = true; Log("pin names: text style found (%p)", style);
+}
+
+// where the mouse pointer is in canvas pixels (the canvas can be scaled against the window); false when unknown
+static bool MouseInCanvas(void* canvas, float* mx, float* my)
+{
+    typedef int (__fastcall* DimFn)(void*);
+    static DimFn cw = nullptr, ch = nullptr; static HWND win = nullptr;
+    if (!cw) { HMODULE engine = GetModuleHandleA("Engine.dll"); cw = reinterpret_cast<DimFn>(GetProcAddress(engine, "?GetWidth@GraphicsCanvas@GAME@@QEBAHXZ")); ch = reinterpret_cast<DimFn>(GetProcAddress(engine, "?GetHeight@GraphicsCanvas@GAME@@QEBAHXZ")); }
+    if (!cw || !ch) return false;
+    if (!win || !IsWindow(win))
+    {   // the biggest visible top-level window of this process is the game window
+        struct Find { HWND best; long area; } f = { nullptr, 0 };
+        EnumWindows([](HWND h, LPARAM l) -> BOOL { Find* f = reinterpret_cast<Find*>(l); DWORD pid = 0; GetWindowThreadProcessId(h, &pid); RECT r; if (pid == GetCurrentProcessId() && IsWindowVisible(h) && GetClientRect(h, &r)) { const long a = (r.right - r.left) * (r.bottom - r.top); if (a > f->area) { f->area = a; f->best = h; } } return TRUE; }, reinterpret_cast<LPARAM>(&f));
+        win = f.best;
+    }
+    if (!win) return false;
+    POINT pt; RECT rc; if (!GetCursorPos(&pt) || !ScreenToClient(win, &pt) || !GetClientRect(win, &rc) || rc.right < 100 || rc.bottom < 100) return false;
+    const int W = cw(canvas), H = ch(canvas); if (W < 100 || H < 100 || W > 16000 || H > 16000) return false;
+    *mx = pt.x * static_cast<float>(W) / rc.right; *my = pt.y * static_cast<float>(H) / rc.bottom;
+    return true;
+}
+
 static void DrawMarker(void* canvas, float x, float y, int kind)
 {
     static const float colors[][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.15f,1.f} };
@@ -470,6 +524,7 @@ static void DrawMarker(void* canvas, float x, float y, int kind)
     const float outer[4] = { x - 5, y - 5, 10, 10 }, inner[4] = { x - 3, y - 3, 6, 6 };
     g_rect(canvas, outer, outline); g_rect(canvas, inner, colors[kind < 0 || kind > 7 ? 1 : kind]);
 }
+static const float* PinColor(int kind) { static const float c[][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.1f,1.f} }; return c[kind < 0 || kind > 7 ? 1 : kind]; }
 
 // Opacity of the BIG map: the map widget keeps the opacity it draws its picture with at +0x1B70 (the colour {1,1,1,alpha} of the final quad, read in the render function at RVA 0x176EB5).
 // The minimap gets its value from the HUD (see MAPALPHA below), the big map keeps 1.0; while a value below 1 is set it is written into the big map widget before every draw.
@@ -626,6 +681,10 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
     }
     if (g_drawPins.load(std::memory_order_relaxed))
     {
+        const int nameMode = g_pinNameMode.load(std::memory_order_relaxed);
+        float mx = -1e6f, my = -1e6f; bool haveMouse = false;
+        if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
+        int hovered = 0;
         AcquireSRWLockShared(&g_pinLock);
         for (int i = 0; i < g_pinCount; ++i)
         {
@@ -634,6 +693,16 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
             if (!(p[0] >= 0 && p[1] >= 0 && p[0] <= vw && p[1] <= vh)) continue;
             DrawMarker(canvas, p[0] + tx + ox, p[1] + ty + oy, g_pins[i].kind);
             g_drawn++;
+            if (nameMode != 0 && g_textOk && g_pins[i].name[0])
+            {
+                const float sx = p[0] + tx + ox, sy = p[1] + ty + oy;
+                const float dx = sx - mx, dy = sy - my;
+                if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
+                {   // always: one label per pin; near the pointer: the labels of the pins under it, one below the other
+                    g_text(canvas, static_cast<int>(sx) + 9, static_cast<int>(sy) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
+                    if (nameMode == 1 && ++hovered >= 8) break;
+                }
+            }
         }
         ReleaseSRWLockShared(&g_pinLock);
     }
@@ -1195,7 +1264,7 @@ static void RttiName(const void* object, char* out, size_t cap)
     name[sizeof(name) - 1] = 0;
     for (size_t i = 0; i < cap - 1 && name[i]; ++i) { out[i] = name[i]; out[i + 1] = 0; }
 }
-static bool Readable(const void* p, size_t n = 8) { unsigned char tmp[16]; return p && n <= sizeof(tmp) && ReadMem(p, tmp, n); }
+static bool Readable(const void* p, size_t n) { unsigned char tmp[16]; return p && n <= sizeof(tmp) && ReadMem(p, tmp, n); }
 static void NavProbe(float wx, float wz, char* answer, size_t cap)
 {
     HMODULE engine = GetModuleHandleA("Engine.dll");
@@ -2252,6 +2321,10 @@ static void Handle(SOCKET client, char* line)
         if (!g_renderSlot) std::snprintf(answer, sizeof(answer), "ERROR MAPWATCH_FIRST\n");
         else { g_drawPins = pins != 0; g_drawCross = cross != 0; std::snprintf(answer, sizeof(answer), "OK MAPDRAW %d %d\n", pins, cross); }
     }
+    else if (!std::strncmp(line, "MAPNAMES ", 9) && line[9] >= '0' && line[9] <= '2')
+    {   // MAPNAMES 0/1/2: names of the pins on the big map: off, only next to the mouse pointer, always
+        g_pinNameMode.store(line[9] - '0'); Log("pin names: mode %d", line[9] - '0'); std::snprintf(answer, sizeof(answer), "OK MAPNAMES %c\n", line[9]);
+    }
     else if (!std::strncmp(line, "MAPPINS ", 8))
     {
         // parse into a local list first (sscanf as before: msvcrt's, so no large float parser is linked in), then take the lock only for the copy:
@@ -2263,7 +2336,15 @@ static void Handle(SOCKET client, char* line)
             while (*p == ' ' || *p == ';') ++p;
             float x = 0, z = 0; int k = 1; int used = 0;
             if (std::sscanf(p, "%f,%f,%d%n", &x, &z, &k, &used) < 3 || used <= 0) break;
-            tmp[count++] = { x, z, k }; p += used;
+            p += used;
+            tmp[count] = { x, z, k, {0} };
+            if (*p == ',')
+            {   // the name: printable ASCII up to the next ';', at most 39 characters; the engine's colour markup characters are dropped
+                ++p; int len = 0;
+                while (*p && *p != ';') { const char c = *p++; if (len < 39 && c >= 32 && c < 127 && c != '^' && c != '{' && c != '}') tmp[count].name[len++] = c; }
+                tmp[count].name[len] = 0;
+            }
+            ++count;
         }
         AcquireSRWLockExclusive(&g_pinLock);
         std::memcpy(g_pins, tmp, sizeof(Pin) * count);
