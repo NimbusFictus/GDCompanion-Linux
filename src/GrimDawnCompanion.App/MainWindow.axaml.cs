@@ -1085,6 +1085,7 @@ public partial class MainWindow : Window
         ["Checklist|Quests"] = "What is done, in progress or not started, read from a saved character.",
         ["Settings|Compatibility"] = "Patch-aware symbol verification and local module fingerprints.",
         ["Settings|General"] = "Choose the installed game directory and manage local data.",
+        ["Settings|Tests"] = "Research probes and module statistics for development; nothing here changes your character.",
         ["Settings|Profiles"] = "Save the assist, map and radar settings under a name and load them again.",
     };
 

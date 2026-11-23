@@ -225,8 +225,8 @@ public partial class MainWindow
         try
         {
             var text = await GameBridgeClient.PerfectRollsStatsAsync(_lifetime.Token);
-            PerfectRollsStatusText.Text = "Calls since switched on (spawn or load an item, then press again):\n" + string.Join("\n", text.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && x != "END" && !x.StartsWith("ROLLSTATS", StringComparison.Ordinal)));
+            PerfectRollsStatsText.Text = "Calls since switched on (spawn or load an item, then press again):\n" + string.Join("\n", text.Split('\n').Select(x => x.Trim()).Where(x => x.Length > 0 && x != "END" && !x.StartsWith("ROLLSTATS", StringComparison.Ordinal)));
         }
-        catch (Exception ex) { PerfectRollsStatusText.Text = "Not available: " + ex.Message; }
+        catch (Exception ex) { PerfectRollsStatsText.Text = "Not available: " + ex.Message; }
     }
 }

@@ -149,7 +149,7 @@ await Section("source and unit checks", async () =>
         ("DatabasePage", new[] { "Blueprint Catalog", "Drop Catalog", "Item Catalog", "Monster Catalog", "Pet Catalog" }),
         ("BuildsGroupPage", new[] { "Builds", "Spawn Profiles" }),
         ("ChecklistTabs", new[] { "Blueprints", "Devotion Shrines", "Lore Notes", "One-Shot Chests", "Quests", "Rift Gates" }),
-        ("SettingsGroupPage", new[] { "Compatibility", "General", "Profiles" }) })
+        ("SettingsGroupPage", new[] { "Compatibility", "General", "Profiles", "Tests" }) })
     {
         var group = mainWindowMarkup.Descendants(presentation + "TabControl").Single(page => (string?)page.Attribute(xaml + "Name") == pageName);
         var actual = group.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header")).ToArray();
