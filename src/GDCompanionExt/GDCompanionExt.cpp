@@ -131,6 +131,7 @@ static bool SetPets(bool on)
 {
     if (!g_ready) return false;
     g_petsFail = "";
+    if (!on && !g_enabled) return true;   // already off: the slot may hold someone else's hook now, leave it alone
     if (!on && g_enabled && *reinterpret_cast<void* volatile*>(g_slot) != reinterpret_cast<void*>(&PetIsInvincible))
     {   // something else replaced the entry after us: putting ours back would remove its hook, and its chain still points into this module
         g_petsFail = "the Pet table entry was hooked by something else after us; the module stays loaded";
@@ -451,8 +452,8 @@ struct Pin { float x, z; int kind; char name[40]; };
 static std::atomic<float> g_pinFrameX{0.f}, g_pinFrameZ{0.f};   // offset of the region the map shows: the map's camera counts in the region's own coordinates, the pins come in world coordinates
 static const int kMaxPins = 3000;
 static Pin g_pins[kMaxPins];
-static Pin g_radarPins[600]; static int g_radarCount = 0;   // the In-Game Radar's markers (quest objectives, points of interest), world positions, drawn on the outline map
-static int g_pinCount = 0;
+static Pin g_radarPins[600]; static std::atomic<int> g_radarCount{0};   // the In-Game Radar's markers (quest objectives, points of interest), world positions, drawn on the outline map
+static std::atomic<int> g_pinCount{0};
 static SRWLOCK g_pinLock = SRWLOCK_INIT;
 struct MapStat { void* map; unsigned long long calls; float offset[2]; float trans[2]; int vw, vh, camera; float origin[2], extent[2]; };
 static MapStat g_stats[8];
@@ -661,7 +662,7 @@ static void MapRenderBody(void* map, void* canvas, const float* offset);
 
 // the pins on a map widget (the big map, or the minimap of the N modes): world position -> the widget's camera -> canvas. left/top = where the widget's picture starts on the canvas; a circular widget (the minimap)
 // only shows pins inside the circle. Names: 0 none, 1 next to the mouse pointer, 2 always.
-static void DrawPinsOnMap(void* canvas, const void* cameraObject, const void* viewport, float left, float top, float vw, float vh, bool circular, int nameMode, const Pin* pins, int pinTotal)
+static void DrawPinsOnMap(void* canvas, const void* cameraObject, const void* viewport, float left, float top, float vw, float vh, bool circular, int nameMode, const Pin* pins, const std::atomic<int>& pinTotalRef)
 {
     float mx = -1e6f, my = -1e6f; bool haveMouse = false;
     if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
@@ -671,6 +672,7 @@ static void DrawPinsOnMap(void* canvas, const void* cameraObject, const void* vi
     const float mapLeft = left, mapRight = left + vw, radius = (vw < vh ? vw : vh) * 0.5f;
     const float pinScale = g_pinSize.load(std::memory_order_relaxed);
     AcquireSRWLockShared(&g_pinLock);
+    const int pinTotal = pinTotalRef.load(std::memory_order_relaxed);   // read inside the lock: a MAPPINS that shrinks the list cannot leave this frame with the old count
     for (int i = 0; i < pinTotal; ++i)
     {
         if (!PinShown(pins[i].kind) || (pins[i].kind == 9 && !circular && vw > 300.f)) continue;   // entrances are for the minimap and the outline map: the big map has the game's own door icons
@@ -684,13 +686,13 @@ static void DrawPinsOnMap(void* canvas, const void* cameraObject, const void* vi
         if (nameMode != 0 && g_textOk && pins[i].name[0])
         {
             const float dx = sx - mx, dy = sy - my;
-            if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
+            if (nameMode == 2 || (haveMouse && hovered < 8 && dx * dx + dy * dy <= 14.f * 14.f))
             {   // always: one label per pin; near the pointer: the labels of the pins under it, one below the other. A name that would run out of the map window on the right goes to the left of its pin
                 // (the width is estimated: about one hundredth of the screen height per character)
                 int tx0 = static_cast<int>(sx) + 9;
                 if (charWidth > 0.f) { const float textWidth = static_cast<float>(std::strlen(pins[i].name)) * charWidth; if (sx + 9.f + textWidth > mapRight && sx - 9.f - textWidth > mapLeft) tx0 = static_cast<int>(sx - 9.f - textWidth); }
                 g_text(canvas, tx0, static_cast<int>(sy) - 9 + (nameMode == 1 ? hovered * 16 : 0), pins[i].name, &g_textStyle, PinColor(pins[i].kind), 0);
-                if (nameMode == 1 && ++hovered >= 8) break;
+                if (nameMode == 1) ++hovered;
             }
         }
     }
@@ -736,7 +738,7 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
         unsigned char* w = static_cast<unsigned char*>(map);
         int camera = 0, vw = 0, vh = 0; float current = -1.f;
         std::memcpy(&camera, w + 0x170, 4); std::memcpy(&vw, w + 0x1D0, 4); std::memcpy(&vh, w + 0x1D4, 4); std::memcpy(&current, w + 0x1B70, 4);
-        if (camera == 1 && vw >= 300 && vh >= 200 && vw <= 8000 && vh <= 8000 && current >= 0.f && current <= 1.0001f)   // the big map only, and only if the field looks like an opacity
+        if (camera == 1 && w[0x161] != 1 && vw >= 300 && vh >= 200 && vw <= 8000 && vh <= 8000 && current >= 0.f && current <= 1.0001f)   // the big map only (the minimap carries the flag at +0x161, also when mode 2 made it wider than 300 px), and only if the field looks like an opacity
         {
             const float alpha = g_bigAlpha.load(std::memory_order_relaxed);
             std::memcpy(w + 0x1B70, &alpha, 4);
@@ -749,7 +751,8 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
     const unsigned char* m = static_cast<const unsigned char*>(map);
     int camera = 0, vw = 0, vh = 0;
     std::memcpy(&camera, m + 0x170, 4); std::memcpy(&vw, m + 0x1D0, 4); std::memcpy(&vh, m + 0x1D4, 4);
-    if (camera == 1 && m[0x161] == 1 && vw >= 50 && vw < 300 && vh >= 50 && vh < 300 && (g_miniMode.load(std::memory_order_relaxed) == 1 || g_miniMode.load(std::memory_order_relaxed) == 2))
+    const bool isMiniWidget = camera == 1 && m[0x161] == 1 && (m == g_miniWidget || (vw > 0 && vw < 300));   // by flag and address: width alone fails in mode 2 (the window grows up to 2.5 times)
+    if (isMiniWidget && vw >= 50 && vw <= 1200 && vh >= 50 && vh <= 1200 && (g_miniMode.load(std::memory_order_relaxed) == 1 || g_miniMode.load(std::memory_order_relaxed) == 2))
     {   // the minimap (normal or with more area): the pins inside its circle, names only next to the mouse pointer; in the bigger minimap (mode 2) also the In-Game Radar's markers, because the radar of the bridge
         // does not draw there (its geometry check fails for the resized window); in mode 1 the radar draws itself
         float mtx = 0, mty = 0; std::memcpy(&mtx, m + 0xAC4, 4); std::memcpy(&mty, m + 0xAC8, 4);
@@ -761,7 +764,7 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
             DrawPinsOnMap(canvas, m + 0x170, m + 0x1C8, mtx + mox, mty + moy, static_cast<float>(vw), static_cast<float>(vh), true, names > 1 ? 1 : names, g_radarPins, g_radarCount);
         return;
     }
-    if (camera != 1 || vw < 300 || vh < 200 || vw > 8000 || vh > 8000) return;   // the big map only (the minimap viewport is about 150 px)
+    if (camera != 1 || isMiniWidget || vw < 300 || vh < 200 || vw > 8000 || vh > 8000) return;   // the big map only (the minimap viewport is about 150 px, up to about 400 with more area)
     float tx = 0, ty = 0; std::memcpy(&tx, m + 0xAC4, 4); std::memcpy(&ty, m + 0xAC8, 4);
     const float ox = offset ? offset[0] : 0.f, oy = offset ? offset[1] : 0.f;
     const void* cameraObject = m + 0x170; const void* viewport = m + 0x1C8;
@@ -1837,7 +1840,7 @@ static void NavSetPieceList(SOCKET client, float radius, float px, float pz)
     }
     VirtualFree(all, 0, MEM_RELEASE);
     static char text[40 * 120 + 64]; int len = 0; text[0] = 0;
-    for (int k = 0; k < count; ++k) len += std::snprintf(text + len, sizeof(text) - len, "SP %llx %.1f %.1f %.1f %.1f %.1f\n", static_cast<unsigned long long>(items[k].p), items[k].cx, items[k].cz, items[k].sx, items[k].sz, items[k].d);
+    for (int k = 0; k < count; ++k) { const int w = std::snprintf(text + len, sizeof(text) - len, "SP %llx %.1f %.1f %.1f %.1f %.1f\n", static_cast<unsigned long long>(items[k].p), items[k].cx, items[k].cz, items[k].sx, items[k].sz, items[k].d); if (w < 0 || w >= static_cast<int>(sizeof(text)) - len) break; len += w; }   // (the length is clamped: a huge extent prints 40+ characters per field)
     std::snprintf(text + len, sizeof(text) - len, "END\n");
     Reply(client, text);
 }
@@ -1996,10 +1999,10 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
 
 
 // ---- explored cells: the game unloads a region when the character walks away; what was explored there stays drawn (like the automap of Path of Exile) ----
-static const unsigned kExploredSlots = 1u << 18;
+static const unsigned kExploredSlots = 1u << 20;   // 8 MB: about 730 000 cells of 2 x 2 units before it is cleared (a whole game area is far below that)
 static unsigned long long g_explored[kExploredSlots]; static unsigned g_exploredCount = 0;
 static unsigned long long ExploredKey(float wx, float wz) { const long long cx = static_cast<long long>(std::floor(wx * 0.5f)), cz = static_cast<long long>(std::floor(wz * 0.5f)); return (static_cast<unsigned long long>(cx + 100000) << 24 | static_cast<unsigned long long>(cz + 100000)) + 1ull; }
-static unsigned ExploredSlot(unsigned long long k) { unsigned long long h = k * 0x9E3779B97F4A7C15ull; return static_cast<unsigned>(h >> 46) & (kExploredSlots - 1); }
+static unsigned ExploredSlot(unsigned long long k) { unsigned long long h = k * 0x9E3779B97F4A7C15ull; return static_cast<unsigned>(h >> 44) & (kExploredSlots - 1); }
 static bool ExploredIs(float wx, float wz)
 {
     const unsigned long long k = ExploredKey(wx, wz);
@@ -2017,7 +2020,7 @@ struct NavMem { RawArray<unsigned char> data; unsigned sig = 0, size = 0; ULONGL
 static NavMem g_navMem[24];
 static void NavForget()
 {
-    for (int i = 0; i < 24; ++i) { g_navMem[i].sig = 0; g_navMem[i].size = 0; g_navMem[i].data.size = 0; }
+    for (int i = 0; i < 24; ++i) { g_navMem[i].sig = 0; g_navMem[i].size = 0; g_navMem[i].data.size = 0; if (g_navMem[i].data.data) { VirtualFree(g_navMem[i].data.data, 0, MEM_RELEASE); g_navMem[i].data.data = nullptr; g_navMem[i].data.cap = 0; } }
     std::memset(g_explored, 0, sizeof(g_explored)); g_exploredCount = 0; g_navSig = 0; g_navLast = 0;
 }
 
@@ -2028,15 +2031,29 @@ static void NavForget()
 static std::atomic<bool> g_fogHide{true};
 static unsigned char* g_segFog = nullptr; static int g_segFogCount = 0;
 static unsigned char g_obsFog[kMaxObs];
-static void NavApplyFog(void** regions, int regionCount)
+// Computes the fog flags of the lines and boxes and publishes them. With newSegs the new lines are published in the SAME locked step as their flags (audit: between a swap and the flags every line was drawn,
+// so the unexplored map flashed on each level change); without it the flags are made for the lines that are current. Also refreshes the flags of the obstacle boxes (they change every 1.5 s).
+static void NavApplyFog(void** regions, int regionCount, NavSeg* newSegs = nullptr, int newCount = 0, unsigned newSig = 0)
 {
     typedef void* (__fastcall* FogOfRegionFn)(void*, bool);
     typedef bool  (__fastcall* InFogFn)(void*, const float*);
     static FogOfRegionFn getFog = nullptr; static InFogFn inFog = nullptr;
     if (!getFog) { HMODULE engine = GetModuleHandleA("Engine.dll"); getFog = reinterpret_cast<FogOfRegionFn>(GetProcAddress(engine, "?GetFogOfWar@Region@GAME@@QEAAPEAVFogOfWar@2@_N@Z")); inFog = reinterpret_cast<InFogFn>(GetProcAddress(engine, "?IsInFog@FogOfWar@GAME@@QEBA_NAEBVVec3@2@@Z")); }
     NavApi& api = Api();
-    auto clear = [&]() { AcquireSRWLockExclusive(&g_navLock); g_segFogCount = 0; std::memset(g_obsFog, 0, sizeof(g_obsFog)); ReleaseSRWLockExclusive(&g_navLock); };
-    if (!g_fogHide.load() || !getFog || !inFog || !api.ok) { clear(); return; }
+    const NavSeg* base = newSegs ? newSegs : g_navSegs; const int n = newSegs ? newCount : g_navSegCount;
+    // publishes the (new) lines with the flags (flags may be null = no fog information: every line is drawn) and the obstacle flags, in one locked step
+    auto publish = [&](unsigned char* flags, const unsigned char* obs)
+    {
+        NavSeg* oldSegs = nullptr; unsigned char* oldFlags = nullptr;
+        AcquireSRWLockExclusive(&g_navLock);
+        if (newSegs) { oldSegs = g_navSegs; g_navSegs = newSegs; g_navSegCount = newCount; g_navSig = newSig; }
+        oldFlags = g_segFog; g_segFog = flags; g_segFogCount = flags ? n : 0;
+        if (obs) std::memcpy(g_obsFog, obs, sizeof(g_obsFog)); else std::memset(g_obsFog, 0, sizeof(g_obsFog));
+        ReleaseSRWLockExclusive(&g_navLock);
+        if (oldSegs) VirtualFree(oldSegs, 0, MEM_RELEASE);
+        if (oldFlags) VirtualFree(oldFlags, 0, MEM_RELEASE);
+    };
+    if (!g_fogHide.load() || !getFog || !inFog || !api.ok) { publish(nullptr, nullptr); return; }
     struct FR { void* fog; int ox, oz; } rs[10]; int rc = 0;
     for (int i = 0; i < regionCount && rc < 10; ++i)
     {
@@ -2044,7 +2061,7 @@ static void NavApplyFog(void** regions, int regionCount)
         if (!Readable(fog) || !off || !ReadMem(off, o, 12)) continue;
         rs[rc].fog = fog; rs[rc].ox = o[0]; rs[rc].oz = o[2]; ++rc;
     }
-    if (rc == 0) { clear(); return; }
+    if (rc == 0) { publish(nullptr, nullptr); return; }
     auto fogged = [&](float wx, float wz) -> bool {
         // a point in a region that is loaded now: the game's answer, and a point it calls explored is remembered (2 x 2 unit cells);
         // a point in no loaded region (the character walked away and the game unloaded it): explored if it was remembered
@@ -2055,22 +2072,20 @@ static void NavApplyFog(void** regions, int regionCount)
         }
         return !ExploredIs(wx, wz);
     };
-    RawArray<unsigned char> segFlags; const int n = g_navSegCount;
-    if (n > 0 && !segFlags.resizeZero(n)) return;
-    for (int i = 0; i < n; ++i)
+    unsigned char* flags = nullptr;
+    if (n > 0)
     {
-        const NavSeg& g = g_navSegs[i];
-        segFlags.data[i] = (fogged(g.x0, g.z0) && fogged(g.x1, g.z1) && fogged((g.x0 + g.x1) * 0.5f, (g.z0 + g.z1) * 0.5f)) ? 1 : 0;
+        flags = static_cast<unsigned char*>(VirtualAlloc(nullptr, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
+        if (!flags) { publish(nullptr, nullptr); return; }
+        for (int i = 0; i < n; ++i)
+        {
+            const NavSeg& g = base[i];
+            flags[i] = (fogged(g.x0, g.z0) && fogged(g.x1, g.z1) && fogged((g.x0 + g.x1) * 0.5f, (g.z0 + g.z1) * 0.5f)) ? 1 : 0;
+        }
     }
     unsigned char obsFlags[kMaxObs]; std::memset(obsFlags, 0, sizeof(obsFlags));
     for (int i = 0; i < g_obsCount && i < kMaxObs; ++i) obsFlags[i] = fogged((g_obs[i].x0 + g_obs[i].x1) * 0.5f, (g_obs[i].z0 + g_obs[i].z1) * 0.5f) ? 1 : 0;
-    unsigned char* old = nullptr;
-    AcquireSRWLockExclusive(&g_navLock);
-    old = g_segFog; g_segFog = nullptr; g_segFogCount = 0;
-    if (n > 0) { g_segFog = static_cast<unsigned char*>(VirtualAlloc(nullptr, n, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE)); if (g_segFog) { std::memcpy(g_segFog, segFlags.data, n); g_segFogCount = n; } }
-    std::memcpy(g_obsFog, obsFlags, sizeof(obsFlags));
-    ReleaseSRWLockExclusive(&g_navLock);
-    if (old) VirtualFree(old, 0, MEM_RELEASE);
+    publish(flags, obsFlags);
 }
 
 static void NavTick()
@@ -2108,7 +2123,7 @@ static void NavTick()
         static ULONGLONG lastLog = 0; float lx = 0, lz = 0; int o[3] = {0, 0, 0}; const int* off = api.offset(region); if (off) ReadMem(off, o, 12);
         if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines (%d drawn in the last frame), %d obstacle boxes", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount, g_drawnLines.load(), g_obsCount); }
     }
-    if (blobCount == 0) return;
+    if (blobCount == 0) { NavApplyFog(regions, regionCount); return; }   // (the obstacle boxes still need fresh fog flags)
     // remember the meshes seen now and add those remembered from levels that are not loaded any more
     const unsigned char* allBlobs[34]; unsigned allSizes[34]; int allCount = 0; unsigned allSig = 0;
     for (int i = 0; i < blobCount; ++i)
@@ -2133,15 +2148,12 @@ static void NavTick()
     int anchorTx = 0, anchorTz = 0; bool anchored = false;
     for (unsigned i = 0; i + 64 < sizes[0] && !anchored; ++i)
         if (blobs[0][i] == 'R' && blobs[0][i + 1] == 'L' && blobs[0][i + 2] == 'T' && blobs[0][i + 3] == 'D') { std::memcpy(&anchorTx, blobs[0] + i + 8, 4); std::memcpy(&anchorTz, blobs[0] + i + 12, 4); anchored = true; }
-    if (!anchored) return;
+    if (!anchored) { NavApplyFog(regions, regionCount); return; }
+    static unsigned failedSig = 0; if (sig == failedSig) { NavApplyFog(regions, regionCount); return; }   // a build that failed for these meshes is not repeated (and logged) every 1.5 s
     NavSeg* segs = nullptr; int count = 0;
-    if (!NavBuildSegments(allBlobs, allSizes, allCount, anchorTx, anchorTz, &segs, &count)) { Log("outline map: the navigation data of %d level(s) could not be read", allCount); return; }
-    AcquireSRWLockExclusive(&g_navLock);
-    NavSeg* old = g_navSegs; g_navSegs = segs; g_navSegCount = count; g_navSig = sig;
-    ReleaseSRWLockExclusive(&g_navLock);
-    if (old) VirtualFree(old, 0, MEM_RELEASE);
+    if (!NavBuildSegments(allBlobs, allSizes, allCount, anchorTx, anchorTz, &segs, &count)) { Log("outline map: the navigation data of %d level(s) could not be read", allCount); failedSig = sig; NavApplyFog(regions, regionCount); return; }
     Log("outline map: %d lines from %d level(s) (%d loaded, the rest remembered)", count, allCount, blobCount);
-    NavApplyFog(regions, regionCount);
+    NavApplyFog(regions, regionCount, segs, count, sig);   // publishes the lines together with their fog flags
 }
 
 
@@ -2250,12 +2262,12 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
             if (nameMode != 0 && g_textOk && g_pins[i].name[0])
             {
                 const float dx = px - mx, dy = py - my;
-                if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
+                if (nameMode == 2 || (haveMouse && hovered < 8 && dx * dx + dy * dy <= 14.f * 14.f))
                 {
                     int tx0 = static_cast<int>(px) + 9; const float tw = static_cast<float>(std::strlen(g_pins[i].name)) * charWidth;
                     if (px + 9.f + tw > W) tx0 = static_cast<int>(px - 9.f - tw);
                     g_text(canvas, tx0, static_cast<int>(py) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
-                    if (nameMode == 1 && ++hovered >= 8) break;
+                    if (nameMode == 1) ++hovered;
                 }
             }
         }
@@ -2271,7 +2283,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
             if (nameMode != 0 && g_textOk && g_radarPins[i].name[0])
             {
                 const float dx = px - mx, dy = py - my;
-                if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
+                if (nameMode == 2 || (haveMouse && hovered < 8 && dx * dx + dy * dy <= 14.f * 14.f))
                 {
                     int tx0 = static_cast<int>(px) + 9; const float tw = static_cast<float>(std::strlen(g_radarPins[i].name)) * charWidth;
                     if (px + 9.f + tw > W) tx0 = static_cast<int>(px - 9.f - tw);
@@ -2378,6 +2390,7 @@ static void FogProbe(float wx, float wz, char* answer, size_t cap)
             for (int ix = -30; ix <= 30; ++ix)
             {
                 float v[3] = { wx - o[0] + ix * 2.f, 0.f, wz - o[2] + iz * 2.f };
+                if (!(v[0] >= 0.f && v[0] < 144.f && v[2] >= 0.f && v[2] < 144.f)) { ++clearCount; std::fputc(' ', out); continue; }   // outside the region: the game is not asked
                 const bool f = inFog(fog, v); if (f) ++fogCount; else ++clearCount;
                 std::fputc(ix == 0 && iz == 0 ? 'P' : (f ? '#' : '.'), out);
             }
@@ -2514,7 +2527,7 @@ static void Handle(SOCKET client, char* line)
         float size = 1.f; int arrows = 1; int sh[kPinKinds], co[kPinKinds]; const char* q = line + 12; bool ok = std::sscanf(q, "%f %d%n", &size, &arrows, &sh[0]) >= 2;
         int used = 0; if (ok) { std::sscanf(q, "%f %d%n", &size, &arrows, &used); q += used; }
         for (int k = 0; ok && k < kPinKinds; ++k) { int u = 0; if (std::sscanf(q, "%d %d%n", &sh[k], &co[k], &u) < 2 || u <= 0 || co[k] < -1 || co[k] > 6) ok = false; else q += u; }
-        if (!ok || size < 0.5f || size > 4.f) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPPINSTYLE <size> <arrows> 16 x <shown> <colour>)\n");
+        if (!ok || !(size >= 0.5f && size <= 4.f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPPINSTYLE <size> <arrows> 16 x <shown> <colour>)\n");
         else { g_pinSize.store(size); g_pinArrows.store(arrows != 0); for (int k = 0; k < kPinKinds; ++k) { g_kindShow[k].store(sh[k] != 0); g_kindColor[k].store(co[k]); } Log("pin look: size %.1f arrows %d", size, arrows); std::snprintf(answer, sizeof(answer), "OK MAPPINSTYLE\n"); }
     }
     else if (!std::strncmp(line, "MAPNAMES ", 9) && line[9] >= '0' && line[9] <= '2')
@@ -2533,7 +2546,7 @@ static void Handle(SOCKET client, char* line)
         {
             while (*p == ' ' || *p == ';') ++p;
             float x = 0, z = 0; int k = 1; int used = 0;
-            if (std::sscanf(p, "%f,%f,%d%n", &x, &z, &k, &used) < 3 || used <= 0) break;
+            if (std::sscanf(p, "%f,%f,%d%n", &x, &z, &k, &used) < 3 || used <= 0 || !(x > -1e7f && x < 1e7f && z > -1e7f && z < 1e7f)) break;   // (mingw's sscanf also reads nan, inf and 1e39)
             p += used;
             tmp[count] = { x, z, k, {0} };
             if (*p == ',')
@@ -2666,13 +2679,13 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strncmp(line, "NAVPROBE ", 9))
     {   // NAVPROBE <world x> <world z>: reads the walkability grid around the player into Z:\tmp\gdc-navprobe.txt (research, changes nothing)
         float x = 0, z = 0;
-        if (std::sscanf(line + 9, "%f %f", &x, &z) != 2) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVPROBE <x> <z>)\n");
+        if (std::sscanf(line + 9, "%f %f", &x, &z) != 2 || !(x > -1e7f && x < 1e7f && z > -1e7f && z < 1e7f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVPROBE <x> <z>)\n");
         else NavProbe(x, z, answer, sizeof(answer));
     }
     else if (!std::strncmp(line, "FOGPROBE ", 9))
     {   // FOGPROBE <world x> <world z>: reads the fog of war of the player's region into Z:\tmp\gdc-fogprobe.txt (research, changes nothing)
         float x = 0, z = 0;
-        if (std::sscanf(line + 9, "%f %f", &x, &z) != 2) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (FOGPROBE <x> <z>)\n");
+        if (std::sscanf(line + 9, "%f %f", &x, &z) != 2 || !(x > -1e7f && x < 1e7f && z > -1e7f && z < 1e7f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (FOGPROBE <x> <z>)\n");
         else FogProbe(x, z, answer, sizeof(answer));
     }
     else if (!std::strncmp(line, "MAPFOG ", 7) && (line[7] == '0' || line[7] == '1'))
@@ -2719,7 +2732,7 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strncmp(line, "NAVOBJ ", 7))
     {   // NAVOBJ <radius> <world x> <world z>: lists the objects around that point with their class and footprint into Z:\tmp\gdc-navobj.txt (research, changes nothing)
         float r = 0, x = 0, z = 0;
-        if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 1.f && r <= 200.f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVOBJ <radius 1-200> <x> <z>)\n");
+        if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 1.f && r <= 200.f) || !(x > -1e7f && x < 1e7f && z > -1e7f && z < 1e7f)) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (NAVOBJ <radius 1-200> <x> <z>)\n");
         else NavObjects(r, x, z, answer, sizeof(answer));
     }
     else if (!std::strncmp(line, "MAPOBS ", 7))
@@ -2731,7 +2744,7 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strncmp(line, "SPLIST ", 7))
     {   // SPLIST <radius> <world x> <world z>: set pieces around a point, one line each, then END
         float r = 0, x = 0, z = 0;
-        if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 5.f && r <= 400.f)) { Reply(client, "ERROR BAD_VALUE (SPLIST <radius 5-400> <x> <z>)\nEND\n"); return; }
+        if (std::sscanf(line + 7, "%f %f %f", &r, &x, &z) != 3 || !(r >= 5.f && r <= 400.f) || !(x > -1e7f && x < 1e7f && z > -1e7f && z < 1e7f)) { Reply(client, "ERROR BAD_VALUE (SPLIST <radius 5-400> <x> <z>)\nEND\n"); return; }
         NavSetPieceList(client, r, x, z); return;
     }
     else if (!std::strncmp(line, "SPSIZES", 7))
@@ -2839,6 +2852,7 @@ static DWORD WINAPI Server(LPVOID)
         const ULONGLONG deadline = GetTickCount64() + 4000;   // one slow sender cannot hold the server for longer than this
         while (length < static_cast<int>(sizeof(buffer)) - 1 && GetTickCount64() < deadline)
         {
+            { const ULONGLONG left = deadline - GetTickCount64(); DWORD t = left < 2000 ? static_cast<DWORD>(left) + 1 : 2000; setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&t), sizeof(t)); }   // a client that trickles bytes cannot hold the server for longer than the deadline
             const int got = recv(client, buffer + length, static_cast<int>(sizeof(buffer)) - 1 - length, 0);
             if (got <= 0) break;
             length += got;
