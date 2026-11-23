@@ -22,7 +22,7 @@ public partial class MainWindow
     {
         _monsterPins = [];
         _pinKinds.Clear();
-        if (MapPinsBox?.IsChecked == true) _ = SyncBigMapPinsAsync();
+        if ((MapPinsBox?.IsChecked == true || MapPinsMiniBox?.IsChecked == true)) _ = SyncBigMapPinsAsync();
         DropPinStatusText.Text = "Pins cleared. The radar loses them within a few seconds.";
         _nativeRadarSubmitted = false;   // forces the next radar update to send the frame without the pins
     }
@@ -68,7 +68,7 @@ public partial class MainWindow
                 catch (Exception) { }
             }
 
-            if (MapPinsBox?.IsChecked == true) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
+            if ((MapPinsBox?.IsChecked == true || MapPinsMiniBox?.IsChecked == true)) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
             DropPinStatusText.Text = $"Pinned {what}: {markers.Count} positions ({likely} where the monster is expected, {possible} possible spawn areas)." +
                 (without.Count > 0 ? $" No map position known for: {string.Join(", ", without.Take(6))}{(without.Count > 6 ? $" and {without.Count - 6} more" : "")}." : "") +
                 nearest + (_viewModel.NavigationActive ? " The radar shows the ones near you." : " Switch on the In-Game Radar in Navigation to see them.");
@@ -110,7 +110,7 @@ public partial class MainWindow
             _monsterPins = near.Select(p => new WorldMarkerRecord($"near|{p.Record}|{p.X:0.#}|{p.Z:0.#}", "Pinned Monster", p.Record, p.Level, p.X, p.Y, p.Z, null,
                 PinLabelFor(p), null, null, null, p.Kind != "Monster")).ToList();
             _nativeRadarSubmitted = false;
-            if (MapPinsBox?.IsChecked == true) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
+            if ((MapPinsBox?.IsChecked == true || MapPinsMiniBox?.IsChecked == true)) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
             DropPinStatusText.Text = $"Pinned {_monsterPins.Count} monster and spawn-group positions within {radius:0} units of you (test). Look at the radar; for the big map tick the box in Settings > Map Probe.";
         }
         catch (Exception ex) { DropPinStatusText.Text = "Could not do that: " + ex.Message; }

@@ -51,6 +51,7 @@ public partial class MainWindow
         if (OutlineStatusText is not null) OutlineStatusText.Text = "";
         if (MapCrossBox is not null) MapCrossBox.IsChecked = false;
         if (MapPinsBox is not null) MapPinsBox.IsChecked = false;
+        if (MapPinsMiniBox is not null) MapPinsMiniBox.IsChecked = false;
         if (_mapAlphaChanged) { try { await _bridge.SetMapAlphaAsync(AppContext.BaseDirectory, 0.65, false, CancellationToken.None); } catch (Exception) { } _mapAlphaChanged = false; }   // the game keeps the value after the module is gone: put the game's own back
         string? answer = null;
         try { answer = await GameBridgeClient.ShutdownExtensionAsync(CancellationToken.None); } catch (Exception) { }

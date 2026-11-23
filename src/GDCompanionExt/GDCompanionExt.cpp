@@ -434,6 +434,7 @@ static void** g_renderSlot = nullptr;
 static ProjectFn g_project = nullptr;
 static RectFn g_rect = nullptr;
 static std::atomic<bool> g_drawPins{false}, g_drawCross{false};
+static std::atomic<bool> g_pinsMini{false};   // the pins also on the minimap of the N modes (1 and 2) and on the outline map (3)
 struct Pin { float x, z; int kind; char name[40]; };
 static std::atomic<float> g_pinFrameX{0.f}, g_pinFrameZ{0.f};   // offset of the region the map shows: the map's camera counts in the region's own coordinates, the pins come in world coordinates
 static Pin g_pins[800];
@@ -627,6 +628,43 @@ static void MiniRingAway(unsigned char* w)
     Log("outline map: silver ring moved away (window %.0f x %.0f stays)", cur[2], cur[3]);
 }
 static void MapRenderBody(void* map, void* canvas, const float* offset);
+
+// the pins on a map widget (the big map, or the minimap of the N modes): world position -> the widget's camera -> canvas. left/top = where the widget's picture starts on the canvas; a circular widget (the minimap)
+// only shows pins inside the circle. Names: 0 none, 1 next to the mouse pointer, 2 always.
+static void DrawPinsOnMap(void* canvas, const void* cameraObject, const void* viewport, float left, float top, float vw, float vh, bool circular, int nameMode)
+{
+    float mx = -1e6f, my = -1e6f; bool haveMouse = false;
+    if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
+    int hovered = 0;
+    const float frameX = g_pinFrameX.load(std::memory_order_relaxed), frameZ = g_pinFrameZ.load(std::memory_order_relaxed);
+    float charWidth = 0.f; { int cW = 0, cH = 0; if (nameMode != 0 && CanvasSize(canvas, &cW, &cH)) charWidth = 0.0102f * cH; }
+    const float mapLeft = left, mapRight = left + vw, radius = (vw < vh ? vw : vh) * 0.5f;
+    AcquireSRWLockShared(&g_pinLock);
+    for (int i = 0; i < g_pinCount; ++i)
+    {
+        const float world[3] = { g_pins[i].x - frameX, 0.f, g_pins[i].z - frameZ }; float p[2] = { 0, 0 };
+        g_project(cameraObject, p, world, viewport);
+        if (!(p[0] >= 0 && p[1] >= 0 && p[0] <= vw && p[1] <= vh)) continue;
+        if (circular) { const float dx = p[0] - vw * 0.5f, dy = p[1] - vh * 0.5f; if (dx * dx + dy * dy > radius * radius) continue; }
+        const float sx = p[0] + left, sy = p[1] + top;
+        DrawMarker(canvas, sx, sy, g_pins[i].kind);
+        g_drawn++;
+        if (nameMode != 0 && g_textOk && g_pins[i].name[0])
+        {
+            const float dx = sx - mx, dy = sy - my;
+            if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
+            {   // always: one label per pin; near the pointer: the labels of the pins under it, one below the other. A name that would run out of the map window on the right goes to the left of its pin
+                // (the width is estimated: about one hundredth of the screen height per character)
+                int tx0 = static_cast<int>(sx) + 9;
+                if (charWidth > 0.f) { const float textWidth = static_cast<float>(std::strlen(g_pins[i].name)) * charWidth; if (sx + 9.f + textWidth > mapRight && sx - 9.f - textWidth > mapLeft) tx0 = static_cast<int>(sx - 9.f - textWidth); }
+                g_text(canvas, tx0, static_cast<int>(sy) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
+                if (nameMode == 1 && ++hovered >= 8) break;
+            }
+        }
+    }
+    ReleaseSRWLockShared(&g_pinLock);
+}
+
 static void __fastcall MapRenderWrapper(void* map, void* canvas, const float* offset)
 {
     InFlightEnter();
@@ -675,10 +713,18 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
     }
     g_renderOriginal(map, canvas, offset);   // the game's own drawing (and the official radar's hook behind it) first
     Record(map, offset);
-    if (!g_project || !g_rect || !canvas || !(g_drawPins.load(std::memory_order_relaxed) || g_drawCross.load(std::memory_order_relaxed))) return;
+    if (!g_project || !g_rect || !canvas || !(g_drawPins.load(std::memory_order_relaxed) || g_drawCross.load(std::memory_order_relaxed) || g_pinsMini.load(std::memory_order_relaxed))) return;
     const unsigned char* m = static_cast<const unsigned char*>(map);
     int camera = 0, vw = 0, vh = 0;
     std::memcpy(&camera, m + 0x170, 4); std::memcpy(&vw, m + 0x1D0, 4); std::memcpy(&vh, m + 0x1D4, 4);
+    if (camera == 1 && m[0x161] == 1 && vw >= 50 && vw < 300 && vh >= 50 && vh < 300 && g_pinsMini.load(std::memory_order_relaxed) && g_pinCount > 0 && (g_miniMode.load(std::memory_order_relaxed) == 1 || g_miniMode.load(std::memory_order_relaxed) == 2))
+    {   // the minimap (normal or with more area): the pins inside its circle, names only next to the mouse pointer
+        float mtx = 0, mty = 0; std::memcpy(&mtx, m + 0xAC4, 4); std::memcpy(&mty, m + 0xAC8, 4);
+        const float mox = offset ? offset[0] : 0.f, moy = offset ? offset[1] : 0.f;
+        const int names = g_pinNameMode.load(std::memory_order_relaxed);
+        DrawPinsOnMap(canvas, m + 0x170, m + 0x1C8, mtx + mox, mty + moy, static_cast<float>(vw), static_cast<float>(vh), true, names > 1 ? 1 : names);
+        return;
+    }
     if (camera != 1 || vw < 300 || vh < 200 || vw > 8000 || vh > 8000) return;   // the big map only (the minimap viewport is about 150 px)
     float tx = 0, ty = 0; std::memcpy(&tx, m + 0xAC4, 4); std::memcpy(&ty, m + 0xAC8, 4);
     const float ox = offset ? offset[0] : 0.f, oy = offset ? offset[1] : 0.f;
@@ -691,39 +737,7 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
         DrawMarker(canvas, p[0] + tx + ox, p[1] + ty + oy, 7);
         DrawMarker(canvas, tx + ox + vw * 0.5f, ty + oy + vh * 0.5f, 2);   // geometric centre of the map window for comparison
     }
-    if (g_drawPins.load(std::memory_order_relaxed))
-    {
-        const int nameMode = g_pinNameMode.load(std::memory_order_relaxed);
-        float mx = -1e6f, my = -1e6f; bool haveMouse = false;
-        if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
-        int hovered = 0;
-        const float frameX = g_pinFrameX.load(std::memory_order_relaxed), frameZ = g_pinFrameZ.load(std::memory_order_relaxed);
-        float charWidth = 0.f; { int cW = 0, cH = 0; if (nameMode != 0 && CanvasSize(canvas, &cW, &cH)) charWidth = 0.0102f * cH; }
-        const float mapLeft = tx + ox, mapRight = tx + ox + vw;
-        AcquireSRWLockShared(&g_pinLock);
-        for (int i = 0; i < g_pinCount; ++i)
-        {
-            const float world[3] = { g_pins[i].x - frameX, 0.f, g_pins[i].z - frameZ }; float p[2] = { 0, 0 };
-            g_project(cameraObject, p, world, viewport);
-            if (!(p[0] >= 0 && p[1] >= 0 && p[0] <= vw && p[1] <= vh)) continue;
-            DrawMarker(canvas, p[0] + tx + ox, p[1] + ty + oy, g_pins[i].kind);
-            g_drawn++;
-            if (nameMode != 0 && g_textOk && g_pins[i].name[0])
-            {
-                const float sx = p[0] + tx + ox, sy = p[1] + ty + oy;
-                const float dx = sx - mx, dy = sy - my;
-                if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
-                {   // always: one label per pin; near the pointer: the labels of the pins under it, one below the other
-                    // a name that would run out of the map window on the right is put to the left of its pin (the width is estimated: about one hundredth of the screen height per character)
-                    int tx0 = static_cast<int>(sx) + 9;
-                    if (charWidth > 0.f) { const float textWidth = static_cast<float>(std::strlen(g_pins[i].name)) * charWidth; if (sx + 9.f + textWidth > mapRight && sx - 9.f - textWidth > mapLeft) tx0 = static_cast<int>(sx - 9.f - textWidth); }
-                    g_text(canvas, tx0, static_cast<int>(sy) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
-                    if (nameMode == 1 && ++hovered >= 8) break;
-                }
-            }
-        }
-        ReleaseSRWLockShared(&g_pinLock);
-    }
+    if (g_drawPins.load(std::memory_order_relaxed)) DrawPinsOnMap(canvas, cameraObject, viewport, tx + ox, ty + oy, static_cast<float>(vw), static_cast<float>(vh), false, g_pinNameMode.load(std::memory_order_relaxed));
 }
 
 /// Finds the render entry (the slot holding exe+renderRva) in the first slots of the map table and replaces it with the wrapper. Returns an error text or nullptr.
@@ -2106,7 +2120,8 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     if (!line || !canvasW || !canvasH || !g_project || !canvas || !map) return;
     const unsigned char* m = static_cast<const unsigned char*>(map);
     float cx = 0, cz = 0;
-    if (!NavPlayerWorld(&cx, &cz)) { std::memcpy(&cx, m + 0x198, 4); std::memcpy(&cz, m + 0x1A0, 4); }
+    bool centreIsWorld = true;
+    if (!NavPlayerWorld(&cx, &cz)) { std::memcpy(&cx, m + 0x198, 4); std::memcpy(&cz, m + 0x1A0, 4); centreIsWorld = false; }   // the camera origin is in the region's own coordinates
     if (!(cx > -1e6f && cx < 1e6f && cz > -1e6f && cz < 1e6f)) return;
     const void* camera = m + 0x170; const void* viewport = m + 0x1C8;
     float p0[2] = {0, 0}, p1[2] = {0, 0}, p2[2] = {0, 0};
@@ -2169,6 +2184,35 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     }
     g_drawnLines.store(drawn, std::memory_order_relaxed);
     ReleaseSRWLockShared(&g_navLock);
+    if (g_pinsMini.load(std::memory_order_relaxed) && g_pinCount > 0)
+    {   // the pins of the Drop Catalog on the outline map: same world -> screen as the lines; names next to the mouse pointer, or always
+        const int nameMode = g_pinNameMode.load(std::memory_order_relaxed);
+        float mx = -1e6f, my = -1e6f; bool haveMouse = false;
+        if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
+        const float fx = centreIsWorld ? 0.f : g_pinFrameX.load(std::memory_order_relaxed), fz = centreIsWorld ? 0.f : g_pinFrameZ.load(std::memory_order_relaxed);
+        int hovered = 0; const float charWidth = 0.0102f * H;
+        AcquireSRWLockShared(&g_pinLock);
+        for (int i = 0; i < g_pinCount; ++i)
+        {
+            const float ax = g_pins[i].x - fx - cx, az = g_pins[i].z - fz - cz;
+            if (ax * ax + az * az > r2) continue;
+            const float px = sx + ex[0] * ax + ez[0] * az, py = sy + ex[1] * ax + ez[1] * az;
+            if (px < 0 || py < 0 || px > W || py > H) continue;
+            DrawMarker(canvas, px, py, g_pins[i].kind);
+            if (nameMode != 0 && g_textOk && g_pins[i].name[0])
+            {
+                const float dx = px - mx, dy = py - my;
+                if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
+                {
+                    int tx0 = static_cast<int>(px) + 9; const float tw = static_cast<float>(std::strlen(g_pins[i].name)) * charWidth;
+                    if (px + 9.f + tw > W) tx0 = static_cast<int>(px - 9.f - tw);
+                    g_text(canvas, tx0, static_cast<int>(py) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
+                    if (nameMode == 1 && ++hovered >= 8) break;
+                }
+            }
+        }
+        ReleaseSRWLockShared(&g_pinLock);
+    }
     DrawMarker(canvas, sx, sy, 7);   // the player
 }
 
@@ -2245,7 +2289,7 @@ static void FogProbe(float wx, float wz, char* answer, size_t cap)
 // character crossed into another region, test127). In a region with offset 0 (Devil's Crossing) nothing changes.
 static void PinFrameTick()
 {
-    if (!g_drawPins.load(std::memory_order_relaxed)) return;
+    if (!g_drawPins.load(std::memory_order_relaxed) && !g_pinsMini.load(std::memory_order_relaxed)) return;
     static ULONGLONG last = 0; const ULONGLONG now = GetTickCount64();
     if (now - last < 1500) return;
     last = now;
@@ -2356,6 +2400,10 @@ static void Handle(SOCKET client, char* line)
         int pins = 0, cross = 0; std::sscanf(line + 8, "%d %d", &pins, &cross);
         if (!g_renderSlot) std::snprintf(answer, sizeof(answer), "ERROR MAPWATCH_FIRST\n");
         else { g_drawPins = pins != 0; g_drawCross = cross != 0; std::snprintf(answer, sizeof(answer), "OK MAPDRAW %d %d\n", pins, cross); }
+    }
+    else if (!std::strncmp(line, "MAPPINSN ", 9) && (line[9] == '0' || line[9] == '1'))
+    {   // MAPPINSN 0/1: the pins also on the minimap (N modes 1 and 2) and on the outline map (mode 3)
+        g_pinsMini.store(line[9] == '1'); Log("pins on the minimap and outline map: %s", line[9] == '1' ? "on" : "off"); std::snprintf(answer, sizeof(answer), "OK MAPPINSN %c\n", line[9]);
     }
     else if (!std::strncmp(line, "MAPNAMES ", 9) && line[9] >= '0' && line[9] <= '2')
     {   // MAPNAMES 0/1/2: names of the pins on the big map: off, only next to the mouse pointer, always

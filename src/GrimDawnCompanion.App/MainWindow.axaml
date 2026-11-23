@@ -138,6 +138,7 @@
                   <Button Classes="secondary" Content="Clear Pins" Click="ClearMonsterPins" Margin="0,0,8,6"/>
                 </WrapPanel>
                 <CheckBox x:Name="MapPinsBox" Content="Also show the pins on the big map (M)" Click="MapDrawChanged" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,4"/>
+                <CheckBox x:Name="MapPinsMiniBox" Content="Also show the pins on the minimap and the outline map (the N modes)" Click="MapDrawChanged" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,4"/>
                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="24,0,0,6">
                   <TextBlock Text="Names of the pins on the big map" VerticalAlignment="Center" Foreground="{StaticResource PrimaryText}"/>
                   <ComboBox x:Name="MapPinNamesBox" SelectedIndex="1" Width="210" SelectionChanged="MapPinNamesChanged" ToolTip.Tip="Next to the mouse pointer: hold the pointer over a pin on the big map (M) to see its name. Always: every pin shows its name (crowded when many pins are on the map).">

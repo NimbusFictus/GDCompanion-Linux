@@ -57,19 +57,19 @@ public partial class MainWindow
 
     private async Task MapDrawChangedAsync()
     {
-        var pins = MapPinsBox.IsChecked == true; var cross = MapCrossBox.IsChecked == true;
+        var pins = MapPinsBox.IsChecked == true; var cross = MapCrossBox.IsChecked == true; var mini = MapPinsMiniBox.IsChecked == true;
         try
         {
             if (!_viewModel.IsConnected) throw new InvalidOperationException("Connect to the game first.");
-            await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || cross || _bigMapAlphaChanged || MinimapKeyBox.IsChecked == true, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing is drawn
-            if (pins) { await SyncBigMapPinsAsync(); await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); }
-            if (pins || cross) await GameBridgeClient.SetMapDrawAsync(pins, cross, _lifetime.Token);
-            var text = "Big map: pins " + (pins ? "on" : "off") + ", test cross " + (cross ? "on" : "off") + (pins || cross ? ". Open the big map (M)." : ".");
-            MapWatchStatusText.Text = text; if (pins) DropPinStatusText.Text = text;
+            await _bridge.WatchMapAsync(AppContext.BaseDirectory, pins || mini || cross || _bigMapAlphaChanged || MinimapKeyBox.IsChecked == true, _lifetime.Token);   // starts the watch when needed, puts the game's table back when nothing needs it
+            if (pins || mini) { await SyncBigMapPinsAsync(); await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); }
+            if (pins || mini || cross) { await GameBridgeClient.SetMapDrawAsync(pins, cross, _lifetime.Token); await GameBridgeClient.SetMapPinsMiniAsync(mini, _lifetime.Token); }
+            var text = "Pins: big map " + (pins ? "on" : "off") + ", minimap and outline map " + (mini ? "on" : "off") + ", test cross " + (cross ? "on" : "off") + (pins ? ". Open the big map (M)." : ".");
+            MapWatchStatusText.Text = text; if (pins || mini) DropPinStatusText.Text = text;
         }
         catch (Exception ex)
         {
-            MapPinsBox.IsChecked = false; MapCrossBox.IsChecked = false;
+            MapPinsBox.IsChecked = false; MapCrossBox.IsChecked = false; MapPinsMiniBox.IsChecked = false;
             MapWatchStatusText.Text = "Not possible: " + ex.Message; DropPinStatusText.Text = "Big map not possible: " + ex.Message;
         }
     }
@@ -87,7 +87,7 @@ public partial class MainWindow
     private async void MapPinNamesChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
     {
         // SelectionChanged fires while the window is being built, when the named controls are not assigned yet
-        if (MapPinNamesBox is null || MapPinsBox is null || !MapPinNamesBox.IsLoaded || _profileApplying || !_viewModel.IsConnected || MapPinsBox.IsChecked != true) return;
+        if (MapPinNamesBox is null || MapPinsBox is null || MapPinsMiniBox is null || !MapPinNamesBox.IsLoaded || _profileApplying || !_viewModel.IsConnected || (MapPinsBox.IsChecked != true && MapPinsMiniBox.IsChecked != true)) return;
         try { await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); DropPinStatusText.Text = "Pin names: " + new[] { "off", "next to the mouse pointer", "always" }[Math.Clamp(MapPinNamesBox.SelectedIndex, 0, 2)] + ". Open the big map (M)."; }
         catch (Exception ex) { DropPinStatusText.Text = "Pin names not changed: " + ex.Message; }
     }

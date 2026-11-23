@@ -14,7 +14,7 @@ public partial class MainWindow
     internal static readonly string[] ProfileCheckBoxes =
     {
         "AssistInvincibleBox", "AssistEnergyBox", "AssistCooldownBox", "AssistSpeedBox", "PetsInvincibleBox", "PerfectRollsBox", "OutlineBox", "OutlineContainersBox", "OutlineBreakablesBox",
-        "MinimapKeyBox", "OutlineMapBox", "OutlineFullBox", "OutlineFogBox", "OutlineGlowBox", "ObsDecorationsBox", "ObsBreakablesBox", "ObsScriptedBox", "ObsLargeMonstersBox", "MapPinsBox",
+        "MinimapKeyBox", "OutlineMapBox", "OutlineFullBox", "OutlineFogBox", "OutlineGlowBox", "ObsDecorationsBox", "ObsBreakablesBox", "ObsScriptedBox", "ObsLargeMonstersBox", "MapPinsBox", "MapPinsMiniBox",
     };
     internal static readonly string[] ProfileSliders =
     {
@@ -67,7 +67,7 @@ public partial class MainWindow
         try
         {
             SettingsProfileStatusText.Text = $"Applying \"{name}\" …";
-            var petsBefore = PetsInvincibleBox.IsChecked == true; var rollsBefore = PerfectRollsBox.IsChecked == true; var outlineBefore = OutlineBox.IsChecked == true; var pinsBefore = MapPinsBox.IsChecked == true;
+            var petsBefore = PetsInvincibleBox.IsChecked == true; var rollsBefore = PerfectRollsBox.IsChecked == true; var outlineBefore = OutlineBox.IsChecked == true; var pinsBefore = MapPinsBox.IsChecked == true; var pinsMiniBefore = MapPinsMiniBox.IsChecked == true;
             PutProfileIntoControls(values);
             // the map: opacity of the game's maps, obstacle kinds, then the minimap modes with everything of the outline map (it sends look, colours, fog and full screen too)
             if (_connectedAndLive())
@@ -80,8 +80,8 @@ public partial class MainWindow
                     await ApplyMinimapModesAsync();
                     steps.Add("map");
                 }
-                if (values.ContainsKey("MapPinsBox") && (MapPinsBox.IsChecked == true) != pinsBefore) { await MapDrawChangedAsync(); steps.Add("pins on the big map"); }
-                else if (values.ContainsKey("MapPinNamesBox") && MapPinsBox.IsChecked == true) { try { await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); steps.Add("pin names"); } catch (Exception) { } }
+                if ((values.ContainsKey("MapPinsBox") || values.ContainsKey("MapPinsMiniBox")) && ((MapPinsBox.IsChecked == true) != pinsBefore || (MapPinsMiniBox.IsChecked == true) != pinsMiniBefore)) { await MapDrawChangedAsync(); steps.Add("pins on the big map"); }
+                else if (values.ContainsKey("MapPinNamesBox") && (MapPinsBox.IsChecked == true || MapPinsMiniBox.IsChecked == true)) { try { await GameBridgeClient.SetMapPinNamesAsync(Math.Max(0, MapPinNamesBox.SelectedIndex), _lifetime.Token); steps.Add("pin names"); } catch (Exception) { } }
                 if (PetsInvincibleBox.IsChecked == true != petsBefore && values.ContainsKey("PetsInvincibleBox")) { await TogglePetsInvincibleAsync(); steps.Add("pets"); }
                 if (PerfectRollsBox.IsChecked == true != rollsBefore && values.ContainsKey("PerfectRollsBox")) { await TogglePerfectRollsAsync(); steps.Add("perfect rolls"); }
                 if (OutlineBox.IsChecked == true != outlineBefore && values.ContainsKey("OutlineBox")) { await ToggleOutlineAsync(); steps.Add("object outline"); }

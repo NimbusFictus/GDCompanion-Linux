@@ -371,6 +371,13 @@ public sealed partial class GameBridgeClient
         return text.ToString().Trim();
     }
 
+    /// <summary>The pins also on the minimap (N modes 1 and 2) and on the outline map (mode 3).</summary>
+    public static async Task SetMapPinsMiniAsync(bool on, CancellationToken cancellationToken = default)
+    {
+        var answer = await ExtCommandAsync("MAPPINSN " + (on ? 1 : 0), cancellationToken);
+        if (!answer.StartsWith("OK MAPPINSN", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+    }
+
     /// <summary>Names of the pins on the big map: 0 off, 1 only next to the mouse pointer, 2 always.</summary>
     public static async Task SetMapPinNamesAsync(int mode, CancellationToken cancellationToken = default)
     {
