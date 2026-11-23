@@ -9,7 +9,7 @@ Result for the test1 bridge: sha256 2caff3abcafdf0fa55500d8e4c9f813b45ca9a8268d4
 Parts: core (build identification, gameplay assists, mastery UI, minimap) = test1..test10; optional = test11 (resource-limit error), test12 (respec devotion above 100),
 test17 and test19 (bookmarks in mod campaigns, two checks). The optional ones are the 14 bytes that used to live only in comments.
 """
-import struct, hashlib, sys
+import os, struct, sys, hashlib, sys
 args = [a for a in sys.argv[1:] if not a.startswith("--")]
 core_only = "--core-only" in sys.argv
 if not args:
@@ -18,15 +18,18 @@ src = args[0]
 out = args[1] if len(args) > 1 else src.rsplit("/", 1)[0] + "/GrimDawnBridge.patched.dll" if "/" in src else "GrimDawnBridge.patched.dll"
 d = bytearray(open(src, 'rb').read())
 log = []
+def need(condition, what):
+    # an explicit check (an assert would vanish under python3 -O and the patch would be written onto bytes it never verified)
+    if not condition: sys.exit('patch refused: the file does not have the expected bytes at ' + str(what) + ' (already patched, or another build)')
 def p32(off, old, new):
-    assert struct.unpack_from('<I', d, off)[0] == old, (hex(off), hex(old))
+    need(struct.unpack_from('<I', d, off)[0] == old, (hex(off), hex(old)))
     struct.pack_into('<I', d, off, new); log.append((off, '32', old, new))
 def p64(off, old, new):
-    assert struct.unpack_from('<Q', d, off)[0] == old, (hex(off), hex(old))
+    need(struct.unpack_from('<Q', d, off)[0] == old, (hex(off), hex(old)))
     struct.pack_into('<Q', d, off, new); log.append((off, '64', old, new))
 def pbytes(off, old, new):
     old, new = bytes(old), bytes(new)
-    assert bytes(d[off:off + len(old)]) == old, (hex(off), old.hex())
+    need(bytes(d[off:off + len(old)]) == old, (hex(off), old.hex()))
     d[off:off + len(new)] = new; log.append((off, 'b', old.hex(), new.hex()))
 # build identification (timestamp + size)
 for off in (0x13b56,0x140a8): p32(off,0x6AC7F680,0x6AF77535)
@@ -55,5 +58,7 @@ if not core_only:
     pbytes(0xC096, [0x0F, 0x85, 0xA6, 0x03, 0x00, 0x00], [0x90] * 6)
     # test19: bookmarks, game mode check (mode != 0): 0F 85 BD 03 00 00 -> 6x NOP
     pbytes(0xC07F, [0x0F, 0x85, 0xBD, 0x03, 0x00, 0x00], [0x90] * 6)
-open(out, 'wb').write(d)
+tmp = out + '.new'
+open(tmp, 'wb').write(d)
+os.replace(tmp, out)   # whole file or nothing
 print(len(log), 'patches written to', out, '; sha256', hashlib.sha256(d).hexdigest())

@@ -369,12 +369,14 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     private static readonly bool DebugLogEnabled = Environment.GetEnvironmentVariable("GDC_BRIDGE_LOG") == "1";
 
-    private async Task<string> SendAsync(string command, CancellationToken cancellationToken)
+    private async Task<string> SendAsync(string command, CancellationToken cancellationToken, int lockWaitSeconds = 30)
     {
+        // one line per command: a command of 4 KB or more can reach the bridge in two reads (it has no carry-over buffer) and a NUL, CR or LF in it ends or splits the line; the bridge would then answer twice for one request
+        if (command.Length >= 4000 || command.AsSpan().IndexOfAny('\0', '\r', '\n') >= 0) throw new InvalidOperationException("The command is too long or contains a line break and was not sent.");
         // waiting for another command gets its own budget; the 10 s limit starts only when this command owns the connection (one budget for both made a command that queued behind a slow one time out in the middle of its own round trip and drop the whole connection)
         using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
-            waiting.CancelAfter(TimeSpan.FromSeconds(30));
+            waiting.CancelAfter(TimeSpan.FromSeconds(lockWaitSeconds));
             await _sendLock.WaitAsync(waiting.Token);
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

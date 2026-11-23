@@ -25,7 +25,7 @@ KNOWN = set(f for fs in PARTS.values() for f in fs) | set(f for fs in OPTIONAL.v
 # installs from before updates/applied.json existed: what the package labelled VERSION contained
 BASELINES = {"2.3.94-build20261113": {"app": 24, "bridge": 19}}
 SEQ_MAX = 100000          # package numbers outside 0..SEQ_MAX are not believed
-MAX_JUMP = 100000         # (was 50: app and bridge packages share one testNN counter, so a bridge zip after many app zips, or a new user on the full package, is normally far above the installed level)
+MAX_JUMP = 1000           # a package more than this above the installed level needs --force (was 50: app and bridge packages share one testNN counter, so a bridge zip after many app zips, or a new user on the full package, is normally 100 to 200 above the installed level; a wrong number such as test99999 must still be refused, or it would set the level for good)
 MEMBER_CAP = 64 << 20     # largest file inside a package
 TOTAL_CAP = 256 << 20     # all files inside a package together (and the package itself)
 DOWNLOAD_CAP = 100 << 20  # official release download

@@ -35,8 +35,9 @@ public sealed partial class GameBridgeClient
             var loadable = $"/tmp/GrimDawnBridge_{target.Pid}.dll";
             PlaceLoadableCopy(bridgeDllPath, loadable, target.Pid);
             var inject = await RunHelperAsync(target, helper, new[] { "inject", "Z:" + loadable.Replace('/', '\\') }, TimeSpan.FromSeconds(25), cancellationToken);
-            if (inject.ExitCode != 0)
-                throw new InvalidOperationException($"Loading the bridge failed (helper exit {inject.ExitCode}): {inject.Output.Trim()}");
+            // exit 10 = the bridge is already loaded in the game (the earlier probe was only too slow): do not load it again, just start the relay
+            if (inject.ExitCode is not (0 or 10))
+                throw new InvalidOperationException($"Loading the bridge failed (helper exit {inject.ExitCode}{(inject.ExitCode == 11 ? ", LoadLibrary did not finish in 15 s" : "")}): {inject.Output.Trim()}");
 
             StartRelay(target, helper);
             var deadline = DateTime.UtcNow.AddSeconds(15);

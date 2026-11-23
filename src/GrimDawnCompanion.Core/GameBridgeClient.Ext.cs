@@ -75,6 +75,12 @@ public sealed partial class GameBridgeClient
         catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException) { return null; }
     }
 
+    private static async Task<string?> ExtPingAsync(CancellationToken cancellationToken)
+    {
+        try { var answer = await ExtCommandAsync("PING", cancellationToken); return answer.StartsWith("PONG EXT", StringComparison.Ordinal) ? answer : null; }
+        catch (Exception ex) when (ex is SocketException or IOException or OperationCanceledException) { return null; }
+    }
+
     private static async Task<bool> ExtAnswersAsync(CancellationToken cancellationToken)
     {
         try { return (await ExtCommandAsync("PING", cancellationToken)).StartsWith("PONG EXT", StringComparison.Ordinal); }
@@ -93,7 +99,7 @@ public sealed partial class GameBridgeClient
 
     private async Task<string> EnsureExtensionCoreAsync(string appDirectory, CancellationToken cancellationToken)
     {
-        if (await ExtAnswersAsync(cancellationToken)) return await ExtCommandAsync("PING", cancellationToken);
+        { var answer = await ExtPingAsync(cancellationToken); if (answer is not null) return answer; }   // one PING: its answer is the result (a second one cost another connection, and each connection costs the module a tick)
         var dll = Path.Combine(appDirectory, ExtFileName);
         var helper = Path.Combine(appDirectory, HelperFileName);
         if (!File.Exists(dll)) throw new FileNotFoundException($"{ExtFileName} is missing next to the app (it comes with the update package).", dll);
@@ -102,11 +108,14 @@ public sealed partial class GameBridgeClient
         var loadable = $"/tmp/GDCompanionExt_{target.Pid}.dll";   // spaceless path for LoadLibraryW inside Wine
         if (IsPluginMapped(target.Pid, Path.GetFileName(loadable)))
         {   // already in the game but silent: it is busy (parsing, unloading) or half unloaded. Injecting again would only raise its reference count and it could then never leave.
+            var unmapped = false;
             for (var wait = 0; wait < 8; wait++)
             {
                 await Task.Delay(1000, cancellationToken);
-                if (await ExtAnswersAsync(cancellationToken)) return await ExtCommandAsync("PING", cancellationToken);
+                { var answer = await ExtPingAsync(cancellationToken); if (answer is not null) return answer; }   // one PING: its answer is the result (a second one cost another connection, and each connection costs the module a tick)
+                if (!IsPluginMapped(target.Pid, Path.GetFileName(loadable))) { unmapped = true; break; }   // it finished unloading (after SHUTDOWN): load it again below
             }
+            if (!unmapped)
             throw new InvalidOperationException("The game module is loaded in the game but does not answer (busy, or it could not unload completely). Wait a moment and try again; if it keeps failing, restart Grim Dawn.");
         }
         PlaceLoadableCopy(dll, loadable, target.Pid);
@@ -115,7 +124,7 @@ public sealed partial class GameBridgeClient
         var deadline = DateTime.UtcNow.AddSeconds(10);
         while (DateTime.UtcNow < deadline)
         {
-            if (await ExtAnswersAsync(cancellationToken)) return await ExtCommandAsync("PING", cancellationToken);
+            { var answer = await ExtPingAsync(cancellationToken); if (answer is not null) return answer; }   // one PING: its answer is the result (a second one cost another connection, and each connection costs the module a tick)
             await Task.Delay(300, cancellationToken);
         }
         throw new InvalidOperationException("The extension was loaded but did not answer on port 27632.");

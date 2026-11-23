@@ -38,7 +38,7 @@ public partial class MainWindow
     }
 
     /// <summary>Puts the game's table back and unloads the module; called on disconnect and on close.</summary>
-    private async Task StopPetsExtensionAsync()
+    private async Task StopPetsExtensionAsync(bool gameRunning = true)
     {
         if (PetsInvincibleBox is not null) PetsInvincibleBox.IsChecked = false;
         if (PetsStatusText is not null) PetsStatusText.Text = "";
@@ -52,6 +52,7 @@ public partial class MainWindow
         if (MapCrossBox is not null) MapCrossBox.IsChecked = false;
         if (MapPinsBox is not null) MapPinsBox.IsChecked = false;
         if (MapPinsMiniBox is not null) MapPinsMiniBox.IsChecked = false;
+        if (!gameRunning) { _mapAlphaChanged = false; _bigMapAlphaChanged = false; return; }   // the game that had the module is gone: it died with it. Any call now would inject the module into a NEW game that is a few seconds old
         if (_mapAlphaChanged) { try { await _bridge.SetMapAlphaAsync(AppContext.BaseDirectory, 0.65, false, CancellationToken.None); } catch (Exception) { } _mapAlphaChanged = false; }   // the game keeps the value after the module is gone: put the game's own back
         string? answer = null;
         try { answer = await GameBridgeClient.ShutdownExtensionAsync(CancellationToken.None); } catch (Exception) { }

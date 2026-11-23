@@ -26,7 +26,8 @@ public sealed partial class GameBridgeClient
     {
         if (!IsConnected || !SupportsGameplayAssists)
             throw new InvalidOperationException("Gameplay Assists require the supported game build and the new Companion bridge. Disconnect and reconnect after updating.");
-        return GameplayAssistStatus.Parse(await SendAsync("ASSISTS\t" + command, cancellationToken));
+        // a PULSE that waits behind slow commands for more than a few seconds is useless (the lease is 4 s): give up after 3 s instead of 30 and let the caller see the failure
+        return GameplayAssistStatus.Parse(await SendAsync("ASSISTS\t" + command, cancellationToken, lockWaitSeconds: command.StartsWith("PULSE", StringComparison.Ordinal) ? 3 : 30));
     }
     public Task<GameplayAssistStatus> GetGameplayAssistsAsync(CancellationToken cancellationToken = default) =>
         AssistCommandAsync("STATUS", cancellationToken);

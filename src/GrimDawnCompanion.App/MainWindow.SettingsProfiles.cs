@@ -118,6 +118,7 @@ public partial class MainWindow
         }
         catch (Exception ex) { SettingsProfileStatusText.Text = $"Profile \"{name}\" was not fully applied: {ex.Message}"; }
         finally { _profileGate.Release(); }
+        if (_profilePending == name) _profilePending = null;   // it was waiting for this very apply: done
         if (_profilePending is { } waiting && waiting != name) { var again = waiting; Dispatcher.UIThread.Post(() => { _ = ApplyProfileAsync(again, true); }, DispatcherPriority.Background); }
 
         bool _connectedAndLive() => _viewModel.IsConnected && !_shutdownStarted;

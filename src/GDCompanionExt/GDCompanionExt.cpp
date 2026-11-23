@@ -1265,6 +1265,7 @@ static bool OutlineSet(bool on, int mask, char* why, size_t whySize)
 static void ForceTick()
 {
     if (!g_forceOn) return;
+    static ULONGLONG lastTick = 0; { const ULONGLONG t = GetTickCount64(); if (t - lastTick < 250) return; lastTick = t; }   // not on every 50 ms loop and every connection: each pass costs 2 to 5 ReadProcessMemory calls per object
     void* manager = ObjectManagerInstance();
     if (!manager) { g_forceCount = 0; return; }   // no game running right now (menu, loading): nothing to touch, the switch stays on and works again in the next level
     const ULONGLONG now = GetTickCount64();
@@ -1755,6 +1756,16 @@ static void* NavFindPlayer()
     return player;
 }
 
+// the player entity, looked up again only when the remembered one no longer has the Player vtable or no region (every full scan of the object list costs one ReadProcessMemory per object, and two ticks used to scan every 1.5 s)
+static void* NavFindPlayerCached()
+{
+    static void* cached = nullptr;
+    void* playerVt = FindObjectTable("Player");
+    if (cached && playerVt) { uintptr_t vt = 0; if (ReadMem(cached, &vt, 8) && vt == reinterpret_cast<uintptr_t>(playerVt) && SafeRegionOf(cached)) return cached; }
+    cached = NavFindPlayer();
+    return cached;
+}
+
 // the player's world position now (x, z), read from the entity every frame; false when the position is not calibrated or unreadable
 static bool NavPlayerWorld(float* wx, float* wz)
 {
@@ -2018,8 +2029,10 @@ static void ExploredMark(float wx, float wz)
 // the navigation meshes of levels the game has unloaded: kept so that the outline of what was explored stays (24 levels, the least recently seen is replaced)
 struct NavMem { RawArray<unsigned char> data; unsigned sig = 0, size = 0; ULONGLONG seen = 0; };
 static NavMem g_navMem[24];
+static unsigned g_navFailedSig = 0;
 static void NavForget()
 {
+    g_navFailedSig = 0;
     for (int i = 0; i < 24; ++i) { g_navMem[i].sig = 0; g_navMem[i].size = 0; g_navMem[i].data.size = 0; if (g_navMem[i].data.data) { VirtualFree(g_navMem[i].data.data, 0, MEM_RELEASE); g_navMem[i].data.data = nullptr; g_navMem[i].data.cap = 0; } }
     std::memset(g_explored, 0, sizeof(g_explored)); g_exploredCount = 0; g_navSig = 0; g_navLast = 0;
 }
@@ -2095,7 +2108,7 @@ static void NavTick()
     if (now - g_navLast < 1500) return;
     g_navLast = now;
     NavApi& api = Api(); if (!api.ok) return;
-    void* player = NavFindPlayer(); if (!player) return;
+    void* player = NavFindPlayerCached(); if (!player) return;
     g_navPlayer = player;
     void* region = SafeRegionOf(player); if (!Readable(region)) return;
     { float ox = 0, oz = 0; if (NavPlayerWorld(&ox, &oz)) NavCollectObstacles(player, ox, oz); }
@@ -2149,9 +2162,9 @@ static void NavTick()
     for (unsigned i = 0; i + 64 < sizes[0] && !anchored; ++i)
         if (blobs[0][i] == 'R' && blobs[0][i + 1] == 'L' && blobs[0][i + 2] == 'T' && blobs[0][i + 3] == 'D') { std::memcpy(&anchorTx, blobs[0] + i + 8, 4); std::memcpy(&anchorTz, blobs[0] + i + 12, 4); anchored = true; }
     if (!anchored) { NavApplyFog(regions, regionCount); return; }
-    static unsigned failedSig = 0; if (sig == failedSig) { NavApplyFog(regions, regionCount); return; }   // a build that failed for these meshes is not repeated (and logged) every 1.5 s
+    if (sig == g_navFailedSig) { NavApplyFog(regions, regionCount); return; }   // a build that failed for these meshes is not repeated (and logged) every 1.5 s (MAPFORGET clears it)
     NavSeg* segs = nullptr; int count = 0;
-    if (!NavBuildSegments(allBlobs, allSizes, allCount, anchorTx, anchorTz, &segs, &count)) { Log("outline map: the navigation data of %d level(s) could not be read", allCount); failedSig = sig; NavApplyFog(regions, regionCount); return; }
+    if (!NavBuildSegments(allBlobs, allSizes, allCount, anchorTx, anchorTz, &segs, &count)) { Log("outline map: the navigation data of %d level(s) could not be read", allCount); g_navFailedSig = sig; NavApplyFog(regions, regionCount); return; }
     Log("outline map: %d lines from %d level(s) (%d loaded, the rest remembered)", count, allCount, blobCount);
     NavApplyFog(regions, regionCount, segs, count, sig);   // publishes the lines together with their fog flags
 }
@@ -2222,6 +2235,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         const float xs[4] = { r.x0, r.x1, r.x1, r.x0 }, zs[4] = { r.z0, r.z0, r.z1, r.z1 };
         const float cx0 = (r.x0 + r.x1) * 0.5f - cx, cz0 = (r.z0 + r.z1) * 0.5f - cz;
         if (cx0 * cx0 + cz0 * cz0 > r2) continue;
+        { const float bx = sx + ex[0] * cx0 + ez[0] * cz0, by = sy + ex[1] * cx0 + ez[1] * cz0; if (bx < -100.f || by < -100.f || bx > W + 100.f || by > H + 100.f) continue; }   // off screen: no lines
         for (int c = 0; c < 4; ++c)
         {
             const int d = (c + 1) & 3;
@@ -2411,7 +2425,7 @@ static void PinFrameTick()
     if (now - last < 1500) return;
     last = now;
     NavApi& api = Api(); if (!api.ok) return;
-    void* player = NavFindPlayer(); if (!player) return;
+    void* player = NavFindPlayerCached(); if (!player) return;
     void* region = SafeRegionOf(player); if (!Readable(region)) return;
     const int* off = api.offset(region); int o[3] = {0, 0, 0};
     if (!off || !ReadMem(off, o, 12)) return;
@@ -2718,7 +2732,7 @@ static void Handle(SOCKET client, char* line)
     {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key
         int enabled = 0; float alpha = 0, scale = 0, radius = 0, px = 0, pz = 0;
         const int got = std::sscanf(line + 7, "%d %f %f %f %f %f", &enabled, &alpha, &scale, &radius, &px, &pz);
-        if (got < 4 || (enabled != 0 && enabled != 1) || !(alpha >= 0.1f && alpha <= 1.0f) || !(scale >= 1.0f && scale <= 20.0f) || !(radius >= 20.0f && radius <= 150.0f))
+        if (got < 4 || (enabled != 0 && enabled != 1) || !(alpha >= 0.1f && alpha <= 1.0f) || !(scale >= 1.0f && scale <= 20.0f) || !(radius >= 20.0f && radius <= 150.0f) || (got >= 6 && !(px > -1e7f && px < 1e7f && pz > -1e7f && pz < 1e7f)))
             std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOUT 0/1 opacity 0.1-1 scale 1-20 radius 20-150 [x z])\n");
         else
         {

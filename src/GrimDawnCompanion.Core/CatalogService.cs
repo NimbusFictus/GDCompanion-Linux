@@ -9,7 +9,7 @@ namespace GrimDawnCompanion.Core;
 
 public sealed partial class CatalogService
 {
-    public const int CurrentSchema = 20;
+    public const int CurrentSchema = 21;   // 21: affix labels fixed (casting speed field, elemental resistance), descriptions are stored when the catalog is built
     /// <summary>Oldest catalog file still loaded. Schema 17 lacks the pet list (18) and the skill names (19): the pages that need them ask for a catalog rebuild instead of forcing one at start.</summary>
     public const int MinimumSchema = 17;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web) { WriteIndented = true };
@@ -707,13 +707,15 @@ public sealed partial class CatalogService
         // since ArchiveTool.exe runs under Wine and may choke on paths with periods.
         if (path.Contains('.') && !OperatingSystem.IsWindows())
         {
-            path = "/tmp/gdcompanion-work";
+            path = "/tmp/gdcompanion-work-" + Environment.UserName.Replace('.', '_');   // one folder per user: a fixed shared name was owned by whoever created it first (another user, or root once), which broke the rebuild for everyone else and let a stranger prepare its content
         }
         if (!Directory.Exists(path))
         {
             if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
             else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // 0700: other local users cannot read or plant files
         }
+        if (!OperatingSystem.IsWindows() && path.StartsWith("/tmp/gdcompanion-work-", StringComparison.Ordinal) && (File.GetUnixFileMode(path) & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead | UnixFileMode.OtherWrite)) != 0)
+            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // a folder that exists but is open to others is closed again (it can only be changed if it is ours)
         if (path.Contains('.'))
             throw new InvalidOperationException("ArchiveTool cannot extract to a path containing a period. Move the application cache to a path without periods.");
         return path;

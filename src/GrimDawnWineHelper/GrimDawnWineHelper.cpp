@@ -5,14 +5,15 @@
 //   GrimDawnWineHelper.exe status
 //        prints "PID <n>" of Grim Dawn.exe and "BRIDGE loaded|not loaded"; exit 0 = game found, 2 = game not found.
 //   GrimDawnWineHelper.exe inject <path-to-GrimDawnBridge.dll>
-//        loads the DLL into Grim Dawn.exe (CreateRemoteThread + LoadLibraryW). Loading it twice is harmless.
+//        loads the DLL into Grim Dawn.exe (CreateRemoteThread + LoadLibraryW). Loading the bridge a second time is NOT harmless (the reference count goes to 2, a later unload leaves the DLL mapped
+//        without its hooks and without a pipe until the game restarts), so for GrimDawnBridge*.dll the helper does nothing when the bridge is already loaded and exits with 10.
 //   GrimDawnWineHelper.exe relay <tcp-port>
 //        listens on 127.0.0.1:<port> and forwards every byte between the connecting Linux client and the
 //        bridge's named pipe \\.\pipe\GrimDawnCompanion.<pid> (the official bridge speaks only that pipe).
 //        One client at a time. Ends when Grim Dawn.exe is gone.
 //
 // Exit codes: 0 ok, 1 usage, 2 game not found, 3 OpenProcess, 4 VirtualAllocEx, 5 WriteProcessMemory,
-//             6 LoadLibraryW address, 7 CreateRemoteThread, 8 LoadLibraryW failed, 9 socket error.
+//             6 LoadLibraryW address, 7 CreateRemoteThread, 8 LoadLibraryW failed, 9 socket error, 10 bridge already loaded (nothing done), 11 LoadLibraryW did not finish in 15 s.
 
 #include <winsock2.h>
 #include <windows.h>
@@ -24,7 +25,6 @@
 #include <atomic>
 
 static const wchar_t* kGameExe = L"Grim Dawn.exe";
-static const wchar_t* kBridgeModule = L"GrimDawnBridge.dll";
 
 static DWORD FindGamePid()
 {
@@ -57,7 +57,7 @@ static bool BridgeLoaded(DWORD pid)
     {
         do
         {
-            if (_wcsicmp(me.szModule, kBridgeModule) == 0) { found = true; break; }
+            if (_wcsnicmp(me.szModule, L"GrimDawnBridge", 14) == 0) { found = true; break; }   // the client loads a copy named GrimDawnBridge_<pid>.dll from a spaceless path: match the prefix
         } while (Module32NextW(snap, &me));
     }
     CloseHandle(snap);
@@ -80,6 +80,10 @@ static int Inject(const char* dllPathUtf8)
     DWORD pid = FindGamePid();
     if (pid == 0) { std::fprintf(stderr, "Grim Dawn.exe not found\n"); return 2; }
     std::printf("Found Grim Dawn.exe (PID %lu)\n", pid);
+    {   // the bridge only once: a second LoadLibrary raises its reference count and it can never be unloaded again
+        const wchar_t* name = std::wcsrchr(dllPath, L'\\'); name = name ? name + 1 : dllPath; const wchar_t* slash = std::wcsrchr(name, L'/'); if (slash) name = slash + 1;
+        if (_wcsnicmp(name, L"GrimDawnBridge", 14) == 0 && BridgeLoaded(pid)) { std::printf("bridge already loaded, not loading it again\n"); return 10; }
+    }
 
     HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, pid);
     if (!process) { std::fprintf(stderr, "OpenProcess failed: %lu\n", GetLastError()); return 3; }
@@ -104,7 +108,7 @@ static int Inject(const char* dllPathUtf8)
     if (WaitForSingleObject(thread, 15000) != WAIT_OBJECT_0)
     {   // not finished: GetExitCodeThread would give STILL_ACTIVE (259), which looks like a module handle. The remote string stays allocated on purpose, the thread may still read it.
         std::fprintf(stderr, "LoadLibraryW did not finish within 15 seconds: the DLL is not confirmed as loaded\n");
-        CloseHandle(thread); CloseHandle(process); return 9;
+        CloseHandle(thread); CloseHandle(process); return 11;
     }
     DWORD exitCode = 0;
     GetExitCodeThread(thread, &exitCode);   // low 32 bits of the module handle; 0 = load failed

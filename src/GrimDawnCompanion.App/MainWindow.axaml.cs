@@ -187,6 +187,8 @@ public partial class MainWindow : Window
             var progress = new Progress<CatalogProgress>(value => SetStatus(value.Stage, value.Detail, value.Percent));
             _document = await _catalog.RebuildAsync(_game, progress: progress, cancellationToken: _lifetime.Token);
             _viewModel.SetCatalog(_document);
+            _monsterLocator = null;   // built from the old spawn groups: rebuilt when monsters are pinned next time
+            _entrancesLoaded = false; _shrines = null; _riftGates = null;   // read again from the new game files when asked for
             SetStatus("Catalog ready", $"Verified {_document.Items.Count:N0} records across {_document.Sources.Count} installed content archives.", 100);
         }
         catch (Exception ex) when (automatic && _document is not null)
@@ -247,7 +249,7 @@ public partial class MainWindow : Window
 
     private async Task<bool> ConnectCoreAsync(bool silent)
     {
-        if (_connectInFlight) return false;   // a manual click and the auto-connect tick must not both inject and open a relay
+        if (_connectInFlight) { if (!silent) SetStatus("Connecting", "A connection attempt is already running.", 40); return false; }   // a manual click and the auto-connect tick must not both inject and open a relay
         _connectInFlight = true;
         try { return await ConnectCoreInnerAsync(silent); }
         finally { _connectInFlight = false; }
@@ -294,8 +296,9 @@ public partial class MainWindow : Window
 
     private async Task DisconnectGameAsync()
     {
+        var gameRunningAtStart = _bridge.IsGameProcessRunning;   // asked before anything else: the old process id, not whatever game runs now
         SuspendGameplayAssistUi();
-        await StopPetsExtensionAsync();
+        await StopPetsExtensionAsync(gameRunningAtStart);
         try
         {
             ConnectButton.IsEnabled = false;
@@ -786,7 +789,7 @@ public partial class MainWindow : Window
             var liveMarkers = _liveMapMarkers.Where(marker => marker.Type != 21)
                 .Concat(_regionalQuestMarkers)
                 .Select(ToOverlayMarker);
-            if (RadarOnMapsBox.IsChecked == true && (OutlineMapBox.IsChecked == true || MinimapKeyBox.IsChecked == true) && (_navigationPollCount % 3 == 1 || !_radarPinsSent)) await SendRadarPinsAsync(player, liveMarkers);
+            if (_viewModel.NavigationActive && RadarOnMapsBox.IsChecked == true && (OutlineMapBox.IsChecked == true || MinimapKeyBox.IsChecked == true) && (_navigationPollCount % 3 == 1 || !_radarPinsSent)) await SendRadarPinsAsync(player, liveMarkers);
             if (_minimapGeometry?.Projection is null || _minimapGeometry.RenderContext == 0)
             {
                 if (_nativeRadarSubmitted) await _bridge.ClearNativeRadarAsync(_lifetime.Token);
