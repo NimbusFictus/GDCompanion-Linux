@@ -20,9 +20,9 @@ internal static class ReleasePackagingRegression
             require(manifest.Contains(required), "source manifest retains " + required);
         require(!manifest.Any(p=>p is "ORIGINAL-BUILD-GUIDE.md" or "FINAL-EQUIPMENT-MATRIX.md" or "research-original-gear.md"),
             "unrelated local research is not in the source release");
-        var publicDocs = new[] { "docs/developer-guide.md", "docs/user-guide.md" };
+        var publicDocs = new[] { "docs/developer-guide.md", "docs/user-guide.md", "docs/windows-compatibility.md" };
         require(manifest.Where(p=>p.StartsWith("docs/",StringComparison.Ordinal)).OrderBy(p=>p,StringComparer.Ordinal)
-            .SequenceEqual(publicDocs), "source release contains only the two current public guides");
+            .SequenceEqual(publicDocs), "source release contains only the current public guides (developer, user, Windows compatibility)");
         require(manifest.Contains("src/GrimDawnCompanion.Tests/Fixtures/approved-menu-wording.md"),
             "source release retains the approved menu test fixture");
         var ignore = File.ReadAllText(Path.Combine(root,".gitignore"));
@@ -31,8 +31,8 @@ internal static class ReleasePackagingRegression
             attributes.Contains("/docs/* export-ignore") && publicDocs.All(p=>attributes.Contains("/"+p+" -export-ignore")),
             "historical docs stay local while public guides remain publishable");
         var buildScript = File.ReadAllText(Path.Combine(root,"scripts","build.ps1"));
-        require(buildScript.Contains("foreach ($doc in 'user-guide.md','developer-guide.md')"),
-            "Windows release copies the same two guides as the source release");
+        require(buildScript.Contains("foreach ($doc in 'user-guide.md','developer-guide.md','windows-compatibility.md')"),
+            "Windows release copies the same guides as the source release");
         foreach(var doc in publicDocs.Prepend("README.md"))
         {
             var docPath=Path.Combine(root,doc.Replace('/',Path.DirectorySeparatorChar));

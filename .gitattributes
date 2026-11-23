@@ -26,3 +26,4 @@
 /docs/* export-ignore
 /docs/user-guide.md -export-ignore
 /docs/developer-guide.md -export-ignore
+/docs/windows-compatibility.md -export-ignore

@@ -76,7 +76,7 @@ Copy-Item -LiteralPath (Join-Path $root 'README.md'),(Join-Path $root 'THIRD-PAR
 Copy-Item -LiteralPath (Join-Path $source 'ThirdParty\minhook\LICENSE.txt') -Destination (Join-Path $destination 'MINHOOK-LICENSE.txt') -Force
 $releaseDocs = Join-Path $destination 'docs'
 New-Item -ItemType Directory -Path $releaseDocs -Force | Out-Null
-foreach ($doc in 'user-guide.md','developer-guide.md') {
+foreach ($doc in 'user-guide.md','developer-guide.md','windows-compatibility.md') {
     Copy-Item -LiteralPath (Join-Path $root "docs\$doc") -Destination $releaseDocs
 }
 
