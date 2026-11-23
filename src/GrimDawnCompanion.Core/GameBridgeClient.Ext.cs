@@ -160,7 +160,7 @@ public sealed partial class GameBridgeClient
         return answer;
     }
 
-    /// <summary>Research probe: the module reads the walkability grid around the given world position and writes it as text to /tmp/gdc-navprobe.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
+    /// <summary>Research probe: the module reads the walkability grid around the given world position and writes it as text to the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-navprobe.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
     public async Task<string> ProbeWalkabilityAsync(string appDirectory, double x, double z, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
@@ -170,7 +170,7 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
-    /// <summary>Research probe: the module reads the fog of war of the player's region and writes it as text to /tmp/gdc-fogprobe.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
+    /// <summary>Research probe: the module reads the fog of war of the player's region and writes it as text to the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-fogprobe.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
     public async Task<string> ProbeFogOfWarAsync(string appDirectory, double x, double z, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
@@ -243,7 +243,7 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
-    /// <summary>Research: lists the objects within the radius around a world point (class, footprint, distance) into /tmp/gdc-navobj.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
+    /// <summary>Research: lists the objects within the radius around a world point (class, footprint, distance) into the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-navobj.txt (Wine: Z:\\tmp). Changes nothing in the game.</summary>
     public async Task<string> ListNearbyObjectsAsync(string appDirectory, double radius, double x, double z, CancellationToken cancellationToken = default)
     {
         var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
@@ -362,6 +362,18 @@ public sealed partial class GameBridgeClient
         if (!answer.StartsWith("OK MAPPINS", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
     }
 
+    /// <summary>The In-Game Radar's markers (quest objectives, points of interest) for the outline map: world position, kind 12 (quest) or 13 (point of interest, or 8, 10, 11 for shrines, lore notes and rift gates) and a name. An empty list removes them.</summary>
+    public async Task SetMapRadarPinsAsync(string appDirectory, IEnumerable<(float X, float Z, int Kind, string? Name)> pins, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var list = pins.Take(600).ToList();
+        var body = new StringBuilder();
+        foreach (var p in list) body.Append(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.X:0.##},{p.Z:0.##},{p.Kind},{CleanPinName(p.Name)};"));
+        var answer = await ExtCommandAsync($"MAPRADAR {list.Count} " + body, cancellationToken);
+        if (!answer.StartsWith("OK MAPRADAR", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+    }
+
     /// <summary>Printable ASCII only, no ';' or ',' (the separators of the line), at most 39 characters.</summary>
     public static string CleanPinName(string? name)
     {
@@ -371,10 +383,10 @@ public sealed partial class GameBridgeClient
         return text.ToString().Trim();
     }
 
-    /// <summary>How the pins look: marker size (1 to 3), arrows at the edge of the outline map for pins that are off the map, and for each of the 12 pin kinds whether it is shown and its colour (-1 = its own, else a preset 0 ice blue, 1 white, 2 gold, 3 green, 4 red, 5 violet, 6 orange).</summary>
+    /// <summary>How the pins look: marker size (1 to 3), arrows at the edge of the outline map for pins that are off the map, and for each of the 16 pin kinds whether it is shown and its colour (-1 = its own, else a preset 0 ice blue, 1 white, 2 gold, 3 green, 4 red, 5 violet, 6 orange).</summary>
     public static async Task SetMapPinStyleAsync(double size, bool arrows, IReadOnlyList<(bool Shown, int Color)> kinds, CancellationToken cancellationToken = default)
     {
-        if (kinds.Count != 12) throw new ArgumentException("There are 12 pin kinds.", nameof(kinds));
+        if (kinds.Count != 16) throw new ArgumentException("There are 16 pin kinds.", nameof(kinds));
         var text = new StringBuilder(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"MAPPINSTYLE {Math.Clamp(size, 1, 3):0.##} {(arrows ? 1 : 0)}"));
         foreach (var k in kinds) text.Append(' ').Append(k.Shown ? 1 : 0).Append(' ').Append(Math.Clamp(k.Color, -1, 6));
         var answer = await ExtCommandAsync(text.ToString(), cancellationToken);

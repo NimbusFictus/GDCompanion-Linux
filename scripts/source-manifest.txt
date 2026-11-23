@@ -175,6 +175,7 @@ src/GrimDawnCompanion.App/MainWindow.SettingsProfiles.cs
 src/GrimDawnCompanion.App/MainWindow.PinLook.cs
 src/GrimDawnCompanion.App/MainWindow.Collectibles.cs
 src/GrimDawnCompanion.App/MainWindow.Entrances.cs
+src/GrimDawnCompanion.App/MainWindow.RadarOnMaps.cs
 src/GrimDawnCompanion.App/MainWindow.Rolls.cs
 src/GrimDawnCompanion.App/MainWindow.Tables.cs
 src/GrimDawnCompanion.App/MainWindow.axaml

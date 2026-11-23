@@ -44,9 +44,21 @@ static char g_initError[256] = "not initialised";
 static bool g_ready = false;
 static bool ReadMem(const void* from, void* to, size_t size);
 
+// Where the module writes its log and its probe files: /tmp of the machine under Wine (Proton), written Z:\tmp\ there, and the user's temp folder under Windows. The app shows the same folder.
+static const char* TempPath(const char* file)
+{
+    static char buffers[8][MAX_PATH + 96]; static int next = 0; char* b = buffers[(next++) & 7];
+    static int wine = -1;
+    if (wine < 0) { HMODULE ntdll = GetModuleHandleA("ntdll.dll"); wine = ntdll && GetProcAddress(ntdll, "wine_get_version") ? 1 : 0; }
+    if (wine) { std::snprintf(b, MAX_PATH + 96, "%s", file); return b; }
+    const DWORD n = GetTempPathA(MAX_PATH, b);
+    if (n == 0 || n > MAX_PATH) { std::snprintf(b, MAX_PATH + 96, "%s", file); return b; }
+    std::snprintf(b + n, 96, "%s", file);
+    return b;
+}
 static void Log(const char* format, ...)
 {
-    FILE* file = std::fopen("Z:\\tmp\\gdcompanion-ext.log", "a");
+    FILE* file = std::fopen(TempPath("gdcompanion-ext.log"), "a");
     if (!file) return;
     SYSTEMTIME t; GetLocalTime(&t);
     std::fprintf(file, "%02d:%02d:%02d ", t.wHour, t.wMinute, t.wSecond);
@@ -439,6 +451,7 @@ struct Pin { float x, z; int kind; char name[40]; };
 static std::atomic<float> g_pinFrameX{0.f}, g_pinFrameZ{0.f};   // offset of the region the map shows: the map's camera counts in the region's own coordinates, the pins come in world coordinates
 static const int kMaxPins = 3000;
 static Pin g_pins[kMaxPins];
+static Pin g_radarPins[600]; static int g_radarCount = 0;   // the In-Game Radar's markers (quest objectives, points of interest), world positions, drawn on the outline map
 static int g_pinCount = 0;
 static SRWLOCK g_pinLock = SRWLOCK_INIT;
 struct MapStat { void* map; unsigned long long calls; float offset[2]; float trans[2]; int vw, vh, camera; float origin[2], extent[2]; };
@@ -532,16 +545,17 @@ static bool MouseInCanvas(void* canvas, float* mx, float* my)
 }
 
 static const float kLinePresets[7][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.80f, 0.62f, 1.0f}, {1.0f, 0.72f, 0.35f} };   // ice blue, white, gold, green, red, violet, orange
-static const int kPinKinds = 12;   // 0 spawn area, 1 regular, 2 hero, 4 champion, 7 boss or quest, 8 devotion shrine, 9 entrance (dungeon door, cave, boat; not on the big map), 10 lore note, 11 rift gate (3, 5 and 6 are free)
-static std::atomic<bool> g_kindShow[kPinKinds] = { {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true} };
-static std::atomic<int> g_kindColor[kPinKinds] = { {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1} };   // -1 = the kind's own colour, else a preset of kLinePresets
+static const int kPinKinds = 16;   // 0 spawn area, 1 regular, 2 hero, 4 champion, 7 boss or quest, 8 devotion shrine, 9 entrance (dungeon door, cave, boat; not on the big map), 10 lore note, 11 rift gate, 12 radar quest objective, 13 radar point of interest (3, 5, 6, 14 and 15 are free)
+static std::atomic<bool> g_kindShow[kPinKinds] = { {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true} };
+static std::atomic<int> g_kindColor[kPinKinds] = { {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1} };   // -1 = the kind's own colour, else a preset of kLinePresets
 static std::atomic<float> g_pinSize{1.f};
 static std::atomic<bool> g_pinArrows{true};
 static bool PinShown(int kind) { return kind < 0 || kind >= kPinKinds || g_kindShow[kind].load(std::memory_order_relaxed); }
 static const float* PinColor(int kind)
 {
     static const float c[kPinKinds][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.1f,1.f},
-                                           {1.f,.92f,.45f,1.f}, {.85f,.95f,1.f,1.f}, {.55f,.80f,1.f,1.f}, {.80f,.55f,1.f,1.f} };
+                                           {1.f,.92f,.45f,1.f}, {.85f,.95f,1.f,1.f}, {.55f,.80f,1.f,1.f}, {.80f,.55f,1.f,1.f},
+                                           {1.f,.45f,.35f,1.f}, {.55f,.88f,1.f,1.f}, {.8f,.8f,.8f,1.f}, {.8f,.8f,.8f,1.f} };
     const int k = kind < 0 || kind >= kPinKinds ? 1 : kind;
     const int o = g_kindColor[k].load(std::memory_order_relaxed);
     static float custom[kPinKinds][4];
@@ -1089,8 +1103,8 @@ static bool RecStart()
 static void RecFinish()
 {
     g_recActive = false;
-    FILE* f = std::fopen("Z:\\tmp\\gdc-hover.log", "a");
-    if (!f) { Log("hover rec: cannot write Z:\\tmp\\gdc-hover.log"); return; }
+    FILE* f = std::fopen(TempPath("gdc-hover.log"), "a");
+    if (!f) { Log("hover rec: cannot write gdc-hover.log"); return; }
     SYSTEMTIME t; GetLocalTime(&t);
     std::fprintf(f, "=== recording %02d:%02d:%02d, %d objects, %d change events, %d flag events%s ===\n", t.wHour, t.wMinute, t.wSecond, g_recCount, g_recEvents, g_recFlagCount, g_recEvents >= kRecMaxEvents ? " (log full)" : "");
     // per class: how many (object, byte) pairs changed often (noise) and how many only rarely (candidates)
@@ -1118,7 +1132,7 @@ static void RecFinish()
         }
     }
     std::fprintf(f, "=== end ===\n"); std::fclose(f);
-    Log("hover rec: DONE, %d events, written to Z:\\tmp\\gdc-hover.log", g_recEvents);
+    Log("hover rec: DONE, %d events, written to gdc-hover.log", g_recEvents);
     Beep(660, 150); Beep(660, 150);
 }
 
@@ -1318,9 +1332,9 @@ static bool Readable(const void* p, size_t n) { unsigned char tmp[16]; return p 
 static void NavProbe(float wx, float wz, char* answer, size_t cap)
 {
     HMODULE engine = GetModuleHandleA("Engine.dll");
-    FILE* out = std::fopen("Z:\\tmp\\gdc-navprobe.txt", "w");
+    FILE* out = std::fopen(TempPath("gdc-navprobe.txt"), "w");
     if (!engine || !out) { std::snprintf(answer, cap, "ERROR NO_ENGINE_OR_FILE\n"); if (out) std::fclose(out); return; }
-    auto fail = [&](const char* why) { std::fprintf(out, "STOP: %s\n", why); std::fclose(out); std::snprintf(answer, cap, "ERROR NAVPROBE %s (details in Z:\\tmp\\gdc-navprobe.txt)\n", why); };
+    auto fail = [&](const char* why) { std::fprintf(out, "STOP: %s\n", why); std::fclose(out); std::snprintf(answer, cap, "ERROR NAVPROBE %s (details in gdc-navprobe.txt)\n", why); };
     typedef void*    (__fastcall* GetRegionFn)(void*);
     typedef void*    (__fastcall* GetLevelFn)(void*, bool);
     typedef void*    (__fastcall* GetTerrainFn)(void*);
@@ -1380,13 +1394,13 @@ static void NavProbe(float wx, float wz, char* answer, size_t cap)
             std::fprintf(out, "navigation data: %p, %u bytes\n", static_cast<const void*>(blob), size);
             if (blob && size >= 16 && size <= (64u << 20) && Readable(blob, 8) && Readable(blob + size - 8, 8))
             {
-                FILE* bin = std::fopen("Z:\\tmp\\gdc-navdata.bin", "wb");
+                FILE* bin = std::fopen(TempPath("gdc-navdata.bin"), "wb");
                 if (bin)
                 {
                     unsigned done = 0; static unsigned char chunk[1 << 16];
                     while (done < size) { const unsigned n = size - done < sizeof(chunk) ? size - done : static_cast<unsigned>(sizeof(chunk)); if (!ReadMem(blob + done, chunk, n)) break; std::fwrite(chunk, 1, n, bin); done += n; }
                     std::fclose(bin);
-                    std::fprintf(out, "navigation data written to Z:\\tmp\\gdc-navdata.bin (%u of %u bytes)\n", done, size);
+                    std::fprintf(out, "navigation data written to gdc-navdata.bin (%u of %u bytes)\n", done, size);
                 }
                 std::fprintf(out, "first bytes:");
                 for (unsigned i = 0; i < 96 && i < size; ++i) { unsigned char b = 0; ReadMem(blob + i, &b, 1); std::fprintf(out, "%s%02x", i % 16 == 0 ? "\n  " : " ", b); }
@@ -1407,7 +1421,7 @@ static void NavProbe(float wx, float wz, char* answer, size_t cap)
     {
         std::fprintf(out, "the level's terrain object is not a Terrain (the runtime terrain is a sibling class, its own methods are not exported): impassable grid not read\n");
         std::fclose(out);
-        std::snprintf(answer, cap, "OK NAVPROBE navigation data dumped to Z:\\tmp\\gdc-navdata.bin, details Z:\\tmp\\gdc-navprobe.txt\n");
+        std::snprintf(answer, cap, "OK NAVPROBE navigation data dumped to gdc-navdata.bin, details gdc-navprobe.txt\n");
         return;
     }
     const unsigned nx = numX(terrain), nz = numY(terrain);
@@ -1457,7 +1471,7 @@ static void NavProbe(float wx, float wz, char* answer, size_t cap)
         }
     }
     std::fclose(out);
-    std::snprintf(answer, cap, "OK NAVPROBE samples=%ux%u cell=%.3f player=%d,%d (Z:\\tmp\\gdc-navprobe.txt)\n", nx, nz, sx, cx, cz);
+    std::snprintf(answer, cap, "OK NAVPROBE samples=%ux%u cell=%.3f player=%d,%d (gdc-navprobe.txt)\n", nx, nz, sx, cx, cz);
 }
 
 
@@ -1920,7 +1934,7 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
     BoxFn boxOf = engine ? reinterpret_cast<BoxFn>(GetProcAddress(engine, "?GetRegionBoundingBox@Entity@GAME@@QEBAAEBVABBox@2@_N@Z")) : nullptr;
     ObjMgrListFn list = engine ? reinterpret_cast<ObjMgrListFn>(GetProcAddress(engine, "?GetObjectList@ObjectManager@GAME@@QEBAXAEAV?$vector@PEBVObject@GAME@@@mem@@@Z")) : nullptr;
     void* manager = ObjectManagerInstance();
-    FILE* out = std::fopen("Z:\\tmp\\gdc-navobj.txt", "w");
+    FILE* out = std::fopen(TempPath("gdc-navobj.txt"), "w");
     if (!out || !api.ok || !boxOf || !list || !manager) { std::snprintf(answer, cap, "ERROR NAVOBJ engine functions or file missing\n"); if (out) std::fclose(out); return; }
     BuildVtNames();
     static unsigned char vec[64];
@@ -1971,7 +1985,7 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
     for (int k = 0; k < nearCount; ++k) std::fputs(nearest[k].text, out);
     VirtualFree(all, 0, MEM_RELEASE);
     std::fclose(out);
-    std::snprintf(answer, cap, "OK NAVOBJ %d objects within %.0f units written to Z:\\tmp\\gdc-navobj.txt\n", shown, radius);
+    std::snprintf(answer, cap, "OK NAVOBJ %d objects within %.0f units written to gdc-navobj.txt\n", shown, radius);
 }
 
 // control thread, every 50 ms: while mode 3 is on, look every 1.5 s whether the player's level or its neighbours (or their meshes) changed and rebuild the lines
@@ -2203,8 +2217,8 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     }
     g_drawnLines.store(drawn, std::memory_order_relaxed);
     ReleaseSRWLockShared(&g_navLock);
-    if (g_pinsMini.load(std::memory_order_relaxed) && g_pinCount > 0)
-    {   // the pins of the Drop Catalog on the outline map: same world -> screen as the lines; names next to the mouse pointer, or always
+    if ((g_pinsMini.load(std::memory_order_relaxed) && g_pinCount > 0) || g_radarCount > 0)
+    {   // the pins of the Drop Catalog (and the radar's markers) on the outline map: same world -> screen as the lines; names next to the mouse pointer, or always
         const int nameMode = g_pinNameMode.load(std::memory_order_relaxed);
         float mx = -1e6f, my = -1e6f; bool haveMouse = false;
         if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
@@ -2212,8 +2226,9 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         int hovered = 0; const float charWidth = 0.0102f * H; const float pinScale = g_pinSize.load(std::memory_order_relaxed);
         const bool arrows = g_pinArrows.load(std::memory_order_relaxed); if (arrows) TextInit();
         int arrowPin[6]; float arrowDist[6]; int arrowCount = 0;   // the nearest pins that are not on the map (arrows at its edge)
+        const bool userPins = g_pinsMini.load(std::memory_order_relaxed);   // the block also runs for the radar's markers alone
         AcquireSRWLockShared(&g_pinLock);
-        for (int i = 0; i < g_pinCount; ++i)
+        for (int i = 0; userPins && i < g_pinCount; ++i)
         {
             if (!PinShown(g_pins[i].kind)) continue;
             const float ax = g_pins[i].x - fx - cx, az = g_pins[i].z - fz - cz;
@@ -2237,6 +2252,27 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
                     if (px + 9.f + tw > W) tx0 = static_cast<int>(px - 9.f - tw);
                     g_text(canvas, tx0, static_cast<int>(py) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
                     if (nameMode == 1 && ++hovered >= 8) break;
+                }
+            }
+        }
+        // the In-Game Radar's markers on the outline map: quest objectives and points of interest as the radar would show them, as markers with names next to the mouse pointer
+        for (int i = 0; i < g_radarCount; ++i)
+        {
+            if (!PinShown(g_radarPins[i].kind)) continue;
+            const float ax = g_radarPins[i].x - fx - cx, az = g_radarPins[i].z - fz - cz;
+            if (ax * ax + az * az > r2) continue;
+            const float px = sx + ex[0] * ax + ez[0] * az, py = sy + ex[1] * ax + ez[1] * az;
+            if (px < 0 || py < 0 || px > W || py > H) continue;
+            DrawMarker(canvas, px, py, g_radarPins[i].kind, pinScale);
+            if (nameMode != 0 && g_textOk && g_radarPins[i].name[0])
+            {
+                const float dx = px - mx, dy = py - my;
+                if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
+                {
+                    int tx0 = static_cast<int>(px) + 9; const float tw = static_cast<float>(std::strlen(g_radarPins[i].name)) * charWidth;
+                    if (px + 9.f + tw > W) tx0 = static_cast<int>(px - 9.f - tw);
+                    g_text(canvas, tx0, static_cast<int>(py) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_radarPins[i].name, &g_textStyle, PinColor(g_radarPins[i].kind), 0);
+                    if (nameMode == 1) ++hovered;
                 }
             }
         }
@@ -2285,9 +2321,9 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
 static void FogProbe(float wx, float wz, char* answer, size_t cap)
 {
     HMODULE engine = GetModuleHandleA("Engine.dll");
-    FILE* out = std::fopen("Z:\\tmp\\gdc-fogprobe.txt", "w");
+    FILE* out = std::fopen(TempPath("gdc-fogprobe.txt"), "w");
     if (!engine || !out) { std::snprintf(answer, cap, "ERROR NO_ENGINE_OR_FILE\n"); if (out) std::fclose(out); return; }
-    auto fail = [&](const char* why) { std::fprintf(out, "STOP: %s\n", why); std::fclose(out); std::snprintf(answer, cap, "ERROR FOGPROBE %s (details in Z:\\tmp\\gdc-fogprobe.txt)\n", why); };
+    auto fail = [&](const char* why) { std::fprintf(out, "STOP: %s\n", why); std::fclose(out); std::snprintf(answer, cap, "ERROR FOGPROBE %s (details in gdc-fogprobe.txt)\n", why); };
     typedef void* (__fastcall* FogOfRegionFn)(void*, bool);
     typedef int   (__fastcall* SizeFn)(void*);
     typedef unsigned char* (__fastcall* DataFn)(void*);
@@ -2346,7 +2382,7 @@ static void FogProbe(float wx, float wz, char* answer, size_t cap)
         std::fprintf(out, "points in fog %d, explored %d\n", fogCount, clearCount);
     }
     std::fclose(out);
-    std::snprintf(answer, cap, "OK FOGPROBE details in Z:\\tmp\\gdc-fogprobe.txt\n");
+    std::snprintf(answer, cap, "OK FOGPROBE details in gdc-fogprobe.txt\n");
 }
 
 // the pins are world coordinates, the map's camera counts in the coordinates of the region the map shows (the player's region): every 1.5 s the offset of that region is read (the pins moved when the
@@ -2470,24 +2506,26 @@ static void Handle(SOCKET client, char* line)
         g_pinsMini.store(line[9] == '1'); Log("pins on the minimap and outline map: %s", line[9] == '1' ? "on" : "off"); std::snprintf(answer, sizeof(answer), "OK MAPPINSN %c\n", line[9]);
     }
     else if (!std::strncmp(line, "MAPPINSTYLE ", 12))
-    {   // MAPPINSTYLE <marker size 1..3> <arrows 0/1> then for each of the 12 pin kinds: <shown 0/1> <colour -1..6>
+    {   // MAPPINSTYLE <marker size 1..3> <arrows 0/1> then for each of the 16 pin kinds: <shown 0/1> <colour -1..6>
         float size = 1.f; int arrows = 1; int sh[kPinKinds], co[kPinKinds]; const char* q = line + 12; bool ok = std::sscanf(q, "%f %d%n", &size, &arrows, &sh[0]) >= 2;
         int used = 0; if (ok) { std::sscanf(q, "%f %d%n", &size, &arrows, &used); q += used; }
         for (int k = 0; ok && k < kPinKinds; ++k) { int u = 0; if (std::sscanf(q, "%d %d%n", &sh[k], &co[k], &u) < 2 || u <= 0 || co[k] < -1 || co[k] > 6) ok = false; else q += u; }
-        if (!ok || size < 0.5f || size > 4.f) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPPINSTYLE <size> <arrows> 12 x <shown> <colour>)\n");
+        if (!ok || size < 0.5f || size > 4.f) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPPINSTYLE <size> <arrows> 16 x <shown> <colour>)\n");
         else { g_pinSize.store(size); g_pinArrows.store(arrows != 0); for (int k = 0; k < kPinKinds; ++k) { g_kindShow[k].store(sh[k] != 0); g_kindColor[k].store(co[k]); } Log("pin look: size %.1f arrows %d", size, arrows); std::snprintf(answer, sizeof(answer), "OK MAPPINSTYLE\n"); }
     }
     else if (!std::strncmp(line, "MAPNAMES ", 9) && line[9] >= '0' && line[9] <= '2')
     {   // MAPNAMES 0/1/2: names of the pins on the big map: off, only next to the mouse pointer, always
         g_pinNameMode.store(line[9] - '0'); Log("pin names: mode %d", line[9] - '0'); std::snprintf(answer, sizeof(answer), "OK MAPNAMES %c\n", line[9]);
     }
-    else if (!std::strncmp(line, "MAPPINS ", 8))
+    else if (!std::strncmp(line, "MAPPINS ", 8) || !std::strncmp(line, "MAPRADAR ", 9))
     {
         // parse into a local list first (sscanf as before: msvcrt's, so no large float parser is linked in), then take the lock only for the copy:
-        // the render thread must never wait for the parsing
-        int n = 0; const char* p = line + 8; n = static_cast<int>(std::strtol(p, const_cast<char**>(&p), 10));
+        // the render thread must never wait for the parsing. MAPPINS = the pins of the Drop Catalog, MAPRADAR = the radar's markers for the outline map
+        const bool radar = line[3] == 'R';
+        int n = 0; const char* p = line + (radar ? 9 : 8); n = static_cast<int>(std::strtol(p, const_cast<char**>(&p), 10));
+        const int cap = radar ? 600 : kMaxPins;
         static Pin tmp[kMaxPins]; int count = 0;
-        while (*p && count < kMaxPins && count < n)
+        while (*p && count < cap && count < n)
         {
             while (*p == ' ' || *p == ';') ++p;
             float x = 0, z = 0; int k = 1; int used = 0;
@@ -2503,10 +2541,10 @@ static void Handle(SOCKET client, char* line)
             ++count;
         }
         AcquireSRWLockExclusive(&g_pinLock);
-        std::memcpy(g_pins, tmp, sizeof(Pin) * count);
-        g_pinCount = count;
+        if (radar) { std::memcpy(g_radarPins, tmp, sizeof(Pin) * count); g_radarCount = count; }
+        else { std::memcpy(g_pins, tmp, sizeof(Pin) * count); g_pinCount = count; }
         ReleaseSRWLockExclusive(&g_pinLock);
-        std::snprintf(answer, sizeof(answer), "OK MAPPINS %d\n", g_pinCount);
+        std::snprintf(answer, sizeof(answer), "OK %s %d\n", radar ? "MAPRADAR" : "MAPPINS", count);
     }
     else if (!std::strcmp(line, "MAPSTATS"))
     {

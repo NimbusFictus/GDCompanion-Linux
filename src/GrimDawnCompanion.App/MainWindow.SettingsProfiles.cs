@@ -15,7 +15,7 @@ public partial class MainWindow
     {
         "AssistInvincibleBox", "AssistEnergyBox", "AssistCooldownBox", "AssistSpeedBox", "PetsInvincibleBox", "PerfectRollsBox", "OutlineBox", "OutlineContainersBox", "OutlineBreakablesBox",
         "MinimapKeyBox", "OutlineMapBox", "OutlineFullBox", "OutlineFogBox", "OutlineGlowBox", "ObsDecorationsBox", "ObsBreakablesBox", "ObsScriptedBox", "ObsLargeMonstersBox", "MapPinsBox", "MapPinsMiniBox",
-        "PinArrowsBox", "PinShowSpawnBox", "PinShowRegularBox", "PinShowHeroBox", "PinShowChampionBox", "PinShowBossBox", "PinShowShrineBox", "PinShowEntranceBox", "PinShowLoreBox", "PinShowRiftBox", "EntrancePinsBox",
+        "PinArrowsBox", "PinShowSpawnBox", "PinShowRegularBox", "PinShowHeroBox", "PinShowChampionBox", "PinShowBossBox", "PinShowShrineBox", "PinShowEntranceBox", "PinShowLoreBox", "PinShowRiftBox", "PinShowRadarQuestBox", "PinShowRadarPoiBox", "EntrancePinsBox", "RadarOnMapsBox",
     };
     internal static readonly string[] ProfileSliders =
     {
@@ -24,7 +24,7 @@ public partial class MainWindow
     internal static readonly string[] ProfileLists =
     {
         "OutlineColorBox", "ObsColorDecorationsBox", "ObsColorBreakablesBox", "ObsColorScriptedBox", "ObsColorSetPiecesBox", "MapPinNamesBox",
-        "PinColorSpawnBox", "PinColorRegularBox", "PinColorHeroBox", "PinColorChampionBox", "PinColorBossBox", "PinColorShrineBox", "PinColorEntranceBox", "PinColorLoreBox", "PinColorRiftBox",
+        "PinColorSpawnBox", "PinColorRegularBox", "PinColorHeroBox", "PinColorChampionBox", "PinColorBossBox", "PinColorShrineBox", "PinColorEntranceBox", "PinColorLoreBox", "PinColorRiftBox", "PinColorRadarQuestBox", "PinColorRadarPoiBox",
     };
     internal const string ProfileRadarKey = "RadarOn";
 

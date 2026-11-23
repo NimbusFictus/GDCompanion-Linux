@@ -104,7 +104,7 @@ public partial class MainWindow
             WalkabilityStatusText.Text = "Reading …";
             var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             var answer = await _bridge.ListNearbyObjectsAsync(AppContext.BaseDirectory, 25, position.X, position.Z, _lifetime.Token);
-            WalkabilityStatusText.Text = answer + "\nCopy /tmp/gdc-navobj.txt to the upload inbox (stand next to the obstacle you mean first).";
+            WalkabilityStatusText.Text = answer + "\nCopy the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-navobj.txt to the upload inbox (stand next to the obstacle you mean first).";
         }
         catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message; }
     }
@@ -116,9 +116,9 @@ public partial class MainWindow
             WalkabilityStatusText.Text = "Reading …";
             var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             var answer = await _bridge.ProbeFogOfWarAsync(AppContext.BaseDirectory, position.X, position.Z, _lifetime.Token);
-            WalkabilityStatusText.Text = answer + "\nCopy /tmp/gdc-fogprobe.txt to the upload inbox.";
+            WalkabilityStatusText.Text = answer + "\nCopy the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-fogprobe.txt to the upload inbox.";
         }
-        catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message + "\nIf the game module wrote details they are in /tmp/gdc-fogprobe.txt: copy it to the upload inbox."; }
+        catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message + "\nIf the game module wrote details they are in the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-fogprobe.txt: copy it to the upload inbox."; }
     }
 
     private async void RunWalkabilityProbe(object sender, RoutedEventArgs e)
@@ -128,9 +128,9 @@ public partial class MainWindow
             WalkabilityStatusText.Text = "Reading …";
             var position = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             var answer = await _bridge.ProbeWalkabilityAsync(AppContext.BaseDirectory, position.X, position.Z, _lifetime.Token);
-            WalkabilityStatusText.Text = answer + "\nCopy /tmp/gdc-navprobe.txt and /tmp/gdc-navdata.bin to the upload inbox.";
+            WalkabilityStatusText.Text = answer + "\nCopy the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-navprobe.txt and the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-navdata.bin to the upload inbox.";
         }
-        catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message + "\nIf the game module wrote details they are in /tmp/gdc-navprobe.txt: copy it to the upload inbox."; }
+        catch (Exception ex) { WalkabilityStatusText.Text = "Not done: " + ex.Message + "\nIf the game module wrote details they are in the temp folder (/tmp on Linux, %TEMP% on Windows): gdc-navprobe.txt: copy it to the upload inbox."; }
     }
 
     private void MinimapZoomSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)

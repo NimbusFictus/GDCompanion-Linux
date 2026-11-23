@@ -9,11 +9,12 @@ namespace GrimDawnCompanion.App;
 // How the pins look and which are shown (goals 1.27 and 1.28): marker size, colour and visibility per kind of pin, arrows at the edge of the outline map for pins that are off the map, and a filter by name.
 public partial class MainWindow
 {
-    // the 12 pin kinds of the module in order; a kind without a row here is always shown in its own colour (kinds 3, 5, 6 and 9 are unused)
+    // the 16 pin kinds of the module in order; a kind without a row here is always shown in its own colour (kinds 3, 5, 6 and 9 are unused)
     private static readonly (int Kind, string Show, string Color)[] PinKindControls =
     {
         (0, "PinShowSpawnBox", "PinColorSpawnBox"), (1, "PinShowRegularBox", "PinColorRegularBox"), (2, "PinShowHeroBox", "PinColorHeroBox"), (4, "PinShowChampionBox", "PinColorChampionBox"),
         (7, "PinShowBossBox", "PinColorBossBox"), (8, "PinShowShrineBox", "PinColorShrineBox"), (9, "PinShowEntranceBox", "PinColorEntranceBox"), (10, "PinShowLoreBox", "PinColorLoreBox"), (11, "PinShowRiftBox", "PinColorRiftBox"),
+        (12, "PinShowRadarQuestBox", "PinColorRadarQuestBox"), (13, "PinShowRadarPoiBox", "PinColorRadarPoiBox"),
     };
 
     private string _pinFilter = "";
@@ -24,7 +25,7 @@ public partial class MainWindow
     /// <summary>Sends size, arrows and the per-kind visibility and colour to the module (when pins are on a map; otherwise they are sent when the pins are switched on).</summary>
     private async Task SendPinLookAsync()
     {
-        var kinds = new (bool Shown, int Color)[12];
+        var kinds = new (bool Shown, int Color)[16];
         for (var i = 0; i < kinds.Length; i++) kinds[i] = (true, -1);
         foreach (var (kind, show, color) in PinKindControls)
         {
