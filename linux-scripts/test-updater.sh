@@ -68,9 +68,9 @@ check "malformed RELEASE list (app folder + tar): no crash, package marked" '[ "
 fresh; MK app 47 "$T/full.zip"; head -c 3000 "$T/full.zip" > "$U/X-test47-update.zip"; RUN --dir "$A"
 check "truncated zip: marked PROBLEM, run continues" '[ "$(rc)" = 0 ] && has "PROBLEM: not readable" && has "nothing new to install" && ! has Traceback'
 
-# 3 test99999 name: jump > 50 refused, --force needed
+# 3 test99999 name: a large jump installs (app and bridge packages share one counter, so the old 'jump > 50 needs --force' refused real installs: a new user on the full package, a bridge after many app zips)
 fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 99999 "$U/X-test99999-update.zip"; RUN --dir "$A" --apply
-check "test99999: refused without --force, nothing installed" '[ "$(rc)" = 0 ] && has "more than 50 above" && has "nothing new to install" && same_app $H0'
+check "test99999: a large jump installs without --force" '[ "$(rc)" = 0 ] && ! has "not installed" && ! same_app $H0'
 MK app 9999999 "$U/X-test9999999-update.zip"; RUN --dir "$A"
 check "test9999999: number outside 0..100000 is a PROBLEM" 'has "implausible package number"'
 

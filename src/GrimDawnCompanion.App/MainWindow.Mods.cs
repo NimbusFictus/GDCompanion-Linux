@@ -146,7 +146,7 @@ public partial class MainWindow
         ModsWarningText.IsVisible = text.Count > 0;
     }
 
-    /// <summary>Plugins that were run together in the real game and worked (the maintainer's tests 2026-11-19). Everything else is reported as untested: the app cannot see which engine functions a plugin hooks, so this is a table of what was tried, not a detection.</summary>
+    /// <summary>Plugins that were run together in the real game and worked (tests of 2026-11-19). Everything else is reported as untested: the app cannot see which engine functions a plugin hooks, so this is a table of what was tried, not a detection.</summary>
     private static readonly string[] TestedTogether = { "uniquetab.asi", "gdcompare.asi" };
 
     /// <summary>Warnings for plugins that are loaded or ticked Auto at the same time. Pure function of the list (unit tested).</summary>

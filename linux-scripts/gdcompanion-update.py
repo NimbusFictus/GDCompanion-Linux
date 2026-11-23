@@ -25,7 +25,7 @@ KNOWN = set(f for fs in PARTS.values() for f in fs) | set(f for fs in OPTIONAL.v
 # installs from before updates/applied.json existed: what the package labelled VERSION contained
 BASELINES = {"2.3.94-build20261113": {"app": 24, "bridge": 19}}
 SEQ_MAX = 100000          # package numbers outside 0..SEQ_MAX are not believed
-MAX_JUMP = 50             # a package more than this above the installed level needs --force
+MAX_JUMP = 100000         # (was 50: app and bridge packages share one testNN counter, so a bridge zip after many app zips, or a new user on the full package, is normally far above the installed level)
 MEMBER_CAP = 64 << 20     # largest file inside a package
 TOTAL_CAP = 256 << 20     # all files inside a package together (and the package itself)
 DOWNLOAD_CAP = 100 << 20  # official release download
@@ -412,7 +412,7 @@ def main():
         missing = want - {p.name for p in selected} - {p.id for p in selected}
         if missing: print(f"\nno package named {', '.join(sorted(missing))} in {os.path.basename(updates)}/"); return 2
     print(f"\n== packages in {os.path.basename(updates)}/ ({len(pkgs)})")
-    todo = []
+    todo = []; refused = []
     if not pkgs: print("nothing there. Put the update .zip files from the release page into this folder.")
     for part in PARTS:
         cands = [p for p in pkgs if not p.problem and p.has(part) and (selected is None or p in selected)]
@@ -430,14 +430,14 @@ def main():
             if state == "NEW":
                 if not baseline_unknown and p.seq_for(part) - record[part] > MAX_JUMP:
                     print(f"           its number ({p.seq_for(part)}) is more than {MAX_JUMP} above what you have ({record[part]})")
-                    if not a.force: print("           -> not installed (use --force to override)"); continue
+                    if not a.force: print("           -> not installed (use --force to override)"); refused.append(p.name); continue
                 if part == "bridge" and not build:
                     print("           your game build could not be read, so it cannot be checked that this bridge knows it")
-                    if not a.force: print("           -> not installed (use --game <folder> so the game can be found, or --force to override)"); continue
+                    if not a.force: print("           -> not installed (use --game <folder> so the game can be found, or --force to override)"); refused.append(p.name); continue
                 if part == "bridge" and build:
                     knows = all(bridge_knows(p.files["GrimDawnBridge.dll"][1], build).values())
                     print(f"           this bridge knows your game build: {'YES' if knows else 'NO'}")
-                    if not knows and not a.force: print("           -> not installed (use --force to override)"); continue
+                    if not knows and not a.force: print("           -> not installed (use --force to override)"); refused.append(p.name); continue
                 todo.append((part, p))
 
     if not a.no_official:
@@ -470,7 +470,9 @@ def main():
         except Exception as e:
             print(f"  could not be read ({e}).")
 
-    if not todo: print("\nresult: nothing new to install."); return 0
+    if not todo:
+        print("\nresult: nothing installed. Refused: " + ", ".join(refused) + " (see above; --force overrides)." if refused else "\nresult: nothing new to install.")
+        return 1 if refused else 0
     if not a.apply: print("\nresult: new: " + ", ".join(f"{p.name} ({part})" for part, p in todo) + "\nrun with --apply to install."); return 0
     if baseline_unknown and not (a.force or a.package):
         print("\nresult: not installed: it is unknown what is installed now, so the package numbers cannot be compared.\n  run with --package <file name> to install a package you chose, or --force to install the newest one."); return 1

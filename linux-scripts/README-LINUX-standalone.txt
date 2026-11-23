@@ -11,7 +11,7 @@ INSTALL (once)
   3. Start the app (menu or ./gdcompanion.sh). First start: it finds the game, builds the item catalog (1-2 minutes).
 
 EVERY TIME
-  Start Grim Dawn through Steam, load a character, press Connect in the app. Or switch on Settings > Automation:
+  Start Grim Dawn through Steam, load a character, press Connect in the app. Or switch on Settings > General > Automation:
   "Connect automatically" and "Start GDCompanion together with Grim Dawn" (one Steam launch option, the app shows it with a Copy button).
 
 HOW IT CONNECTS
@@ -20,17 +20,17 @@ HOW IT CONNECTS
   you use one of them; it answers on 127.0.0.1:27632. Both ports are local only. Disconnect (or closing the app) switches everything back off.
 
 DATA
-  Settings, catalog, bookmarks and backups: ~/.local/share/GrimDawnCompanion   (do not delete it to fix problems; use Settings > Force Refresh Data for the catalog)
+  Settings, catalog, bookmarks and backups: ~/.local/share/GrimDawnCompanion   (do not delete it to fix problems; use Settings > General > Force Refresh Data for the catalog)
 
 CHARACTER BACKUPS
   Why: respec, level, resource and quest-token changes go through the running game, and the game may save them at any time.
   Automatic: before every respec, level change, resource change and quest-token change the app copies the character's save folder to
   ~/.local/share/GrimDawnCompanion/character-backups (last 20 per character). Each copy is staged and verified (compared with the save) before it counts as a backup.
-  By hand: Settings > Character Backups > Back Up Now (backs up the most recently played character).
+  By hand: Settings > General > Character backups > Back Up Now (backs up the most recently played character).
   Restore:
     1. Close Grim Dawn completely (the main menu is not enough: the game can still write the character; the app refuses while the game runs).
-    2. Settings > Character Backups > Refresh, select the backup, press Restore Selected, confirm.
-    3. The backup is copied next to the save and checked first. Only then the current folder is RENAMED to _<Name>.before-restore-<date>-... (never deleted)
+    2. Settings > General > Character backups > Refresh, select the backup, press Restore Selected, confirm.
+    3. The backup is copied next to the save and checked first. Only then the current folder is RENAMED to the hidden folder ._<Name>.before-restore-<date>-... (never deleted)
        and the copy takes its place. If a step fails, the previous state is put back.
 
 PERFECT ROLLS (experimental)

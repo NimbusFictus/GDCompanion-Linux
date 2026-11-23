@@ -46,6 +46,7 @@
 /docs/*
 !/docs/user-guide.md
 !/docs/developer-guide.md
+!/docs/windows-compatibility.md
 
 # test build output of the native bridge tests
 /src/GrimDawnBridge/build-test/
