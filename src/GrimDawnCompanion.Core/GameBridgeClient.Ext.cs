@@ -212,6 +212,17 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    /// <summary>Colours of the obstacle boxes on the outline map, one preset per kind (decorations, breakables and containers, scripted objects, set pieces): 0 ice blue, 1 white, 2 gold, 3 green, 4 red, 5 violet, 6 orange.</summary>
+    public async Task<string> SetObstacleColorsAsync(string appDirectory, int decorations, int breakables, int scripted, int setPieces, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        static int C(int v) => Math.Clamp(v, 0, 6);
+        var answer = await ExtCommandAsync($"MAPOBSCOL {C(decorations)} {C(breakables)} {C(scripted)} {C(setPieces)}", cancellationToken);
+        if (!answer.StartsWith("OK MAPOBSCOL", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>The outline map leaves out the parts of the map the character has not explored yet (fog of war); on by default.</summary>
     public async Task<string> SetOutlineFogAsync(string appDirectory, bool hideUnexplored, CancellationToken cancellationToken = default)
     {

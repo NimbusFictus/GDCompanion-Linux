@@ -73,6 +73,18 @@ public partial class MainWindow
         catch (Exception ex) { OutlineStatusText.Text = "Not available: " + ex.Message; }
     }
 
+    // the colour of one obstacle kind was chosen (the boxes also carry the module's default colours until the first choice)
+    private async void ObstacleColorsChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
+    {
+        if (!ObsColorDecorationsBox.IsLoaded || !ObsColorSetPiecesBox.IsLoaded) return;
+        try
+        {
+            await _bridge.SetObstacleColorsAsync(AppContext.BaseDirectory, Math.Max(0, ObsColorDecorationsBox.SelectedIndex), Math.Max(0, ObsColorBreakablesBox.SelectedIndex), Math.Max(0, ObsColorScriptedBox.SelectedIndex), Math.Max(0, ObsColorSetPiecesBox.SelectedIndex), _lifetime.Token);
+            MinimapModesStatusText.Text = "Obstacle colours changed.";
+        }
+        catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
+    }
+
     private async void ObstacleKindsChanged(object sender, RoutedEventArgs e)
     {
         var kinds = (ObsDecorationsBox.IsChecked == true ? 1 : 0) | (ObsBreakablesBox.IsChecked == true ? 2 : 0) | (ObsScriptedBox.IsChecked == true ? 8 : 0) | (ObsLargeMonstersBox.IsChecked == true ? 16 : 0);
@@ -151,6 +163,7 @@ public partial class MainWindow
             if (outline) { try { var pos = await _bridge.GetPlayerPositionAsync(_lifetime.Token); px = pos.X; pz = pos.Z; } catch (Exception) { } }   // the module finds where the character's position is stored by comparing with this
             var outAnswer = await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, outline, OutlineAlphaSlider.Value / 100.0, OutlineScaleSlider.Value, OutlineRadiusSlider.Value, px, pz, _lifetime.Token);
             if (outline) await _bridge.SetOutlineLookAsync(AppContext.BaseDirectory, (int)Math.Round(OutlineWidthSlider.Value), OutlineGlowBox.IsChecked == true, Math.Max(0, OutlineColorBox.SelectedIndex), _lifetime.Token);
+            if (outline) await _bridge.SetObstacleColorsAsync(AppContext.BaseDirectory, Math.Max(0, ObsColorDecorationsBox.SelectedIndex), Math.Max(0, ObsColorBreakablesBox.SelectedIndex), Math.Max(0, ObsColorScriptedBox.SelectedIndex), Math.Max(0, ObsColorSetPiecesBox.SelectedIndex), _lifetime.Token);
             if (outline) await _bridge.SetOutlineFogAsync(AppContext.BaseDirectory, OutlineFogBox.IsChecked == true, _lifetime.Token);
             MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap, {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window" + (outline ? " and the outline map." + (outAnswer.Contains("position=ok", StringComparison.Ordinal) ? "" : " Character position: " + outAnswer[(outAnswer.IndexOf("position=", StringComparison.Ordinal) + 9)..]) : ".") : "Off.";
         }

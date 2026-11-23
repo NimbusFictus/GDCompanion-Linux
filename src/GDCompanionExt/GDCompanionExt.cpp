@@ -481,6 +481,8 @@ static std::atomic<float> g_bigAlpha{1.0f};
 // update and just before the drawing: base * factor. A bigger number shows more of the world. The key is only watched while MINIMAP switched it on.
 static std::atomic<int> g_miniMode{1};
 static std::atomic<bool> g_outlineEnabled{false};                 // mode 3 (outline map) takes part in the N cycle
+static const float kLinePresets[7][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.80f, 0.62f, 1.0f}, {1.0f, 0.72f, 0.35f} };   // ice blue, white, gold, green, red, violet, orange
+static std::atomic<int> g_obsColor[4] = { {6}, {6}, {6}, {5} };   // colour preset of the obstacle boxes: decorations (1), breakables and containers (2), scripted objects (8), set pieces (16)
 static std::atomic<int> g_outWidth{1}, g_outColor{0}; static std::atomic<bool> g_outGlow{false};   // outline look: line width in pixels (1 to 3), colour preset, soft glow around the lines
 static std::atomic<float> g_outAlpha{0.6f}, g_outScale{5.0f}, g_outRadius{60.0f};   // line opacity, pixels per world unit, world radius drawn around the player
 static void NavDrawOutline(void* map, void* canvas, const float* offset);
@@ -1931,9 +1933,8 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     const int W = canvasW(canvas), H = canvasH(canvas);
     if (W < 200 || H < 200 || W > 16000 || H > 16000) return;
     const float sx = W * 0.5f, sy = H * 0.5f, radius = g_outRadius.load(std::memory_order_relaxed), r2 = radius * radius;
-    static const float presets[6][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.85f, 0.65f, 1.0f} };
     const int look = g_outColor.load(std::memory_order_relaxed), width = g_outWidth.load(std::memory_order_relaxed); const bool glow = g_outGlow.load(std::memory_order_relaxed);
-    const float* pc = presets[look < 0 || look > 5 ? 0 : look];
+    const float* pc = kLinePresets[look < 0 || look > 5 ? 0 : look];
     const float alpha = g_outAlpha.load(std::memory_order_relaxed);
     const float color[4] = { pc[0], pc[1], pc[2], alpha }, glowColor[4] = { pc[0], pc[1], pc[2], alpha * 0.28f };
     // a line of the chosen width (1 to 3 pixels: copies shifted by whole pixels) with an optional soft glow (dim copies two pixels away) underneath
@@ -1958,7 +1959,8 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     {   // footprints of objects that block the way: four lines each
         if (g_obsFog[i]) continue;   // not explored yet
         const ObsRect& r = g_obs[i];
-        static const float setPieceColor[4] = { 0.80f, 0.62f, 1.0f, 0.0f }; float shown[4] = { obsColor[0], obsColor[1], obsColor[2], obsColor[3] }; if (r.kind == 16) { shown[0] = setPieceColor[0]; shown[1] = setPieceColor[1]; shown[2] = setPieceColor[2]; if (shown[3] < 0.9f) shown[3] = 0.9f; }   // set piece squares: violet, strong
+        const int oc = g_obsColor[r.kind == 1 ? 0 : r.kind == 2 ? 1 : r.kind == 8 ? 2 : 3].load(std::memory_order_relaxed); const float* op = kLinePresets[oc < 0 || oc > 6 ? 6 : oc];
+        float shown[4] = { op[0], op[1], op[2], obsColor[3] }; if (r.kind == 16 && shown[3] < 0.9f) shown[3] = 0.9f;   // set piece squares are drawn strong
         const float xs[4] = { r.x0, r.x1, r.x1, r.x0 }, zs[4] = { r.z0, r.z0, r.z1, r.z1 };
         const float cx0 = (r.x0 + r.x1) * 0.5f - cx, cz0 = (r.z0 + r.z1) * 0.5f - cz;
         if (cx0 * cx0 + cz0 * cz0 > r2) continue;
@@ -2300,6 +2302,12 @@ static void Handle(SOCKET client, char* line)
     else if (!std::strncmp(line, "MAPFORGET", 9))
     {   // MAPFORGET: forget the remembered outline (meshes of unloaded levels and the explored cells), e.g. after switching to another character
         NavForget(); Log("outline map: remembered outline forgotten"); std::snprintf(answer, sizeof(answer), "OK MAPFORGET\n");
+    }
+    else if (!std::strncmp(line, "MAPOBSCOL ", 10))
+    {   // MAPOBSCOL <decorations> <breakables and containers> <scripted objects> <set pieces>: colour preset 0 ice blue, 1 white, 2 gold, 3 green, 4 red, 5 violet, 6 orange for each obstacle kind
+        int c[4] = {0, 0, 0, 0};
+        if (std::sscanf(line + 10, "%d %d %d %d", &c[0], &c[1], &c[2], &c[3]) != 4 || c[0] < 0 || c[1] < 0 || c[2] < 0 || c[3] < 0 || c[0] > 6 || c[1] > 6 || c[2] > 6 || c[3] > 6) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBSCOL <0..6> x 4)\n");
+        else { for (int i = 0; i < 4; ++i) g_obsColor[i].store(c[i]); Log("outline map: obstacle colours %d %d %d %d", c[0], c[1], c[2], c[3]); std::snprintf(answer, sizeof(answer), "OK MAPOBSCOL %d %d %d %d\n", c[0], c[1], c[2], c[3]); }
     }
     else if (!std::strncmp(line, "MAPOUT ", 7))
     {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key
