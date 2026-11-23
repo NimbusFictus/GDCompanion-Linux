@@ -776,7 +776,7 @@ public partial class MainWindow : Window
             var liveMarkers = _liveMapMarkers.Where(marker => marker.Type != 21)
                 .Concat(_regionalQuestMarkers)
                 .Select(ToOverlayMarker);
-            if (RadarOnMapsBox.IsChecked == true && OutlineMapBox.IsChecked == true && (_navigationPollCount % 3 == 1 || !_radarPinsSent)) await SendRadarPinsAsync(player, liveMarkers);
+            if (RadarOnMapsBox.IsChecked == true && (OutlineMapBox.IsChecked == true || MinimapKeyBox.IsChecked == true) && (_navigationPollCount % 3 == 1 || !_radarPinsSent)) await SendRadarPinsAsync(player, liveMarkers);
             if (_minimapGeometry?.Projection is null || _minimapGeometry.RenderContext == 0)
             {
                 if (_nativeRadarSubmitted) await _bridge.ClearNativeRadarAsync(_lifetime.Token);
