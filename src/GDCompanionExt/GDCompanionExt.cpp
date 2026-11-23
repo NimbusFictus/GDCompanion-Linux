@@ -497,6 +497,17 @@ static void TextInit()
     g_textOk = true; Log("pin names: text style found (%p)", style);
 }
 
+// canvas size in pixels (0 when unknown)
+static bool CanvasSize(void* canvas, int* w, int* h)
+{
+    typedef int (__fastcall* DimFn)(void*);
+    static DimFn cw = nullptr, ch = nullptr;
+    if (!cw) { HMODULE engine = GetModuleHandleA("Engine.dll"); cw = reinterpret_cast<DimFn>(GetProcAddress(engine, "?GetWidth@GraphicsCanvas@GAME@@QEBAHXZ")); ch = reinterpret_cast<DimFn>(GetProcAddress(engine, "?GetHeight@GraphicsCanvas@GAME@@QEBAHXZ")); }
+    if (!cw || !ch || !canvas) return false;
+    *w = cw(canvas); *h = ch(canvas);
+    return *w >= 100 && *h >= 100 && *w <= 16000 && *h <= 16000;
+}
+
 // where the mouse pointer is in canvas pixels (the canvas can be scaled against the window); false when unknown
 static bool MouseInCanvas(void* canvas, float* mx, float* my)
 {
@@ -685,6 +696,8 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
         float mx = -1e6f, my = -1e6f; bool haveMouse = false;
         if (nameMode != 0) { TextInit(); if (g_textOk && nameMode == 1) haveMouse = MouseInCanvas(canvas, &mx, &my); }
         int hovered = 0;
+        float charWidth = 0.f; { int cW = 0, cH = 0; if (nameMode != 0 && CanvasSize(canvas, &cW, &cH)) charWidth = 0.0102f * cH; }
+        const float mapLeft = tx + ox, mapRight = tx + ox + vw;
         AcquireSRWLockShared(&g_pinLock);
         for (int i = 0; i < g_pinCount; ++i)
         {
@@ -699,7 +712,10 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
                 const float dx = sx - mx, dy = sy - my;
                 if (nameMode == 2 || (haveMouse && dx * dx + dy * dy <= 14.f * 14.f))
                 {   // always: one label per pin; near the pointer: the labels of the pins under it, one below the other
-                    g_text(canvas, static_cast<int>(sx) + 9, static_cast<int>(sy) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
+                    // a name that would run out of the map window on the right is put to the left of its pin (the width is estimated: about one hundredth of the screen height per character)
+                    int tx0 = static_cast<int>(sx) + 9;
+                    if (charWidth > 0.f) { const float textWidth = static_cast<float>(std::strlen(g_pins[i].name)) * charWidth; if (sx + 9.f + textWidth > mapRight && sx - 9.f - textWidth > mapLeft) tx0 = static_cast<int>(sx - 9.f - textWidth); }
+                    g_text(canvas, tx0, static_cast<int>(sy) - 9 + (nameMode == 1 ? hovered * 16 : 0), g_pins[i].name, &g_textStyle, PinColor(g_pins[i].kind), 0);
                     if (nameMode == 1 && ++hovered >= 8) break;
                 }
             }

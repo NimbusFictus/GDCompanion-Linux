@@ -77,6 +77,17 @@ public partial class MainWindow
         finally { _pinBusy = false; }
     }
 
+    /// <summary>The name shown for a placed monster or spawn group: the monster's name, or for a group the monsters it can spawn (the file name when the catalog knows none of them).</summary>
+    private string PinLabelFor(Placement p)
+    {
+        if (p.Kind == "Monster") return _viewModel.MonsterNameOf(p.Record) ?? Path.GetFileNameWithoutExtension(p.Record);
+        var records = _monsterLocator?.GroupMonsters(p.Record, 4, out var more) ?? [];
+        var names = records.Select(r => _viewModel.MonsterNameOf(r)).Where(n => !string.IsNullOrEmpty(n)).Distinct().ToList();
+        if (names.Count == 0) return "Spawn group: " + Path.GetFileNameWithoutExtension(p.Record);
+        var text = string.Join(" / ", names);
+        return text.Length > 36 ? text[..33] + "..." : text;
+    }
+
     /// <summary>Test helper: pins every monster and spawn group placement within 120 world units of the player, so the pins can be checked on the radar and the big map without choosing an item.</summary>
     private async void PinNearMe(object sender, RoutedEventArgs e)
     {
@@ -97,7 +108,7 @@ public partial class MainWindow
             var near = _monsterLocator.All.Where(p => Math.Abs(p.X - player.X) < radius && Math.Abs(p.Z - player.Z) < radius && Math.Sqrt(Math.Pow(p.X - player.X, 2) + Math.Pow(p.Z - player.Z, 2)) < radius)
                 .DistinctBy(p => (MathF.Round(p.X), MathF.Round(p.Z))).Take(150).ToList();
             _monsterPins = near.Select(p => new WorldMarkerRecord($"near|{p.Record}|{p.X:0.#}|{p.Z:0.#}", "Pinned Monster", p.Record, p.Level, p.X, p.Y, p.Z, null,
-                (p.Kind == "Monster" ? "Monster: " : "Spawn group: ") + Path.GetFileNameWithoutExtension(p.Record), null, null, null, p.Kind != "Monster")).ToList();
+                PinLabelFor(p), null, null, null, p.Kind != "Monster")).ToList();
             _nativeRadarSubmitted = false;
             if (MapPinsBox?.IsChecked == true) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
             DropPinStatusText.Text = $"Pinned {_monsterPins.Count} monster and spawn-group positions within {radius:0} units of you (test). Look at the radar; for the big map tick the box in Settings > Map Probe.";

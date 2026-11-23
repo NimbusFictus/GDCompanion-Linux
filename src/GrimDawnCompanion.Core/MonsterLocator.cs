@@ -104,6 +104,24 @@ public sealed class MonsterLocator
         return _possible[proxy] = monsters.Count;
     }
 
+    /// <summary>The monster records a spawn group can end up spawning (breadth first through the group's children), at most <paramref name="max"/>; <paramref name="more"/> says that there are others.</summary>
+    public List<string> GroupMonsters(string proxy, int max, out bool more)
+    {
+        var monsters = new List<string>(); more = false;
+        var seen = new HashSet<string>(StringComparer.Ordinal) { proxy };
+        var queue = new Queue<string>(); queue.Enqueue(proxy);
+        while (queue.Count > 0 && seen.Count < 400)
+        {
+            if (!_children.TryGetValue(queue.Dequeue(), out var kids)) continue;
+            foreach (var kid in kids)
+            {
+                if (kid.StartsWith("records/creatures/", StringComparison.Ordinal)) { if (monsters.Contains(kid)) continue; if (monsters.Count >= max) { more = true; return monsters; } monsters.Add(kid); }
+                else if (seen.Add(kid)) queue.Enqueue(kid);
+            }
+        }
+        return monsters;
+    }
+
     public List<MonsterSpot> Find(string monsterRecord)
     {
         var result = new List<MonsterSpot>();

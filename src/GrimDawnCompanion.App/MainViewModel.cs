@@ -170,6 +170,13 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public string DropItemCountText => $"{DropItems.Count:N0} items" + (DropItems.Count >= 400 ? " (first 400, narrow the search)" : "");
 
     // ---- Monsters: the reverse of "Drop Catalog" (monster -> items its loot tables can produce) ----
+    private Dictionary<string, string>? _monsterNames;
+    /// <summary>The display name of a monster record from the monster list of the catalog, or null when the catalog does not know it.</summary>
+    public string? MonsterNameOf(string recordPath)
+    {
+        _monsterNames ??= _monsterDb.All.GroupBy(m => m.RecordPath, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Name, StringComparer.Ordinal);
+        return _monsterNames.GetValueOrDefault(recordPath);
+    }
     private MonsterDatabase _monsterDb = MonsterDatabase.Empty;
     private string _monsterSearch = "";
     private string _monsterGroup = "All";
@@ -397,6 +404,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
         _setIndex = setIndex;
         _dropIndex = new DropIndex(document.LootNodes); _droppedByCache.Clear();
         _monsterDb = new MonsterDatabase(document.LootNodes, resolved);
+        _monsterNames = null;
         _pets = document.Pets; _catalogSchema = document.SchemaVersion; _selectedPet = null; _placeNames = document.PlaceNames;
         RefreshPets(); OnPropertyChanged(nameof(SelectedPet)); OnPropertyChanged(nameof(PetTitle)); OnPropertyChanged(nameof(PetSubtitle)); OnPropertyChanged(nameof(PetDetailText));
         _selectedMonster = null; _monsterDropsAll = [];
