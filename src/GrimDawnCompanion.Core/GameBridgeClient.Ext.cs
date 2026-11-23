@@ -202,6 +202,16 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    /// <summary>Forgets the outline the module remembers of levels the game has unloaded and the explored areas (use after switching to another character).</summary>
+    public async Task<string> ForgetOutlineMapAsync(string appDirectory, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync("MAPFORGET", cancellationToken);
+        if (!answer.StartsWith("OK MAPFORGET", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>The outline map leaves out the parts of the map the character has not explored yet (fog of war); on by default.</summary>
     public async Task<string> SetOutlineFogAsync(string appDirectory, bool hideUnexplored, CancellationToken cancellationToken = default)
     {

@@ -1440,7 +1440,7 @@ static bool NavBuildSegments(const unsigned char* const* blobs, const unsigned* 
         if (t.tx < anchorTx - 8 || t.tx > anchorTx + 8 || t.tz < anchorTz - 8 || t.tz > anchorTz + 8) continue;
         txMin = t.tx < txMin ? t.tx : txMin; txMax = t.tx > txMax ? t.tx : txMax; tzMin = t.tz < tzMin ? t.tz : tzMin; tzMax = t.tz > tzMax ? t.tz : tzMax; ++used;
     }
-    if (used == 0 || used > 600) return false;
+    if (used == 0 || used > 2000) return false;
     const int tilesX = txMax - txMin + 1, tilesZ = tzMax - tzMin + 1;
     if (tilesX < 1 || tilesZ < 1 || tilesX > 17 || tilesZ > 17) return false;
     const int W = tilesX * 128, H = tilesZ * 128;
@@ -1754,6 +1754,33 @@ static void NavObjects(float radius, float px, float pz, char* answer, size_t ca
 
 // control thread, every 50 ms: while mode 3 is on, look every 1.5 s whether the player's level or its neighbours (or their meshes) changed and rebuild the lines
 
+
+// ---- explored cells: the game unloads a region when the character walks away; what was explored there stays drawn (like the automap of Path of Exile) ----
+static const unsigned kExploredSlots = 1u << 18;
+static unsigned long long g_explored[kExploredSlots]; static unsigned g_exploredCount = 0;
+static unsigned long long ExploredKey(float wx, float wz) { const long long cx = static_cast<long long>(std::floor(wx * 0.5f)), cz = static_cast<long long>(std::floor(wz * 0.5f)); return (static_cast<unsigned long long>(cx + 100000) << 24 | static_cast<unsigned long long>(cz + 100000)) + 1ull; }
+static unsigned ExploredSlot(unsigned long long k) { unsigned long long h = k * 0x9E3779B97F4A7C15ull; return static_cast<unsigned>(h >> 46) & (kExploredSlots - 1); }
+static bool ExploredIs(float wx, float wz)
+{
+    const unsigned long long k = ExploredKey(wx, wz);
+    for (unsigned i = ExploredSlot(k), n = 0; n < 64; i = (i + 1) & (kExploredSlots - 1), ++n) { if (g_explored[i] == k) return true; if (g_explored[i] == 0) return false; }
+    return false;
+}
+static void ExploredMark(float wx, float wz)
+{
+    if (g_exploredCount > kExploredSlots / 10 * 7) { std::memset(g_explored, 0, sizeof(g_explored)); g_exploredCount = 0; }   // full: start again (the loaded regions mark themselves again within a second)
+    const unsigned long long k = ExploredKey(wx, wz);
+    for (unsigned i = ExploredSlot(k), n = 0; n < 64; i = (i + 1) & (kExploredSlots - 1), ++n) { if (g_explored[i] == k) return; if (g_explored[i] == 0) { g_explored[i] = k; ++g_exploredCount; return; } }
+}
+// the navigation meshes of levels the game has unloaded: kept so that the outline of what was explored stays (24 levels, the least recently seen is replaced)
+struct NavMem { RawArray<unsigned char> data; unsigned sig = 0, size = 0; ULONGLONG seen = 0; };
+static NavMem g_navMem[24];
+static void NavForget()
+{
+    for (int i = 0; i < 24; ++i) { g_navMem[i].sig = 0; g_navMem[i].size = 0; g_navMem[i].data.size = 0; }
+    std::memset(g_explored, 0, sizeof(g_explored)); g_exploredCount = 0; g_navSig = 0; g_navLast = 0;
+}
+
 // ---- Fog of war for the outline map (1.23): lines and boxes in parts of the map the character has not explored are not drawn ----
 // The game's own question FogOfWar::IsInFog(Vec3 region-relative) is asked for three points of every line (both ends and the middle) and for the centre of every obstacle box; a line is hidden only when all its points
 // are in fog. Every region has its own FogOfWar (Region::GetFogOfWar), 18 x 18 cells covering the region's 144 x 144 units; a point is asked of the region that contains it, a point in no region counts as visible.
@@ -1778,13 +1805,15 @@ static void NavApplyFog(void** regions, int regionCount)
         rs[rc].fog = fog; rs[rc].ox = o[0]; rs[rc].oz = o[2]; ++rc;
     }
     if (rc == 0) { clear(); return; }
-    auto fogged = [&](float wx, float wz) -> bool {   // true only when the game says this point is in fog; a point outside every region is not
+    auto fogged = [&](float wx, float wz) -> bool {
+        // a point in a region that is loaded now: the game's answer, and a point it calls explored is remembered (2 x 2 unit cells);
+        // a point in no loaded region (the character walked away and the game unloaded it): explored if it was remembered
         for (int r = 0; r < rc; ++r)
         {
             const float rx = wx - rs[r].ox, rz = wz - rs[r].oz;
-            if (rx >= 0.f && rx < 144.f && rz >= 0.f && rz < 144.f) { const float v[3] = { rx, 0.f, rz }; return inFog(rs[r].fog, v); }
+            if (rx >= 0.f && rx < 144.f && rz >= 0.f && rz < 144.f) { const float v[3] = { rx, 0.f, rz }; const bool f = inFog(rs[r].fog, v); if (!f) ExploredMark(wx, wz); return f; }
         }
-        return false;
+        return !ExploredIs(wx, wz);
     };
     RawArray<unsigned char> segFlags; const int n = g_navSegCount;
     if (n > 0 && !segFlags.resizeZero(n)) return;
@@ -1840,6 +1869,25 @@ static void NavTick()
         if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines, %d obstacle boxes", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount, g_obsCount); }
     }
     if (blobCount == 0) return;
+    // remember the meshes seen now and add those remembered from levels that are not loaded any more
+    const unsigned char* allBlobs[34]; unsigned allSizes[34]; int allCount = 0; unsigned allSig = 0;
+    for (int i = 0; i < blobCount; ++i)
+    {
+        allBlobs[allCount] = blobs[i]; allSizes[allCount] = sizes[i]; ++allCount;
+        unsigned bs = NavSignature(blobs[i], sizes[i]); int slot = -1, oldest = 0;
+        for (int m = 0; m < 24; ++m) { if (g_navMem[m].size && g_navMem[m].sig == bs && g_navMem[m].size == sizes[i]) { slot = m; break; } if (g_navMem[m].seen < g_navMem[oldest].seen) oldest = m; }
+        if (slot < 0) { slot = oldest; if (g_navMem[slot].data.resizeZero(sizes[i])) { std::memcpy(g_navMem[slot].data.data, blobs[i], sizes[i]); g_navMem[slot].sig = bs; g_navMem[slot].size = sizes[i]; } else g_navMem[slot].size = 0; }
+        g_navMem[slot].seen = now;
+    }
+    for (int m = 0; m < 24 && allCount < 34; ++m)
+    {
+        if (!g_navMem[m].size) continue;
+        bool loaded = false; for (int i = 0; i < blobCount; ++i) if (sizes[i] == g_navMem[m].size && NavSignature(blobs[i], sizes[i]) == g_navMem[m].sig) loaded = true;
+        if (loaded) continue;
+        allBlobs[allCount] = g_navMem[m].data.data; allSizes[allCount] = g_navMem[m].size; ++allCount;
+    }
+    for (int i = 0; i < allCount; ++i) allSig = allSig * 31 + NavSignature(allBlobs[i], allSizes[i]);
+    sig = allSig;
     if (sig == g_navSig) { NavApplyFog(regions, regionCount); return; }   // the same meshes as before: only the fog changes
     // anchor: a tile of the player's own level
     int anchorTx = 0, anchorTz = 0; bool anchored = false;
@@ -1847,12 +1895,12 @@ static void NavTick()
         if (blobs[0][i] == 'R' && blobs[0][i + 1] == 'L' && blobs[0][i + 2] == 'T' && blobs[0][i + 3] == 'D') { std::memcpy(&anchorTx, blobs[0] + i + 8, 4); std::memcpy(&anchorTz, blobs[0] + i + 12, 4); anchored = true; }
     if (!anchored) return;
     NavSeg* segs = nullptr; int count = 0;
-    if (!NavBuildSegments(blobs, sizes, blobCount, anchorTx, anchorTz, &segs, &count)) { Log("outline map: the navigation data of %d level(s) could not be read", blobCount); return; }
+    if (!NavBuildSegments(allBlobs, allSizes, allCount, anchorTx, anchorTz, &segs, &count)) { Log("outline map: the navigation data of %d level(s) could not be read", allCount); return; }
     AcquireSRWLockExclusive(&g_navLock);
     NavSeg* old = g_navSegs; g_navSegs = segs; g_navSegCount = count; g_navSig = sig;
     ReleaseSRWLockExclusive(&g_navLock);
     if (old) VirtualFree(old, 0, MEM_RELEASE);
-    Log("outline map: %d lines from %d level(s)", count, blobCount);
+    Log("outline map: %d lines from %d level(s) (%d loaded, the rest remembered)", count, allCount, blobCount);
     NavApplyFog(regions, regionCount);
 }
 
@@ -2248,6 +2296,10 @@ static void Handle(SOCKET client, char* line)
         int w = 1, g = 0, c = 0;
         if (std::sscanf(line + 8, "%d %d %d", &w, &g, &c) != 3 || w < 1 || w > 3 || c < 0 || c > 5) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPLOOK <1..3> <0|1> <0..5>)\n");
         else { g_outWidth.store(w); g_outGlow.store(g != 0); g_outColor.store(c); Log("outline map: look width %d glow %d colour %d", w, g, c); std::snprintf(answer, sizeof(answer), "OK MAPLOOK %d %d %d\n", w, g, c); }
+    }
+    else if (!std::strncmp(line, "MAPFORGET", 9))
+    {   // MAPFORGET: forget the remembered outline (meshes of unloaded levels and the explored cells), e.g. after switching to another character
+        NavForget(); Log("outline map: remembered outline forgotten"); std::snprintf(answer, sizeof(answer), "OK MAPFORGET\n");
     }
     else if (!std::strncmp(line, "MAPOUT ", 7))
     {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key

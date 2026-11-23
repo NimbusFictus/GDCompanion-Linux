@@ -134,6 +134,12 @@ public partial class MainWindow
         if (MinimapSizeValueText is not null) MinimapSizeValueText.Text = $"{e.NewValue:0.0} x";
     }
 
+    private async void ForgetOutlineMap(object sender, RoutedEventArgs e)
+    {
+        try { await _bridge.ForgetOutlineMapAsync(AppContext.BaseDirectory, _lifetime.Token); MinimapModesStatusText.Text = "The remembered outline was forgotten; it builds up again as you explore."; }
+        catch (Exception ex) { MinimapModesStatusText.Text = "Not available: " + ex.Message; }
+    }
+
     private async void ApplyMinimapModes(object sender, RoutedEventArgs e)
     {
         var on = MinimapKeyBox.IsChecked == true;

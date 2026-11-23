@@ -612,6 +612,9 @@
                       </ComboBox>
                       <CheckBox x:Name="OutlineGlowBox" Content="Soft glow" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}"/>
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,8,0,0">
+                      <Button Classes="secondary" Content="Forget remembered outline" Click="ForgetOutlineMap" IsEnabled="{Binding IsConnected}" ToolTip.Tip="The outline map keeps what you explored after the game unloads it (until you restart the game). Press this after switching to another character."/>
+                    </StackPanel>
                     <TextBlock Text="Obstacles drawn as orange boxes on the outline map:" Margin="24,12,0,2"/>
                     <StackPanel Margin="24,0,0,0">
                       <CheckBox x:Name="ObsDecorationsBox" Content="Decorations the game places later (tables, chairs, fences)" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
