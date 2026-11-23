@@ -76,7 +76,8 @@ public partial class MainWindow
     // the colour of one obstacle kind was chosen (the boxes also carry the module's default colours until the first choice)
     private async void ObstacleColorsChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e)
     {
-        if (!ObsColorDecorationsBox.IsLoaded || !ObsColorSetPiecesBox.IsLoaded) return;
+        // SelectionChanged fires while the window is still being built, when the named controls are not assigned yet: do nothing then (test119 crashed the app at start here)
+        if (ObsColorDecorationsBox is null || ObsColorBreakablesBox is null || ObsColorScriptedBox is null || ObsColorSetPiecesBox is null || !ObsColorSetPiecesBox.IsLoaded) return;
         try
         {
             await _bridge.SetObstacleColorsAsync(AppContext.BaseDirectory, Math.Max(0, ObsColorDecorationsBox.SelectedIndex), Math.Max(0, ObsColorBreakablesBox.SelectedIndex), Math.Max(0, ObsColorScriptedBox.SelectedIndex), Math.Max(0, ObsColorSetPiecesBox.SelectedIndex), _lifetime.Token);

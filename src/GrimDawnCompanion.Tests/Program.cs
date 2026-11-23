@@ -92,6 +92,10 @@ await Section("source and unit checks", async () =>
             settingsPage.Name == presentation + "ScrollViewer",
         "Force Refresh Data appears only in scrollable Settings, not the shared header");
     var mainWindowSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.axaml.cs"));
+    var rollsSource = File.ReadAllText(Path.Combine(root, "src", "GrimDawnCompanion.App", "MainWindow.Rolls.cs"));
+    var obstacleColorHandler = rollsSource.Split("private async void ObstacleColorsChanged", 2)[1].Split("private async void ObstacleKindsChanged", 2)[0];
+    Require(obstacleColorHandler.Contains("ObsColorSetPiecesBox is null") && obstacleColorHandler.Contains("ObsColorDecorationsBox is null") && obstacleColorHandler.IndexOf("is null", StringComparison.Ordinal) < obstacleColorHandler.IndexOf("await ", StringComparison.Ordinal),
+        "obstacle colour lists ignore SelectionChanged while the window is still being built (test119 crashed the app at start)");
     var refreshHandler = mainWindowSource.Split("private async void RefreshData", 2)[1].Split("private async void ConnectGame", 2)[0];
     WpfSource.Check(Require, refreshHandler.Contains("This may take some time. No game archives or character saves are changed.\\n\\nContinue?", StringComparison.Ordinal) &&
             refreshHandler.Contains("MessageBoxButton.YesNo, MessageBoxImage.Warning, MessageBoxResult.No) != MessageBoxResult.Yes) return;", StringComparison.Ordinal) &&
