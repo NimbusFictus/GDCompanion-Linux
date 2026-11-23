@@ -13,7 +13,7 @@ public partial class MainWindow
     private static readonly (int Kind, string Show, string Color)[] PinKindControls =
     {
         (0, "PinShowSpawnBox", "PinColorSpawnBox"), (1, "PinShowRegularBox", "PinColorRegularBox"), (2, "PinShowHeroBox", "PinColorHeroBox"), (4, "PinShowChampionBox", "PinColorChampionBox"),
-        (7, "PinShowBossBox", "PinColorBossBox"), (8, "PinShowShrineBox", "PinColorShrineBox"), (10, "PinShowLoreBox", "PinColorLoreBox"), (11, "PinShowRiftBox", "PinColorRiftBox"),
+        (7, "PinShowBossBox", "PinColorBossBox"), (8, "PinShowShrineBox", "PinColorShrineBox"), (9, "PinShowEntranceBox", "PinColorEntranceBox"), (10, "PinShowLoreBox", "PinColorLoreBox"), (11, "PinShowRiftBox", "PinColorRiftBox"),
     };
 
     private string _pinFilter = "";

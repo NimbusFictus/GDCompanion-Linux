@@ -75,6 +75,11 @@ internal static class SettingsProfilesRegressionTests
         var collect = File.ReadAllText(Path.Combine(app, "MainWindow.Collectibles.cs"));
         require(collect.Contains("await Task.Run(() => WorldMarkerCatalogService.DumpCollectiblesAsync(") && !collect.Contains("await WorldMarkerCatalogService.DumpCollectiblesAsync("),
             "collectible pins: reading the game maps runs on a thread of its own (on the window's thread the assists ran out, test133)");
+        // entrances: the record list is there and the labels read well
+        require(EntranceRecords.Paths.Count > 300 && EntranceRecords.Paths.Contains("records/level art/undergrounds/doorobjects/ugdoor_caveenta01.dbr") && EntranceRecords.Paths.All(x => x == x.ToLowerInvariant() && !x.Contains('\\')),
+            "entrances: the list of dungeon entrance records is complete and normalised");
+        require(EntranceRecords.Label("records/level art/undergrounds/doorobjects/ugdoor_caveenta01.dbr") == "Entrance: caveenta01" && EntranceRecords.Label("records/level art/undergrounds/doorobjects/ugdoor_caveexitonewaya01_glowshaft.dbr").StartsWith("Exit:") && EntranceRecords.Label("x/ugdoor_boat01.dbr").StartsWith("Boat:") && EntranceRecords.Label("x/" + new string('a', 80) + ".dbr").Length <= 36,
+            "entrances: pin labels say Entrance, Exit or Boat and are short");
         // loading must set the controls and then run the same code as a click, one step after the other (and only for a connected game with a loaded character)
         require(code.Contains("await ApplyMinimapModesAsync()") && code.Contains("await TogglePerfectRollsAsync()") && code.Contains("await ChangeGameplayAssistsAsync(") && code.Contains("CharacterLoaded"),
             "settings profiles: applying runs the normal switches in order and waits for a loaded character");

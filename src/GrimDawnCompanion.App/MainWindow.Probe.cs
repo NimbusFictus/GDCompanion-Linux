@@ -81,7 +81,8 @@ public partial class MainWindow
     private async Task SyncBigMapPinsAsync()
     {
         var all = _monsterPins.Select(m => (X: m.WorldX, Z: m.WorldZ, Kind: _pinKinds.GetValueOrDefault(m.RecordPath, 0), Name: m.DisplayName))
-            .Concat(_collectiblePins.Select(c => (X: c.X, Z: c.Z, Kind: c.Kind, Name: (string?)c.Name))).ToList();
+            .Concat(_collectiblePins.Select(c => (X: c.X, Z: c.Z, Kind: c.Kind, Name: (string?)c.Name)))
+            .Concat(EntrancePinsBox.IsChecked == true ? _entrancePins.Select(c => (X: c.X, Z: c.Z, Kind: 9, Name: (string?)c.Name)) : []).ToList();
         var shown = _pinFilter.Length == 0 ? all : all.Where(p => p.Name?.Contains(_pinFilter, StringComparison.CurrentCultureIgnoreCase) == true).ToList();
         await GameBridgeClient.SetMapPinsAsync(shown, _lifetime.Token);
         if (PinFilterStatusText is not null) PinFilterStatusText.Text = _pinFilter.Length == 0 ? "" : $"{shown.Count} of {all.Count} pins match \"{_pinFilter}\".";

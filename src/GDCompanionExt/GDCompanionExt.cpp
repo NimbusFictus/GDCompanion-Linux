@@ -532,7 +532,7 @@ static bool MouseInCanvas(void* canvas, float* mx, float* my)
 }
 
 static const float kLinePresets[7][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.80f, 0.62f, 1.0f}, {1.0f, 0.72f, 0.35f} };   // ice blue, white, gold, green, red, violet, orange
-static const int kPinKinds = 12;   // 0 spawn area, 1 regular, 2 hero, 4 champion, 7 boss or quest, 8 devotion shrine, 10 lore note, 11 rift gate (3, 5, 6 and 9 are free)
+static const int kPinKinds = 12;   // 0 spawn area, 1 regular, 2 hero, 4 champion, 7 boss or quest, 8 devotion shrine, 9 entrance (dungeon door, cave, boat; not on the big map), 10 lore note, 11 rift gate (3, 5 and 6 are free)
 static std::atomic<bool> g_kindShow[kPinKinds] = { {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true}, {true} };
 static std::atomic<int> g_kindColor[kPinKinds] = { {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1}, {-1} };   // -1 = the kind's own colour, else a preset of kLinePresets
 static std::atomic<float> g_pinSize{1.f};
@@ -541,7 +541,7 @@ static bool PinShown(int kind) { return kind < 0 || kind >= kPinKinds || g_kindS
 static const float* PinColor(int kind)
 {
     static const float c[kPinKinds][4] = { {1.f,.82f,.35f,1.f}, {.20f,.88f,.79f,1.f}, {.67f,.50f,1.f,1.f}, {.30f,.67f,1.f,1.f}, {1.f,.60f,.32f,1.f}, {.95f,.77f,.40f,1.f}, {.8f,.86f,.94f,1.f}, {1.f,.15f,.1f,1.f},
-                                           {1.f,.92f,.45f,1.f}, {.9f,.6f,.3f,1.f}, {.55f,.80f,1.f,1.f}, {.80f,.55f,1.f,1.f} };
+                                           {1.f,.92f,.45f,1.f}, {.85f,.95f,1.f,1.f}, {.55f,.80f,1.f,1.f}, {.80f,.55f,1.f,1.f} };
     const int k = kind < 0 || kind >= kPinKinds ? 1 : kind;
     const int o = g_kindColor[k].load(std::memory_order_relaxed);
     static float custom[kPinKinds][4];
@@ -659,7 +659,7 @@ static void DrawPinsOnMap(void* canvas, const void* cameraObject, const void* vi
     AcquireSRWLockShared(&g_pinLock);
     for (int i = 0; i < g_pinCount; ++i)
     {
-        if (!PinShown(g_pins[i].kind)) continue;
+        if (!PinShown(g_pins[i].kind) || (g_pins[i].kind == 9 && !circular && vw > 300.f)) continue;   // entrances are for the minimap and the outline map: the big map has the game's own door icons
         const float world[3] = { g_pins[i].x - frameX, 0.f, g_pins[i].z - frameZ }; float p[2] = { 0, 0 };
         g_project(cameraObject, p, world, viewport);
         if (!(p[0] >= 0 && p[1] >= 0 && p[0] <= vw && p[1] <= vh)) continue;
@@ -2220,8 +2220,8 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
             const float px = sx + ex[0] * ax + ez[0] * az, py = sy + ex[1] * ax + ez[1] * az;
             if (ax * ax + az * az > r2 || px < 0 || py < 0 || px > W || py > H)
             {
-                if (arrows)
-                {   // keep the six nearest, sorted
+                if (arrows && g_pins[i].kind != 9)
+                {   // keep the six nearest, sorted (entrances are too many for arrows)
                     const float d2 = ax * ax + az * az; int at = arrowCount < 6 ? arrowCount++ : (d2 < arrowDist[5] ? 5 : -1);
                     if (at >= 0) { arrowPin[at] = i; arrowDist[at] = d2; while (at > 0 && arrowDist[at] < arrowDist[at - 1]) { const float td = arrowDist[at]; arrowDist[at] = arrowDist[at - 1]; arrowDist[at - 1] = td; const int ti = arrowPin[at]; arrowPin[at] = arrowPin[at - 1]; arrowPin[at - 1] = ti; --at; } }
                 }

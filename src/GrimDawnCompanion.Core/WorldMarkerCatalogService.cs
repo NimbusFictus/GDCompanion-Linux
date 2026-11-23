@@ -154,6 +154,47 @@ public sealed class WorldMarkerCatalogService
         }
     }
 
+    /// <summary>Writes where the objects of the given records are placed in the game's world maps (archive, level, category, record, x, y, z), for the entrances on the outline map.</summary>
+    public static async Task<int> DumpEntrancePlacementsAsync(GameInstallation game, string outputPath, IReadOnlySet<string> records, Action<string>? log = null)
+    {
+        var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
+            .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
+        if (archives.Length == 0) throw new FileNotFoundException("No installed Grim Dawn Levels.arc files were found.");
+        ClassifyOverride = path => records.Contains(path.Replace('\\', '/').ToLowerInvariant()) ? "Dungeon Entrance" : null;
+        var count = 0;
+        try
+        {
+            await using var file = File.Create(outputPath);
+            await using var writer = new StreamWriter(file, new UTF8Encoding(false));
+            await writer.WriteLineAsync("archive\tlevel\tcategory\trecord\tx\ty\tz");
+            foreach (var archive in archives)
+            {
+                var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
+                log?.Invoke($"reading {label} ...");
+                var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-ent-{Guid.NewGuid():N}.map");
+                try
+                {
+                    List<WorldMarkerRecord> markers;
+                    await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
+                    {
+                        ArcReader.CopyFirstEntryToStream(archive, name => name.EndsWith("world001.map", StringComparison.OrdinalIgnoreCase), temporary);
+                        temporary.Position = 0;
+                        markers = ParsePrimaryPlacements(temporary, default, null);
+                    }
+                    foreach (var m in markers.Where(m => m.Category == "Dungeon Entrance"))
+                    {
+                        await writer.WriteLineAsync(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{label}\t{m.LevelPath}\t{m.Category}\t{m.RecordPath}\t{m.WorldX:0.##}\t{m.WorldY:0.##}\t{m.WorldZ:0.##}"));
+                        count++;
+                    }
+                    log?.Invoke($"  {count:N0} so far");
+                }
+                finally { if (File.Exists(temporaryPath)) File.Delete(temporaryPath); }
+            }
+        }
+        finally { ClassifyOverride = null; }
+        return count;
+    }
+
     /// <summary>Writes the placements of devotion shrines, one-shot chests and lore notes with their entity id (when the level file has one) and the level id. For the checklist (goal 1.20).</summary>
     public static async Task<int> DumpCollectiblesAsync(GameInstallation game, string outputPath, Action<string>? log = null)
     {

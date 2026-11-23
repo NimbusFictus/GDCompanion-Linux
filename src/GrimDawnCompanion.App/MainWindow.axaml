@@ -145,6 +145,7 @@
                     <ComboBoxItem Content="Off"/><ComboBoxItem Content="Next to the mouse pointer"/><ComboBoxItem Content="Always"/>
                   </ComboBox>
                 </StackPanel>
+                <CheckBox x:Name="EntrancePinsBox" Content="Mark the entrances of dungeons and caves (and exits, boats) on the minimap and the outline map" Click="EntrancePinsChanged" Foreground="{StaticResource PrimaryText}" Margin="0,0,0,4" IsEnabled="{Binding IsConnected}"/>
                 <StackPanel Orientation="Horizontal" Spacing="10" Margin="24,0,0,6">
                   <TextBlock Text="Show only pins whose name contains" VerticalAlignment="Center" Foreground="{StaticResource PrimaryText}"/>
                   <TextBox x:Name="PinFilterBox" Width="220" Watermark="for example Kaiser" TextChanged="PinFilterChanged"/>
@@ -641,6 +642,10 @@
                       <StackPanel Orientation="Horizontal" Spacing="12">
                         <CheckBox x:Name="PinShowShrineBox" Content="Devotion shrines (not found yet)" IsChecked="True" Width="300" Click="PinLookClicked" IsEnabled="{Binding IsConnected}"/>
                         <ComboBox x:Name="PinColorShrineBox" SelectedIndex="0" Width="150" SelectionChanged="PinLookSelectionChanged" IsEnabled="{Binding IsConnected}"><ComboBoxItem Content="Own colour"/><ComboBoxItem Content="Ice blue"/><ComboBoxItem Content="White"/><ComboBoxItem Content="Gold"/><ComboBoxItem Content="Green"/><ComboBoxItem Content="Red"/><ComboBoxItem Content="Violet"/><ComboBoxItem Content="Orange"/></ComboBox>
+                      </StackPanel>
+                      <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox x:Name="PinShowEntranceBox" Content="Entrances, exits and boats (minimap, outline map)" IsChecked="True" Width="300" Click="PinLookClicked" IsEnabled="{Binding IsConnected}"/>
+                        <ComboBox x:Name="PinColorEntranceBox" SelectedIndex="0" Width="150" SelectionChanged="PinLookSelectionChanged" IsEnabled="{Binding IsConnected}"><ComboBoxItem Content="Own colour"/><ComboBoxItem Content="Ice blue"/><ComboBoxItem Content="White"/><ComboBoxItem Content="Gold"/><ComboBoxItem Content="Green"/><ComboBoxItem Content="Red"/><ComboBoxItem Content="Violet"/><ComboBoxItem Content="Orange"/></ComboBox>
                       </StackPanel>
                       <StackPanel Orientation="Horizontal" Spacing="12">
                         <CheckBox x:Name="PinShowLoreBox" Content="Lore notes (not found yet)" IsChecked="True" Width="300" Click="PinLookClicked" IsEnabled="{Binding IsConnected}"/>
