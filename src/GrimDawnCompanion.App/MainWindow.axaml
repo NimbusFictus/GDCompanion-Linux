@@ -584,6 +584,7 @@
                       <TextBlock x:Name="MinimapSizeValueText" Text="1.7 x" VerticalAlignment="Center" MinWidth="44"/>
                     </StackPanel>
                     <CheckBox x:Name="OutlineMapBox" Content="Outline map as a third mode (N cycles: minimap, more area, outline map)" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="24,12,0,5"/>
+                    <CheckBox x:Name="OutlineFullBox" Content="Fill the whole screen instead of a circle (like Path of Exile, costs frames per second)" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="24,0,0,5"/>
                     <CheckBox x:Name="OutlineFogBox" Content="Leave out the parts of the map I have not explored yet (fog of war)" IsChecked="True" Click="ApplyMinimapModes" IsEnabled="{Binding IsConnected}" Margin="24,0,0,5"/>
                     <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,0,0,0">
                       <TextBlock Text="Outline opacity" VerticalAlignment="Center" Width="110"/>
@@ -595,8 +596,8 @@
                       <Slider x:Name="OutlineScaleSlider" Minimum="2" Maximum="14" Value="6" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
                       <TextBlock x:Name="OutlineScaleValueText" Text="6 px/unit" VerticalAlignment="Center" MinWidth="70"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0" IsVisible="False">
-                      <TextBlock Text="Outline radius" VerticalAlignment="Center" Width="110"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
+                      <TextBlock Text="Outline radius" VerticalAlignment="Center" Width="110" ToolTip.Tip="Radius of the circle drawn around your character; ignored while the full-screen box below is ticked"/>
                       <Slider x:Name="OutlineRadiusSlider" Minimum="30" Maximum="120" Value="60" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
                       <TextBlock x:Name="OutlineRadiusValueText" Text="60 units" VerticalAlignment="Center" MinWidth="70"/>
                     </StackPanel>

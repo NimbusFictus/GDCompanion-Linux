@@ -483,6 +483,7 @@ static std::atomic<int> g_miniMode{1};
 static std::atomic<bool> g_outlineEnabled{false};                 // mode 3 (outline map) takes part in the N cycle
 static const float kLinePresets[7][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.80f, 0.62f, 1.0f}, {1.0f, 0.72f, 0.35f} };   // ice blue, white, gold, green, red, violet, orange
 static std::atomic<int> g_obsColor[4] = { {6}, {6}, {6}, {5} };   // colour preset of the obstacle boxes: decorations (1), breakables and containers (2), scripted objects (8), set pieces (16)
+static std::atomic<bool> g_outFull{false};   // the outline map fills the whole screen (slower) instead of a circle of the chosen radius around the character
 static std::atomic<int> g_drawnLines{0};   // lines the last frame of the outline map sent to the game (for the log)
 static std::atomic<int> g_outWidth{1}, g_outColor{0}; static std::atomic<bool> g_outGlow{false};   // outline look: line width in pixels (1 to 3), colour preset, soft glow around the lines
 static std::atomic<float> g_outAlpha{0.6f}, g_outScale{5.0f}, g_outRadius{60.0f};   // line opacity, pixels per world unit, world radius drawn around the player
@@ -2032,11 +2033,11 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     const int W = canvasW(canvas), H = canvasH(canvas);
     if (W < 200 || H < 200 || W > 16000 || H > 16000) return;
     const float sx = W * 0.5f, sy = H * 0.5f;
-    // not a circle around the player any more: everything that falls on the screen is drawn (like the automap of Path of Exile). The world distance used to skip far lines quickly is the screen's half diagonal
+    // circle of the chosen radius around the player (fast), or with MAPFULL 1 everything that falls on the screen (like the automap of Path of Exile, slower). In the second case the world distance used to skip far lines quickly is the screen's half diagonal
     // divided by the shorter of the two axis lengths (the view is foreshortened), so it never skips something that is on the screen.
     const float ezLen = std::sqrt(ez[0] * ez[0] + ez[1] * ez[1]), shortAxis = (ezLen < len * k ? ezLen : len * k);
     if (!(shortAxis > 1e-3f)) return;
-    const float radius = std::sqrt(sx * sx + sy * sy) / shortAxis + 8.f, r2 = radius * radius;
+    const float radius = g_outFull.load(std::memory_order_relaxed) ? std::sqrt(sx * sx + sy * sy) / shortAxis + 8.f : g_outRadius.load(std::memory_order_relaxed), r2 = radius * radius;
     auto onScreen = [&](const float* a, const float* b) { const float m = 40.f; return !((a[0] < -m && b[0] < -m) || (a[0] > W + m && b[0] > W + m) || (a[1] < -m && b[1] < -m) || (a[1] > H + m && b[1] > H + m)); };
     const int look = g_outColor.load(std::memory_order_relaxed), width = g_outWidth.load(std::memory_order_relaxed); const bool glow = g_outGlow.load(std::memory_order_relaxed);
     const float* pc = kLinePresets[look < 0 || look > 5 ? 0 : look];
@@ -2415,6 +2416,11 @@ static void Handle(SOCKET client, char* line)
         int c[4] = {0, 0, 0, 0};
         if (std::sscanf(line + 10, "%d %d %d %d", &c[0], &c[1], &c[2], &c[3]) != 4 || c[0] < 0 || c[1] < 0 || c[2] < 0 || c[3] < 0 || c[0] > 6 || c[1] > 6 || c[2] > 6 || c[3] > 6) std::snprintf(answer, sizeof(answer), "ERROR BAD_VALUE (MAPOBSCOL <0..6> x 4)\n");
         else { for (int i = 0; i < 4; ++i) g_obsColor[i].store(c[i]); Log("outline map: obstacle colours %d %d %d %d", c[0], c[1], c[2], c[3]); std::snprintf(answer, sizeof(answer), "OK MAPOBSCOL %d %d %d %d\n", c[0], c[1], c[2], c[3]); }
+    }
+    else if (!std::strncmp(line, "MAPFULL ", 8) && (line[8] == '0' || line[8] == '1'))
+    {   // MAPFULL 0/1: the outline map fills the whole screen (1) or only a circle of the chosen radius (0, default, faster)
+        g_outFull.store(line[8] == '1'); Log("outline map: %s", line[8] == '1' ? "whole screen" : "circle");
+        std::snprintf(answer, sizeof(answer), "OK MAPFULL %c\n", line[8]);
     }
     else if (!std::strncmp(line, "MAPOUT ", 7))
     {   // MAPOUT <enabled 0/1> <opacity 0.1..1> <pixels per world unit 1..20> <radius 20..150> [<player world x> <player world z>]: the outline map as third mode of the N key

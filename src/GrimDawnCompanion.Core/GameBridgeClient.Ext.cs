@@ -223,6 +223,16 @@ public sealed partial class GameBridgeClient
         return answer.Trim();
     }
 
+    /// <summary>The outline map fills the whole screen (slower) or only a circle of the chosen radius around the character (default).</summary>
+    public async Task<string> SetOutlineFullScreenAsync(string appDirectory, bool fullScreen, CancellationToken cancellationToken = default)
+    {
+        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
+        var answer = await ExtCommandAsync("MAPFULL " + (fullScreen ? 1 : 0), cancellationToken);
+        if (!answer.StartsWith("OK MAPFULL", StringComparison.Ordinal)) throw new InvalidOperationException(answer.Trim());
+        return answer.Trim();
+    }
+
     /// <summary>The outline map leaves out the parts of the map the character has not explored yet (fog of war); on by default.</summary>
     public async Task<string> SetOutlineFogAsync(string appDirectory, bool hideUnexplored, CancellationToken cancellationToken = default)
     {
