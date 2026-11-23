@@ -33,6 +33,8 @@ public partial class MainWindow
     private async Task<List<(float X, float Z, string Name)>> LoadEntrancePlacementsAsync()
     {
         var path = Path.Combine(CompanionDataPaths.DirectoryPath, "entrance-placements.tsv");
+        var stampPath = path + ".stamp"; var stamp = MonsterPlacementStore.Stamp(_game!);
+        if (File.Exists(path) && !(File.Exists(stampPath) && File.ReadAllText(stampPath) == stamp)) File.Delete(path);   // a game update moved things: read the maps again
         if (!File.Exists(path))
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -40,6 +42,7 @@ public partial class MainWindow
             // on a thread of its own: reading the maps takes about a minute and the window must keep answering (the assists run out otherwise)
             await Task.Run(() => WorldMarkerCatalogService.DumpEntrancePlacementsAsync(game, temp, EntranceRecords.Paths, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => CollectStatusText.Text = text)));
             File.Move(temp, path, overwrite: true);
+            File.WriteAllText(stampPath, stamp);
         }
         var result = new List<(float X, float Z, string Name)>(); var seen = new HashSet<(int, int)>();
         foreach (var line in await File.ReadAllLinesAsync(path, _lifetime.Token))

@@ -80,6 +80,8 @@ public partial class MainWindow
     private async Task<List<LorePlacement>> LoadLorePlacementsAsync()
     {
         var path = Path.Combine(CompanionDataPaths.DirectoryPath, "collectible-placements.tsv");
+        var stampPath = path + ".stamp"; var stamp = MonsterPlacementStore.Stamp(_game!);
+        if (File.Exists(path) && !(File.Exists(stampPath) && File.ReadAllText(stampPath) == stamp)) File.Delete(path);   // a game update moved things: read the maps again
         if (!File.Exists(path))
         {
             CollectStatusText.Text = "Reading the game maps once (about a minute) …";
@@ -89,6 +91,7 @@ public partial class MainWindow
             var game = _game!;
             await Task.Run(() => WorldMarkerCatalogService.DumpCollectiblesAsync(game, temp, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => CollectStatusText.Text = text)));
             File.Move(temp, path, overwrite: true);
+            File.WriteAllText(stampPath, stamp);
         }
         var result = new List<LorePlacement>(); var seen = new HashSet<(string, int, int)>();
         foreach (var line in await File.ReadAllLinesAsync(path, _lifetime.Token))

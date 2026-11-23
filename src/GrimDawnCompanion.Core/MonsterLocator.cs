@@ -17,7 +17,8 @@ public static class MonsterPlacementStore
     public static string CachePath => Path.Combine(CompanionDataPaths.DirectoryPath, "monster-placements.tsv.gz");
     private static string StampPath => CachePath + ".stamp";
 
-    private static string Stamp(GameInstallation game) => string.Join(';', new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
+    /// <summary>Which game files the caches belong to (size and date of every Levels.arc): a game update changes it and the caches are read again.</summary>
+    public static string Stamp(GameInstallation game) => string.Join(';', new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
         .Select(r => Path.Combine(game.RootDirectory, r.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists)
         .Select(f => $"{f}:{new FileInfo(f).Length}:{new FileInfo(f).LastWriteTimeUtc.Ticks}"));
 

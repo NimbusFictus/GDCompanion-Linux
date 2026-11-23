@@ -200,6 +200,7 @@ public sealed class WorldMarkerCatalogService
     {
         var archives = new[] { "resources", "gdx1/resources", "gdx2/resources", "gdx3/resources" }
             .Select(relative => Path.Combine(game.RootDirectory, relative.Replace('/', Path.DirectorySeparatorChar), "Levels.arc")).Where(File.Exists).ToArray();
+        if (archives.Length == 0) throw new FileNotFoundException("No installed Grim Dawn Levels.arc files were found.");   // (a header-only cache file would have been kept for good)
         var count = 0;
         await using var file = File.Create(outputPath);
         await using var writer = new StreamWriter(file, new UTF8Encoding(false));

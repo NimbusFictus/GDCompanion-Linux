@@ -371,9 +371,14 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
 
     private async Task<string> SendAsync(string command, CancellationToken cancellationToken)
     {
+        // waiting for another command gets its own budget; the 10 s limit starts only when this command owns the connection (one budget for both made a command that queued behind a slow one time out in the middle of its own round trip and drop the whole connection)
+        using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
+        {
+            waiting.CancelAfter(TimeSpan.FromSeconds(30));
+            await _sendLock.WaitAsync(waiting.Token);
+        }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
-        await _sendLock.WaitAsync(timeout.Token);
         try
         {
             var writer = _writer;
