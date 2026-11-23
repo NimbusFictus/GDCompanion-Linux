@@ -480,59 +480,14 @@
               </Border>
             </Grid>
           </TabItem>
-        </TabControl>
 
-        <!-- Character Utilities -->
-        <TabControl x:Name="UtilitiesPage" IsVisible="False">
-          <TabItem Header="Assists">
+          <TabItem Header="Transparent Map">
             <ScrollViewer VerticalScrollBarVisibility="Auto">
               <StackPanel Margin="0,18,0,0">
                 <Border Classes="card" Margin="0,0,0,16">
                   <StackPanel>
-                    <TextBlock Text="Gameplay Assists" FontSize="19" FontWeight="SemiBold"/>
-                    <TextBlock Text="Assists start off and are not carried to another character or session." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,8,0,12"/>
-                    <TextBlock x:Name="AssistStatusText" Text="Connect to Grim Dawn to check availability." TextWrapping="Wrap" FontWeight="SemiBold"/>
-                  </StackPanel>
-                </Border>
-                <Border Classes="card" Margin="0,0,0,16">
-                  <StackPanel x:Name="AssistOptionsPanel" IsEnabled="False">
-                    <CheckBox x:Name="AssistInvincibleBox" Content="Invincibility" Click="ToggleGameplayAssist" Margin="0,0,0,5"/>
-                    <TextBlock Text="Uses the game's player-invincibility check. Some scripted deaths may still occur." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,18"/>
-                    <CheckBox x:Name="AssistEnergyBox" Content="Unlimited Energy" Click="ToggleGameplayAssist" Margin="0,0,0,5"/>
-                    <TextBlock Text="Maintains available energy and bypasses normal energy use. Energy reserved by buffs remains reserved, and skills must fit within the available pool." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,18"/>
-                    <CheckBox x:Name="AssistCooldownBox" Content="Instant Skill Cooldown" Click="ToggleGameplayAssist" Margin="0,0,0,5"/>
-                    <TextBlock Text="Clears player skill cooldowns. Casting animations and other skill requirements still apply." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,18"/>
-                    <CheckBox x:Name="AssistSpeedBox" Content="Movement Speed" Click="ToggleGameplayAssist" Margin="0,0,0,8"/>
-                    <DockPanel Margin="24,0,0,18">
-                      <TextBlock DockPanel.Dock="Right" Text="{Binding #AssistSpeedSlider.Value, StringFormat=\{0:0\}%}" Width="65" TextAlignment="Right" VerticalAlignment="Center"/>
-                      <Slider x:Name="AssistSpeedSlider" Minimum="100" Maximum="200" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="GameplayAssistSpeedChanged" IsEnabled="{Binding #AssistSpeedBox.IsChecked}" ToolTip.Tip="Changes apply automatically while Movement Speed is enabled. Attack and casting speeds are unchanged."/>
-                    </DockPanel>
-                  </StackPanel>
-                </Border>
-                <Border Classes="card" Margin="0,0,0,16">
-                  <StackPanel>
-                    <CheckBox x:Name="PetsInvincibleBox" Content="Pets invincible (experimental)" Click="TogglePetsInvincible" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
-                    <TextBlock Text="Your pets take no damage, also from damage over time. Uses a small extension module that GDCompanion loads into the game the first time you switch this on; only one entry of the pet's function table is replaced, and it is put back when you uncheck it, disconnect or close the app. Works with the current game build only if its names and table layout match; otherwise it says why it cannot." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,6"/>
-                    <TextBlock x:Name="PetsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
-                  </StackPanel>
-                </Border>
-                <Border Classes="card" Margin="0,0,0,16">
-                  <StackPanel>
-                    <CheckBox x:Name="PerfectRollsBox" Content="Perfect Rolls: maximum item stat rolls (experimental)" Click="TogglePerfectRolls" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
-                    <TextBlock Text="Every random stat of an item (damage, defense, character and skill values, including cooldown reduction) takes its highest possible value. The game's own 'maximum' function is used instead of the random one, nothing is written to your save. Switch it on BEFORE you load your character, or go back to the main menu and load the character again: items get their values when they are created or loaded. Not recommended in multiplayer." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
-                    <Button Content="Show how often each part was used" Click="ShowPerfectRollsStats" IsEnabled="{Binding IsConnected}" HorizontalAlignment="Left" Margin="24,0,0,5"/>
-                    <TextBlock x:Name="PerfectRollsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
-                  </StackPanel>
-                </Border>
-                <Border Classes="card" Margin="0,0,0,16">
-                  <StackPanel>
-                    <CheckBox x:Name="OutlineBox" Content="Show destroyable and openable objects (outline, experimental)" Click="ToggleOutline" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
-                    <TextBlock Text="Crates, barrels, jugs, chests, stumps and breakable stone walls (secret passages) get the same outline the game shows when you hover them, without hovering. Start or load a game first. Works through the game's own outline function; switch it off here and the outlines go away again." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
-                    <StackPanel Orientation="Horizontal" Spacing="18" Margin="24,2,0,4">
-                      <CheckBox x:Name="OutlineContainersBox" Content="Loot containers" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
-                      <CheckBox x:Name="OutlineBreakablesBox" Content="Decoration (furniture, fences, barrels, walls, breakable doors)" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
-                    </StackPanel>
-                    <TextBlock x:Name="OutlineStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
+                    <TextBlock Text="Transparent Map" FontSize="19" FontWeight="SemiBold"/>
+                    <TextBlock Text="Everything for the see-through maps in one place: opacity of the game's maps, the N key modes (minimap, more area, outline map), the outline map's look, fog of war and obstacle boxes. Connect to the game first; the settings are not carried to another session." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,4,0,0"/>
                   </StackPanel>
                 </Border>
                 <Border Classes="card" Margin="0,0,0,16">
@@ -641,6 +596,64 @@
                     </StackPanel>
                     <TextBlock Text="The outline map draws the walkable areas of the level you are in (the game's path data) as lines around your character, without a window, and is not clickable. Fog of war is not applied yet; only the level you stand in is known, so it ends at the level's edge. Press Apply after changing the sliders." Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="24,8,0,0"/>
                     <TextBlock x:Name="MinimapModesStatusText" TextWrapping="Wrap" Margin="24,8,0,0"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+        </TabControl>
+
+        <!-- Character Utilities -->
+        <TabControl x:Name="UtilitiesPage" IsVisible="False">
+          <TabItem Header="Assists">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="0,18,0,0">
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <TextBlock Text="Gameplay Assists" FontSize="19" FontWeight="SemiBold"/>
+                    <TextBlock Text="Assists start off and are not carried to another character or session." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="0,8,0,12"/>
+                    <TextBlock x:Name="AssistStatusText" Text="Connect to Grim Dawn to check availability." TextWrapping="Wrap" FontWeight="SemiBold"/>
+                  </StackPanel>
+                </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel x:Name="AssistOptionsPanel" IsEnabled="False">
+                    <CheckBox x:Name="AssistInvincibleBox" Content="Invincibility" Click="ToggleGameplayAssist" Margin="0,0,0,5"/>
+                    <TextBlock Text="Uses the game's player-invincibility check. Some scripted deaths may still occur." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,18"/>
+                    <CheckBox x:Name="AssistEnergyBox" Content="Unlimited Energy" Click="ToggleGameplayAssist" Margin="0,0,0,5"/>
+                    <TextBlock Text="Maintains available energy and bypasses normal energy use. Energy reserved by buffs remains reserved, and skills must fit within the available pool." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,18"/>
+                    <CheckBox x:Name="AssistCooldownBox" Content="Instant Skill Cooldown" Click="ToggleGameplayAssist" Margin="0,0,0,5"/>
+                    <TextBlock Text="Clears player skill cooldowns. Casting animations and other skill requirements still apply." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,18"/>
+                    <CheckBox x:Name="AssistSpeedBox" Content="Movement Speed" Click="ToggleGameplayAssist" Margin="0,0,0,8"/>
+                    <DockPanel Margin="24,0,0,18">
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding #AssistSpeedSlider.Value, StringFormat=\{0:0\}%}" Width="65" TextAlignment="Right" VerticalAlignment="Center"/>
+                      <Slider x:Name="AssistSpeedSlider" Minimum="100" Maximum="200" Value="100" TickFrequency="5" IsSnapToTickEnabled="True" ValueChanged="GameplayAssistSpeedChanged" IsEnabled="{Binding #AssistSpeedBox.IsChecked}" ToolTip.Tip="Changes apply automatically while Movement Speed is enabled. Attack and casting speeds are unchanged."/>
+                    </DockPanel>
+                  </StackPanel>
+                </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <CheckBox x:Name="PetsInvincibleBox" Content="Pets invincible (experimental)" Click="TogglePetsInvincible" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
+                    <TextBlock Text="Your pets take no damage, also from damage over time. Uses a small extension module that GDCompanion loads into the game the first time you switch this on; only one entry of the pet's function table is replaced, and it is put back when you uncheck it, disconnect or close the app. Works with the current game build only if its names and table layout match; otherwise it says why it cannot." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,6"/>
+                    <TextBlock x:Name="PetsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <CheckBox x:Name="PerfectRollsBox" Content="Perfect Rolls: maximum item stat rolls (experimental)" Click="TogglePerfectRolls" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
+                    <TextBlock Text="Every random stat of an item (damage, defense, character and skill values, including cooldown reduction) takes its highest possible value. The game's own 'maximum' function is used instead of the random one, nothing is written to your save. Switch it on BEFORE you load your character, or go back to the main menu and load the character again: items get their values when they are created or loaded. Not recommended in multiplayer." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
+                    <Button Content="Show how often each part was used" Click="ShowPerfectRollsStats" IsEnabled="{Binding IsConnected}" HorizontalAlignment="Left" Margin="24,0,0,5"/>
+                    <TextBlock x:Name="PerfectRollsStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border Classes="card" Margin="0,0,0,16">
+                  <StackPanel>
+                    <CheckBox x:Name="OutlineBox" Content="Show destroyable and openable objects (outline, experimental)" Click="ToggleOutline" IsEnabled="{Binding IsConnected}" Margin="0,0,0,5"/>
+                    <TextBlock Text="Crates, barrels, jugs, chests, stumps and breakable stone walls (secret passages) get the same outline the game shows when you hover them, without hovering. Start or load a game first. Works through the game's own outline function; switch it off here and the outlines go away again." TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" Margin="24,0,0,5"/>
+                    <StackPanel Orientation="Horizontal" Spacing="18" Margin="24,2,0,4">
+                      <CheckBox x:Name="OutlineContainersBox" Content="Loot containers" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                      <CheckBox x:Name="OutlineBreakablesBox" Content="Decoration (furniture, fences, barrels, walls, breakable doors)" IsChecked="True" Click="OutlineKindsChanged" IsEnabled="{Binding IsConnected}"/>
+                    </StackPanel>
+                    <TextBlock x:Name="OutlineStatusText" TextWrapping="Wrap" Margin="24,0,0,0"/>
                   </StackPanel>
                 </Border>
                 <Border Classes="card">

@@ -140,8 +140,8 @@ await Section("source and unit checks", async () =>
     var utilitiesPage = mainWindowMarkup.Descendants(presentation + "TabControl")
         .Single(page => (string?)page.Attribute(xaml + "Name") == "UtilitiesPage");
     Require(navigationPage.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header"))
-            .SequenceEqual(new[] { "In-Game Radar", "Position Bookmarks" }),
-        "Navigation contains In-Game Radar and Position Bookmarks in order");
+            .SequenceEqual(new[] { "In-Game Radar", "Position Bookmarks", "Transparent Map" }),
+        "Navigation contains In-Game Radar, Position Bookmarks and Transparent Map in order");
     Require(utilitiesPage.Elements(presentation + "TabItem").Select(tab => (string?)tab.Attribute("Header"))
             .SequenceEqual(new[] { "Assists", "Mastery Respec", "Quest-Token Inspector", "Resources" }),
         "Character Utilities retains only character and progression tabs, in alphabetical order (Blueprints moved to Database)");
