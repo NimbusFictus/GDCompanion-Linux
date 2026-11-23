@@ -1653,7 +1653,7 @@ static void NavCollectObstacles(void* player, float px, float pz)
             const float x0 = b[0] - hx + o[0], z0 = b[2] - hz + o[2], x1 = b[0] + hx + o[0], z1 = b[2] + hz + o[2];
             if (!(x1 > x0 && z1 > z0) || x1 - x0 > 40.f || z1 - z0 > 40.f || (x1 - x0 < 0.8f && z1 - z0 < 0.8f)) continue;   // implausible or too small to matter
             const float dx = (x0 + x1) * 0.5f - px, dz = (z0 + z1) * 0.5f - pz;
-            if (dx * dx + dz * dz > 120.f * 120.f) continue;
+            if (dx * dx + dz * dz > 200.f * 200.f) continue;
             tmp[count].x0 = x0; tmp[count].z0 = z0; tmp[count].x1 = x1; tmp[count].z1 = z1; tmp[count].kind = cats[k]; ++count;
         }
     VirtualFree(all, 0, MEM_RELEASE);
@@ -1932,7 +1932,13 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     ex[0] *= k; ex[1] *= k; ez[0] *= k; ez[1] *= k;
     const int W = canvasW(canvas), H = canvasH(canvas);
     if (W < 200 || H < 200 || W > 16000 || H > 16000) return;
-    const float sx = W * 0.5f, sy = H * 0.5f, radius = g_outRadius.load(std::memory_order_relaxed), r2 = radius * radius;
+    const float sx = W * 0.5f, sy = H * 0.5f;
+    // not a circle around the player any more: everything that falls on the screen is drawn (like the automap of Path of Exile). The world distance used to skip far lines quickly is the screen's half diagonal
+    // divided by the shorter of the two axis lengths (the view is foreshortened), so it never skips something that is on the screen.
+    const float ezLen = std::sqrt(ez[0] * ez[0] + ez[1] * ez[1]), shortAxis = (ezLen < len * k ? ezLen : len * k);
+    if (!(shortAxis > 1e-3f)) return;
+    const float radius = std::sqrt(sx * sx + sy * sy) / shortAxis + 8.f, r2 = radius * radius;
+    auto onScreen = [&](const float* a, const float* b) { const float m = 40.f; return !((a[0] < -m && b[0] < -m) || (a[0] > W + m && b[0] > W + m) || (a[1] < -m && b[1] < -m) || (a[1] > H + m && b[1] > H + m)); };
     const int look = g_outColor.load(std::memory_order_relaxed), width = g_outWidth.load(std::memory_order_relaxed); const bool glow = g_outGlow.load(std::memory_order_relaxed);
     const float* pc = kLinePresets[look < 0 || look > 5 ? 0 : look];
     const float alpha = g_outAlpha.load(std::memory_order_relaxed);
@@ -1952,7 +1958,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         const float ax = s.x0 - cx, az = s.z0 - cz, bx = s.x1 - cx, bz = s.z1 - cz;
         if (ax * ax + az * az > r2 && bx * bx + bz * bz > r2) continue;
         const float a[2] = { sx + ex[0] * ax + ez[0] * az, sy + ex[1] * ax + ez[1] * az }, b[2] = { sx + ex[0] * bx + ez[0] * bz, sy + ex[1] * bx + ez[1] * bz };
-        thickLine(a, b);
+        if (onScreen(a, b)) thickLine(a, b);
     }
     const float obsColor[4] = { 1.0f, 0.72f, 0.35f, g_outAlpha.load(std::memory_order_relaxed) };
     for (int i = 0; i < g_obsCount; ++i)

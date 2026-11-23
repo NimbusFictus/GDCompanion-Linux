@@ -595,7 +595,7 @@
                       <Slider x:Name="OutlineScaleSlider" Minimum="2" Maximum="14" Value="6" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
                       <TextBlock x:Name="OutlineScaleValueText" Text="6 px/unit" VerticalAlignment="Center" MinWidth="70"/>
                     </StackPanel>
-                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0">
+                    <StackPanel Orientation="Horizontal" Spacing="12" Margin="24,6,0,0" IsVisible="False">
                       <TextBlock Text="Outline radius" VerticalAlignment="Center" Width="110"/>
                       <Slider x:Name="OutlineRadiusSlider" Minimum="30" Maximum="120" Value="60" Width="240" IsEnabled="{Binding IsConnected}" ValueChanged="OutlineSliderChanged"/>
                       <TextBlock x:Name="OutlineRadiusValueText" Text="60 units" VerticalAlignment="Center" MinWidth="70"/>
