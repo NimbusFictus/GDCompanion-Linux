@@ -483,6 +483,7 @@ static std::atomic<int> g_miniMode{1};
 static std::atomic<bool> g_outlineEnabled{false};                 // mode 3 (outline map) takes part in the N cycle
 static const float kLinePresets[7][3] = { {0.55f, 0.88f, 1.0f}, {1.0f, 1.0f, 1.0f}, {1.0f, 0.84f, 0.45f}, {0.55f, 1.0f, 0.65f}, {1.0f, 0.55f, 0.55f}, {0.80f, 0.62f, 1.0f}, {1.0f, 0.72f, 0.35f} };   // ice blue, white, gold, green, red, violet, orange
 static std::atomic<int> g_obsColor[4] = { {6}, {6}, {6}, {5} };   // colour preset of the obstacle boxes: decorations (1), breakables and containers (2), scripted objects (8), set pieces (16)
+static std::atomic<int> g_drawnLines{0};   // lines the last frame of the outline map sent to the game (for the log)
 static std::atomic<int> g_outWidth{1}, g_outColor{0}; static std::atomic<bool> g_outGlow{false};   // outline look: line width in pixels (1 to 3), colour preset, soft glow around the lines
 static std::atomic<float> g_outAlpha{0.6f}, g_outScale{5.0f}, g_outRadius{60.0f};   // line opacity, pixels per world unit, world radius drawn around the player
 static void NavDrawOutline(void* map, void* canvas, const float* offset);
@@ -1411,6 +1412,102 @@ static unsigned NavSignature(const unsigned char* data, unsigned size)
 
 struct NavTile { int blob; unsigned start, end; int tx, tz; };
 
+
+// ---- contour simplification (test122): the raw outline is a staircase of 0.25 unit steps, thousands of tiny lines. They are chained into contours and simplified (Douglas-Peucker, tolerance 0.5 units, about
+// three pixels at the default scale), long lines are cut to at most 8 units so the fog test still decides per piece. Far fewer RenderLine calls per frame; the look is smoother.
+#ifndef SIMP_HARNESS
+static const double kSimpTol = 0.5, kSimpMinLen = 3.0;   // units
+#endif
+struct SimpVert { unsigned long long key; int e[4]; unsigned char n; };
+static bool NavSimplify(RawArray<NavSeg>& segs, float ox, float oz, float cell)
+{
+    const size_t N = segs.size; if (N < 64) return true;
+    size_t cap = 1; while (cap < N * 4) cap <<= 1;
+    RawArray<SimpVert> tab; if (!tab.resizeZero(cap)) return false;
+    auto ik = [&](float v, float o) { return static_cast<long long>(std::floor((v - o) / cell + 0.5f)); };
+    auto keyOf = [&](long long x, long long z) { return (static_cast<unsigned long long>(x + 4) << 24 | static_cast<unsigned long long>(z + 4)) + 1ull; };
+    auto find = [&](unsigned long long k, bool create) -> SimpVert* { size_t i = static_cast<size_t>((k * 0x9E3779B97F4A7C15ull) >> 20) & (cap - 1); for (;;) { if (tab.data[i].key == k) return &tab.data[i]; if (tab.data[i].key == 0) { if (!create) return nullptr; tab.data[i].key = k; return &tab.data[i]; } i = (i + 1) & (cap - 1); } };
+    for (size_t i = 0; i < N; ++i)
+    {
+        const NavSeg& g = segs.data[i];
+        SimpVert* a = find(keyOf(ik(g.x0, ox), ik(g.z0, oz)), true); SimpVert* b = find(keyOf(ik(g.x1, ox), ik(g.z1, oz)), true);
+        if (a->n < 4) a->e[a->n++] = static_cast<int>(i); if (b->n < 4) b->e[b->n++] = static_cast<int>(i);
+    }
+    RawArray<unsigned char> used; if (!used.resizeZero(N)) return false;
+    RawArray<long long> chainX, chainZ; RawArray<unsigned char> keep;
+    RawArray<NavSeg> out;
+    auto pushPt = [&](long long x, long long z, bool front, RawArray<long long>& bx, RawArray<long long>& bz) { (void)front; bx.push(x); bz.push(z); };
+    for (size_t first = 0; first < N; ++first)
+    {
+        if (used.data[first]) continue;
+        // walk forward from the end of the first line, then backward from its start; the chain is built as (backward part reversed) + first + (forward part)
+        RawArray<long long> fx, fz, bx, bz;
+        used.data[first] = 1;
+        const NavSeg& f0 = segs.data[first];
+        long long sx = ik(f0.x0, ox), sz = ik(f0.z0, oz), ex = ik(f0.x1, ox), ez = ik(f0.z1, oz);
+        long long cx = ex, cz = ez;
+        for (;;)
+        {
+            SimpVert* v = find(keyOf(cx, cz), false); int nxt = -1; if (v) for (int k = 0; k < v->n; ++k) if (!used.data[v->e[k]]) { nxt = v->e[k]; break; }
+            if (nxt < 0) break;
+            used.data[nxt] = 1; const NavSeg& g = segs.data[nxt]; const long long ax = ik(g.x0, ox), az = ik(g.z0, oz), bx2 = ik(g.x1, ox), bz2 = ik(g.z1, oz);
+            if (ax == cx && az == cz) { cx = bx2; cz = bz2; } else { cx = ax; cz = az; }
+            pushPt(cx, cz, false, fx, fz);
+        }
+        cx = sx; cz = sz;
+        for (;;)
+        {
+            SimpVert* v = find(keyOf(cx, cz), false); int nxt = -1; if (v) for (int k = 0; k < v->n; ++k) if (!used.data[v->e[k]]) { nxt = v->e[k]; break; }
+            if (nxt < 0) break;
+            used.data[nxt] = 1; const NavSeg& g = segs.data[nxt]; const long long ax = ik(g.x0, ox), az = ik(g.z0, oz), bx2 = ik(g.x1, ox), bz2 = ik(g.z1, oz);
+            if (ax == cx && az == cz) { cx = bx2; cz = bz2; } else { cx = ax; cz = az; }
+            pushPt(cx, cz, true, bx, bz);
+        }
+        chainX.size = 0; chainZ.size = 0;
+        for (size_t i = bx.size; i-- > 0; ) { chainX.push(bx.data[i]); chainZ.push(bz.data[i]); }
+        chainX.push(sx); chainZ.push(sz); chainX.push(ex); chainZ.push(ez);
+        for (size_t i = 0; i < fx.size; ++i) { chainX.push(fx.data[i]); chainZ.push(fz.data[i]); }
+        const size_t M = chainX.size; if (M < 2) continue;
+        if (!keep.resizeZero(M)) return false;
+        keep.data[0] = 1; keep.data[M - 1] = 1;
+        // Douglas-Peucker with an explicit stack; a closed contour (first point = last point) is first split at its farthest point
+        struct Span { size_t a, b; }; RawArray<Span> stack;
+        auto dist2 = [&](size_t i, size_t a, size_t b) -> double {
+            const double ax = static_cast<double>(chainX.data[a]), az = static_cast<double>(chainZ.data[a]), bx3 = static_cast<double>(chainX.data[b]), bz3 = static_cast<double>(chainZ.data[b]), px = static_cast<double>(chainX.data[i]), pz = static_cast<double>(chainZ.data[i]);
+            const double dx = bx3 - ax, dz = bz3 - az, L2 = dx * dx + dz * dz;
+            if (L2 < 1e-9) return (px - ax) * (px - ax) + (pz - az) * (pz - az);
+            const double cross = dx * (pz - az) - dz * (px - ax); return cross * cross / L2; };
+        // tiny contours (stones, tufts, single trees: shorter than kSimpMinLen units all round) are left out, they are most of the lines and hardly help to read the map
+        { double chainLen = 0; for (size_t i = 1; i < M; ++i) chainLen += std::sqrt(static_cast<double>((chainX.data[i] - chainX.data[i - 1]) * (chainX.data[i] - chainX.data[i - 1]) + (chainZ.data[i] - chainZ.data[i - 1]) * (chainZ.data[i] - chainZ.data[i - 1]))) * cell; if (chainLen < kSimpMinLen) continue; }
+        const double tol = kSimpTol / cell, tol2 = tol * tol;
+        if (M > 3 && chainX.data[0] == chainX.data[M - 1] && chainZ.data[0] == chainZ.data[M - 1])
+        {
+            size_t farIdx = 1; double best = -1; for (size_t i = 1; i + 1 < M; ++i) { const double dx = static_cast<double>(chainX.data[i] - chainX.data[0]), dz = static_cast<double>(chainZ.data[i] - chainZ.data[0]); const double d = dx * dx + dz * dz; if (d > best) { best = d; farIdx = i; } }
+            keep.data[farIdx] = 1; stack.push({ 0, farIdx }); stack.push({ farIdx, M - 1 });
+        }
+        else stack.push({ 0, M - 1 });
+        while (stack.size)
+        {
+            const Span sp = stack.data[--stack.size]; if (sp.b <= sp.a + 1) continue;
+            size_t farIdx = sp.a; double best = -1; for (size_t i = sp.a + 1; i < sp.b; ++i) { const double d = dist2(i, sp.a, sp.b); if (d > best) { best = d; farIdx = i; } }
+            if (best > tol2) { keep.data[farIdx] = 1; stack.push({ sp.a, farIdx }); stack.push({ farIdx, sp.b }); }
+        }
+        size_t prev = 0;
+        for (size_t i = 1; i < M; ++i)
+        {
+            if (!keep.data[i]) continue;
+            float x0 = ox + chainX.data[prev] * cell, z0 = oz + chainZ.data[prev] * cell, x1 = ox + chainX.data[i] * cell, z1 = oz + chainZ.data[i] * cell;
+            const float len = std::sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0)); int parts = static_cast<int>(len / 8.f) + 1; if (parts > 64) parts = 64;
+            for (int q = 0; q < parts; ++q) { const float t0 = static_cast<float>(q) / parts, t1 = static_cast<float>(q + 1) / parts; if (!out.push({ x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0, x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1 })) return false; }
+            prev = i;
+        }
+    }
+    if (out.size == 0) return false;
+    segs.size = 0; if (!segs.reserve(out.size)) return false;
+    std::memcpy(segs.data, out.data, out.size * sizeof(NavSeg)); segs.size = out.size;
+    return true;
+}
+
 // blobs = the navigation data of the player's own level and of the connected levels; only tiles within 8 tiles of the anchor tile are used. Tiles carry their bounds in world coordinates, so the levels simply add up.
 static bool NavBuildSegments(const unsigned char* const* blobs, const unsigned* sizes, int blobCount, int anchorTx, int anchorTz, NavSeg** outSegs, int* outCount)
 {
@@ -1484,6 +1581,8 @@ static bool NavBuildSegments(const unsigned char* const* blobs, const unsigned* 
         }
     }
     if (segs.size == 0 || segs.size > 600000) return false;
+    const size_t before = segs.size; if (!NavSimplify(segs, ox, oz, cell)) return false;
+    Log("outline map: %zu raw lines simplified to %zu", before, segs.size);
     NavSeg* out = static_cast<NavSeg*>(VirtualAlloc(nullptr, segs.size * sizeof(NavSeg), MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE));
     if (!out) return false;
     std::memcpy(out, segs.data, segs.size * sizeof(NavSeg));
@@ -1868,7 +1967,7 @@ static void NavTick()
     }
     {   // a line in the log every few seconds: where the module thinks the player is (world), the region offset, how many levels
         static ULONGLONG lastLog = 0; float lx = 0, lz = 0; int o[3] = {0, 0, 0}; const int* off = api.offset(region); if (off) ReadMem(off, o, 12);
-        if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines, %d obstacle boxes", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount, g_obsCount); }
+        if (now - lastLog > 5000) { lastLog = now; Log("outline map: player %s at %.1f, %.1f (region offset %d, %d), %d level(s) with mesh, %d lines (%d drawn in the last frame), %d obstacle boxes", NavPlayerWorld(&lx, &lz) ? "world" : "unknown", lx, lz, o[0], o[2], blobCount, g_navSegCount, g_drawnLines.load(), g_obsCount); }
     }
     if (blobCount == 0) return;
     // remember the meshes seen now and add those remembered from levels that are not loaded any more
@@ -1950,6 +2049,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         const int lo = width == 3 ? -1 : 0, hi = width == 1 ? 0 : (width == 2 ? 1 : 1);
         for (int dy = lo; dy <= hi; ++dy) for (int dx = lo; dx <= hi; ++dx) { const float a2[2] = { a[0] + dx, a[1] + dy }, b2[2] = { b[0] + dx, b[1] + dy }; line(canvas, a2, b2, color); }
     };
+    int drawn = 0;
     AcquireSRWLockShared(&g_navLock);
     for (int i = 0; i < g_navSegCount; ++i)
     {
@@ -1958,7 +2058,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         const float ax = s.x0 - cx, az = s.z0 - cz, bx = s.x1 - cx, bz = s.z1 - cz;
         if (ax * ax + az * az > r2 && bx * bx + bz * bz > r2) continue;
         const float a[2] = { sx + ex[0] * ax + ez[0] * az, sy + ex[1] * ax + ez[1] * az }, b[2] = { sx + ex[0] * bx + ez[0] * bz, sy + ex[1] * bx + ez[1] * bz };
-        if (onScreen(a, b)) thickLine(a, b);
+        if (onScreen(a, b)) { thickLine(a, b); ++drawn; }
     }
     const float obsColor[4] = { 1.0f, 0.72f, 0.35f, g_outAlpha.load(std::memory_order_relaxed) };
     for (int i = 0; i < g_obsCount; ++i)
@@ -1979,6 +2079,7 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
             if (r.kind == 16) { const float a2[2] = { a[0] + 1.f, a[1] + 1.f }, b2[2] = { b[0] + 1.f, b[1] + 1.f }; line(canvas, a2, b2, shown); }   // two pixels wide
         }
     }
+    g_drawnLines.store(drawn, std::memory_order_relaxed);
     ReleaseSRWLockShared(&g_navLock);
     DrawMarker(canvas, sx, sy, 7);   // the player
 }
