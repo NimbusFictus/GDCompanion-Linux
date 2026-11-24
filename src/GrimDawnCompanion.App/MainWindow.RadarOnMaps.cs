@@ -7,6 +7,8 @@ namespace GrimDawnCompanion.App;
 // quest and point-of-interest filters) are also sent to the module as world positions and drawn on the outline map. In N mode 1 and 2 the radar draws itself, as before.
 public partial class MainWindow
 {
+    private bool _navigationCatalogFailed;
+    private bool _extStopping;   // set while the module is being unloaded (disconnect, close), cleared by the next connect
     private bool _radarPinsSent; private string _radarPinsKey = "";   // the list last sent: an unchanged list is not sent again (the radar updates about ten times a second)
 
     private async Task SendRadarPinsAsync(WorldPosition player, IEnumerable<WorldMarkerRecord> liveMarkers)
@@ -19,13 +21,13 @@ public partial class MainWindow
                 _currentLevelPath, null, _questNavigationState, _settings.EnabledPoiTypes);
             var pins = selected.Select(p => p.Marker).Select(m => (X: m.WorldX, Z: m.WorldZ, Kind: RadarPinKind(m.Category),
                 Name: (string?)(m.Category == "Quest Objective" ? "Quest: " + (m.DisplayName ?? "objective") : (m.DisplayName is { Length: > 0 } n ? $"{m.Category}: {n}" : m.Category)))).ToList();
-            if (!_viewModel.NavigationActive || RadarOnMapsBox.IsChecked != true) return;   // switched off while the list was being built
-            var key = string.Join("|", pins.Select(p => $"{p.X:0.#},{p.Z:0.#},{p.Kind},{p.Name}"));
+            if (!_viewModel.NavigationActive || RadarOnMapsBox.IsChecked != true || _extStopping) return;   // switched off while the list was being built, or the module is being unloaded
+            var key = string.Join("|", pins.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.X:0.#}/{p.Z:0.#}/{p.Kind}/{p.Name}")));
             if (_radarPinsSent && key == _radarPinsKey) return;
-            _radarPinsKey = key;
             await _bridge.SetMapRadarPinsAsync(AppContext.BaseDirectory, pins, _lifetime.Token);
-            if (!_viewModel.NavigationActive || RadarOnMapsBox.IsChecked != true) { await ClearRadarPinsAsync(); return; }   // switched off while it was being sent
-            _radarPinsSent = true;
+            _radarPinsSent = true;   // the module has the list now: from here on a clear really has to be sent
+            if (!_viewModel.NavigationActive || RadarOnMapsBox.IsChecked != true || _extStopping) { await ClearRadarPinsAsync(); return; }   // switched off while it was being sent
+            _radarPinsKey = key;   // only after success: a failed update is sent again with the next radar update
         }
         catch (Exception) { /* the outline map is a convenience: a failed update is tried again with the next radar update */ }
     }

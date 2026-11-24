@@ -95,6 +95,16 @@ internal static class SettingsProfilesRegressionTests
         var rolls = File.ReadAllText(Path.Combine(app, "MainWindow.Rolls.cs"));
         require(rolls.Split("private void ScheduleMinimapApply", 2)[1].Split("private async void MinimapApplyTick", 2)[0].Contains("MinimapKeyBox is null || OutlineMapBox is null") && rolls.Contains("private void OutlineLookSelectionChanged"),
             "minimap and outline sliders apply by themselves and ignore events while the window is being built");
+        // audit round 3 fixes (2026-11-24)
+        var core = Path.Combine(root, "src", "GrimDawnCompanion.Core");
+        var gameplay = File.ReadAllText(Path.Combine(app, "MainWindow.GameplayAssists.cs"));
+        require(File.ReadAllText(Path.Combine(core, "GameBridgeClient.cs")).Contains("throw new BridgeBusyException(lockWaitSeconds)") && gameplay.Contains("catch (BridgeBusyException)"),
+            "assists: a renewal that only waited too long for the connection is skipped, it does not switch the assists off for the session");
+        var pets = File.ReadAllText(Path.Combine(app, "MainWindow.Pets.cs"));
+        require(pets.Split("private async Task StopPetsExtensionAsync", 2)[1].Split("_extStopping = true;", 2)[1].Contains("await ClearRadarPinsAsync()") && File.ReadAllText(Path.Combine(app, "MainWindow.RadarOnMaps.cs")).Contains("|| _extStopping) return;"),
+            "disconnect: radar pins are cleared BEFORE the module is shut down and nothing loads it again while it is being stopped");
+        require(File.ReadAllText(Path.Combine(core, "GameBridgeClient.Ext.cs")).Contains("IsPluginMappedOrUnknown(target.Pid") && File.ReadAllText(Path.Combine(root, "linux-scripts", "gdcompanion-update.py")).Contains("\"GrimDawnWineHelper.exe\""),
+            "module and helper: an unreadable maps file counts as loaded, and the updater carries the helper");
         // loading must set the controls and then run the same code as a click, one step after the other (and only for a connected game with a loaded character)
         require(code.Contains("await ApplyMinimapModesAsync()") && code.Contains("await TogglePerfectRollsAsync()") && code.Contains("await ChangeGameplayAssistsAsync(") && code.Contains("CharacterLoaded"),
             "settings profiles: applying runs the normal switches in order and waits for a loaded character");

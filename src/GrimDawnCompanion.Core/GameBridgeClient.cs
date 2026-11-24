@@ -8,6 +8,9 @@ namespace GrimDawnCompanion.Core;
 /// <summary>No Grim Dawn process exists (as opposed to one that could not be read).</summary>
 public sealed class GameNotRunningException : InvalidOperationException { public GameNotRunningException(string message) : base(message) { } }
 
+/// <summary>A command gave up waiting for the connection (another command held it too long). Nothing was sent and the connection is intact. It is an OperationCanceledException so older handlers treat it as before.</summary>
+public sealed class BridgeBusyException(int waitedSeconds) : OperationCanceledException($"The game connection was busy for more than {waitedSeconds} s.");
+
 public sealed partial class GameBridgeClient : IAsyncDisposable
 {
     private TcpClient? _tcp;
@@ -377,7 +380,8 @@ public sealed partial class GameBridgeClient : IAsyncDisposable
         using (var waiting = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken))
         {
             waiting.CancelAfter(TimeSpan.FromSeconds(lockWaitSeconds));
-            await _sendLock.WaitAsync(waiting.Token);
+            try { await _sendLock.WaitAsync(waiting.Token); }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested) { throw new BridgeBusyException(lockWaitSeconds); }   // only the wait ran out: nothing was sent, the connection is fine
         }
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromSeconds(10));

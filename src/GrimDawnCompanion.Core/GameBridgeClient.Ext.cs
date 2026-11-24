@@ -106,18 +106,19 @@ public sealed partial class GameBridgeClient
         if (!File.Exists(helper)) throw new FileNotFoundException($"{HelperFileName} is missing next to the app.", helper);
         var target = LocateGame();
         var loadable = $"/tmp/GDCompanionExt_{target.Pid}.dll";   // spaceless path for LoadLibraryW inside Wine
-        if (IsPluginMapped(target.Pid, Path.GetFileName(loadable)))
+        if (IsPluginMappedOrUnknown(target.Pid, Path.GetFileName(loadable)))
         {   // already in the game but silent: it is busy (parsing, unloading) or half unloaded. Injecting again would only raise its reference count and it could then never leave.
             var unmapped = false;
             for (var wait = 0; wait < 8; wait++)
             {
                 await Task.Delay(1000, cancellationToken);
                 { var answer = await ExtPingAsync(cancellationToken); if (answer is not null) return answer; }   // one PING: its answer is the result (a second one cost another connection, and each connection costs the module a tick)
-                if (!IsPluginMapped(target.Pid, Path.GetFileName(loadable))) { unmapped = true; break; }   // it finished unloading (after SHUTDOWN): load it again below
+                if (!IsPluginMappedOrUnknown(target.Pid, Path.GetFileName(loadable))) { unmapped = true; break; }   // it finished unloading (after SHUTDOWN): load it again below
             }
             if (!unmapped)
             throw new InvalidOperationException("The game module is loaded in the game but does not answer (busy, or it could not unload completely). Wait a moment and try again; if it keeps failing, restart Grim Dawn.");
         }
+        if (LocateGame().Pid != target.Pid) throw new InvalidOperationException("The game was restarted while the module was being prepared. Try again.");   // the helper finds the game by its name, not by pid: it must be the one this copy was named for
         PlaceLoadableCopy(dll, loadable, target.Pid);
         var inject = await RunHelperAsync(target, helper, ["inject", "Z:" + loadable.Replace('/', '\\')], TimeSpan.FromSeconds(25), cancellationToken);
         if (inject.ExitCode != 0) throw new InvalidOperationException($"Loading the extension failed (helper exit {inject.ExitCode}): {inject.Output.Trim()}");

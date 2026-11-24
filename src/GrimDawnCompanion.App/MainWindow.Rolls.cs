@@ -148,7 +148,13 @@ public partial class MainWindow
         _minimapApplyTimer.Tick -= MinimapApplyTick; _minimapApplyTimer.Tick += MinimapApplyTick;
         _minimapApplyTimer.Stop(); _minimapApplyTimer.Start();
     }
-    private async void MinimapApplyTick(object? sender, EventArgs e) { _minimapApplyTimer?.Stop(); await ApplyMinimapModesAsync(); }
+    private async void MinimapApplyTick(object? sender, EventArgs e)
+    {
+        _minimapApplyTimer?.Stop();
+        // the state may have changed in the 450 ms since the slider moved: disconnect, game closed, profile being applied, switch off
+        if (_shutdownStarted || _extStopping || _profileApplying || !_viewModel.IsConnected || !_bridge.IsGameProcessRunning || MinimapKeyBox.IsChecked != true) return;
+        await ApplyMinimapModesAsync(automatic: true);
+    }
     private void OutlineLookSelectionChanged(object? sender, Avalonia.Controls.SelectionChangedEventArgs e) => ScheduleMinimapApply();
 
     private void OutlineSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
@@ -174,7 +180,7 @@ public partial class MainWindow
 
     private async void ApplyMinimapModes(object sender, RoutedEventArgs e) => await ApplyMinimapModesAsync();
 
-    private async Task ApplyMinimapModesAsync()
+    private async Task ApplyMinimapModesAsync(bool automatic = false)
     {
         var on = MinimapKeyBox.IsChecked == true;
         try
@@ -190,7 +196,11 @@ public partial class MainWindow
             if (outline) await _bridge.SetOutlineFogAsync(AppContext.BaseDirectory, OutlineFogBox.IsChecked == true, _lifetime.Token);
             MinimapModesStatusText.Text = on ? $"On: press N in the game to switch between the normal minimap, {MinimapZoomSlider.Value:0.0} x the area in a {MinimapSizeSlider.Value:0.0} x bigger window" + (outline ? " and the outline map." + (outAnswer.Contains("position=ok", StringComparison.Ordinal) ? "" : " Character position: " + outAnswer[(outAnswer.IndexOf("position=", StringComparison.Ordinal) + 9)..]) : ".") : "Off.";
         }
-        catch (Exception ex) { MinimapKeyBox.IsChecked = false; MinimapModesStatusText.Text = "Not available: " + ex.Message; }
+        catch (Exception ex)
+        {
+            if (!automatic) MinimapKeyBox.IsChecked = false;   // a failed automatic apply (a slider moved) only says so: the next change tries again, the switch is not touched behind the user's back
+            MinimapModesStatusText.Text = "Not available: " + ex.Message;
+        }
     }
 
     private void MapAlphaSliderChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)

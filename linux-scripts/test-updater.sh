@@ -50,6 +50,7 @@ elif cmd == "x86": w(zipbytes({"pkg/GDCompanion.dll": pe("x86", machine=0x14C), 
 elif cmd == "badpy": w(zipbytes(dict(app_files("47", updater=False), **{"pkg/gdcompanion-update.py": b"def broken(:\n"})))
 elif cmd == "tar-list": w(tarbytes({"x/RELEASE": b"[1, 2]", "x/GDCompanion.dll": pe("app t"), "x/GrimDawnCompanion.Core.dll": pe("core t")}))
 elif cmd == "appext": w(zipbytes(dict(app_files(arg), **{"pkg/GDCompanionExt.dll": pe("ext " + arg)})))
+elif cmd == "apphelper": w(zipbytes(dict(app_files(arg), **{"pkg/GrimDawnWineHelper.exe": pe("helper " + arg, size=200 * 1024)})))
 elif cmd == "bundle": w(zipbytes({"X-test47-update.zip": zipbytes(app_files("47")), "X-test48-update.zip": zipbytes(app_files("48"))}))
 EOF
 MK() { python3 -I "$T/bin/mk.py" "$@"; }
@@ -71,7 +72,7 @@ check "truncated zip: marked PROBLEM, run continues" '[ "$(rc)" = 0 ] && has "PR
 # 3 test99999 name: a jump above 1000 is refused, --force needed (the old limit of 50 refused real installs: a new user on the full package, a bridge after many app zips)
 fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 99999 "$U/X-test99999-update.zip"; RUN --dir "$A" --apply
 check "test99999: refused without --force, nothing installed" '[ "$(rc)" = 1 ] && has "more than 1000 above" && has "nothing installed" && same_app $H0'
-MK app 150 "$U/X-test150-update.zip"; fresh; MK app 150 "$U/X-test150-update.zip"; RUN --dir "$A" --apply
+fresh; MK app 150 "$U/X-test150-update.zip"; RUN --dir "$A" --apply
 check "test150 (a new user's 100 above): installs without --force" '[ "$(rc)" = 0 ] && ! has "not installed"'
 MK app 9999999 "$U/X-test9999999-update.zip"; RUN --dir "$A"
 check "test9999999: number outside 0..100000 is a PROBLEM" 'has "implausible package number"'
@@ -143,6 +144,10 @@ sed 's/raise OSError(28, "No space left on device (test)")/raise KeyboardInterru
 python3 -I "$T/bin/intr.py" "$UPD" --no-official --dir "$A" --apply > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
 after=$(snap "$A" | grep -v -e updates -e '^\. ')
 check "Ctrl-C mid-install: old files restored, no .new left, interrupt not swallowed" '[ "$(rc)" != 0 ] && has "KeyboardInterrupt" && has "GDCompanion.dll restored" && [ "$before" = "$after" ] && [ -z "$(find "$A" -name "*.new")" ]'
+
+# 12b the Wine helper travels with the app files (round 3: an update could not deliver a helper fix; the old helper stayed)
+fresh; MK apphelper 47 "$U/X-test47-update.zip"; RUN --dir "$A" --apply
+check "update with GrimDawnWineHelper.exe installs it next to the app" '[ "$(rc)" = 0 ] && [ -e "$A/GrimDawnWineHelper.exe" ] && grep -aq "helper 47" "$A/GrimDawnWineHelper.exe"'
 
 # 13 rollback keeps the CURRENT updater (the one in the backup may be older and have no --rollback) and takes out files the update added
 fresh; echo 'print("old updater")' > "$A/gdcompanion-update.py"; MK appext 47 "$U/X-test47-update.zip"; RUN --dir "$A" --apply

@@ -19,7 +19,7 @@ public partial class MainWindow
             if (EntrancePinsBox.IsChecked == true)
             {
                 if (_game is null) throw new InvalidOperationException("The game is not set up yet.");
-                if (!_entrancesLoaded) { CollectStatusText.Text = "Reading the entrances of the game maps …"; _entrancePins = await LoadEntrancePlacementsAsync(); _entrancesLoaded = true; }
+                if (!_entrancesLoaded) { CollectStatusText.Text = "Reading the entrances of the game maps …"; var generation = _catalogGeneration; _entrancePins = await LoadEntrancePlacementsAsync(); _entrancesLoaded = generation == _catalogGeneration; }   // a rebuild meanwhile: used now, read again next time
                 if (MapPinsMiniBox.IsChecked != true) MapPinsMiniBox.IsChecked = true;   // the entrances show where the pins show on the minimap and the outline map
                 if (!await MapDrawChangedAsync()) { EntrancePinsBox.IsChecked = false; return; }   // the status already says why
                 CollectStatusText.Text = $"{_entrancePins.Count} entrances, exits and boats are marked on the minimap and the outline map (white-blue squares; the name shows next to the mouse pointer). Colour and size: Navigation > Transparent Map > Pins on the maps.";

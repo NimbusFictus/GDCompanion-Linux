@@ -108,6 +108,7 @@ public partial class MainWindow
                 : await _bridge.GetGameplayAssistsAsync(_lifetime.Token);
             if (operation == _assistOperation && !_assistSuspended) RenderAssistStatus(state);
         }
+        catch (BridgeBusyException) { /* another command held the connection: this renewal is skipped, the next tick tries again (the lease runs out by itself if it stays busy) */ }
         catch (Exception ex)
         {
             if (operation == _assistOperation && !_assistSuspended)

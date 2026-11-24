@@ -10,7 +10,7 @@ Packages are cumulative per part: the newest app package replaces the app files 
 A package counts as "already installed" when its files are identical to yours (checksum) or its number is not above the one recorded in updates/applied.json.
 A bridge is only installed if it knows your game build (time stamps of Engine.dll, Game.dll, Grim Dawn.exe); --force overrides.
 Every file is checked before the first one is written (Windows x64 DLL, the updater must compile); if anything fails during the install, the old files are put back.
-A package whose number jumps more than 50 above what you have needs --force. Without a record of what is installed, --apply needs --force or --package <file name>.
+A package whose number jumps more than 1000 above what you have needs --force. Without a record of what is installed, --apply needs --force or --package <file name>.
 If a file SHA256SUMS lies next to the packages, every package listed there must match it.
 The official GDCompanion release (github.com/BunniBranch/GDCompanion) is only reported; its bridge lacks this fork's Linux and mod-campaign changes and is never installed unless you pass --official.
 """
@@ -19,7 +19,7 @@ import argparse, datetime, hashlib, io, json, os, re, shutil, struct, sys, tarfi
 REPO = "BunniBranch/GDCompanion"
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = {"app": ("GDCompanion.dll", "GrimDawnCompanion.Core.dll"), "bridge": ("GrimDawnBridge.dll",)}
-OPTIONAL = {"app": ("GDCompanionExt.dll", "gdcompanion-update.py")}   # installed together with the app files when the package carries them (the updater updates itself)
+OPTIONAL = {"app": ("GDCompanionExt.dll", "GrimDawnWineHelper.exe", "gdcompanion-update.py")}   # installed together with the app files when the package carries them (the updater updates itself)
 UPDATER = "gdcompanion-update.py"
 KNOWN = set(f for fs in PARTS.values() for f in fs) | set(f for fs in OPTIONAL.values() for f in fs)
 # installs from before updates/applied.json existed: what the package labelled VERSION contained
@@ -72,7 +72,7 @@ def check_pe(blob, min_size=MIN_DLL):
     return f"not a 64-bit Windows DLL (machine 0x{machine:x})"
 
 def check_blob(fn, blob):
-    if fn.lower().endswith(".dll"): return check_pe(blob)
+    if fn.lower().endswith((".dll", ".exe")): return check_pe(blob)
     if fn.endswith(".py"):
         try: compile(blob, fn, "exec", dont_inherit=True)
         except (SyntaxError, ValueError) as e: return f"does not compile ({e.__class__.__name__}: line {getattr(e, 'lineno', '?')})"

@@ -257,7 +257,7 @@ public partial class MainWindow
         if (Interlocked.Exchange(ref _autoLoadRunning, 1) == 1) { _autoLoadAgain = true; return; }   // a second run would read the pending marker of the first as a crash; it runs once more after the first
         try
         {
-            do { _autoLoadAgain = false; await AutoLoadCoreAsync(); } while (_autoLoadAgain && !_lifetime.IsCancellationRequested);
+            do { _autoLoadAgain = false; try { await AutoLoadCoreAsync(); } catch (OperationCanceledException) { throw; } catch (Exception ex) { ModsStatusText.Text = "Automatic loading stopped: " + ex.Message; } } while (_autoLoadAgain && !_lifetime.IsCancellationRequested);
         }
         finally { Interlocked.Exchange(ref _autoLoadRunning, 0); }
     }

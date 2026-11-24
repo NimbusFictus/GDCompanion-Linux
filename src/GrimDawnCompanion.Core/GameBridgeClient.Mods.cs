@@ -103,10 +103,21 @@ public sealed partial class GameBridgeClient
     /// <summary>Puts a copy of a module where Wine can load it (a spaceless path). Not rewritten when that file is already in the game, and never truncated in place: it is written under a temporary name and renamed.</summary>
     private static void PlaceLoadableCopy(string source, string destination, int pid)
     {
-        if (IsPluginMapped(pid, Path.GetFileName(destination)) && File.Exists(destination)) return;
+        if (IsPluginMappedOrUnknown(pid, Path.GetFileName(destination)) && File.Exists(destination)) return;
         var temporary = destination + ".new";
         File.Copy(source, temporary, overwrite: true);
         File.Move(temporary, destination, overwrite: true);
+    }
+
+    /// <summary>Like IsPluginMapped, but a maps file that cannot be read counts as "mapped": a second LoadLibrary can never be unloaded again, so when in doubt nothing is injected.</summary>
+    private static bool IsPluginMappedOrUnknown(int pid, string fileName)
+    {
+        try
+        {
+            return File.ReadLines($"/proc/{pid}/maps").Select(MapsFile)
+                .Any(p => p is not null && string.Equals(Path.GetFileName(p), fileName, StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception) { return true; }
     }
 
     private static bool IsPluginMapped(int pid, string fileName)

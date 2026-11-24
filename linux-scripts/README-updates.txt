@@ -7,7 +7,7 @@ Installed packages move to updates/applied/. updates/applied.json remembers what
 so it does not matter if you drop old and new ones together: only the newest of each part (app / bridge) is installed.
 The bridge is only installed if it knows your Grim Dawn build; the script tells you. Close the app and restart Grim Dawn after an update.
 Safety: every file is checked before the first one is written (64-bit Windows DLL, the updater must compile); the files are swapped in one by one and, if anything fails, the old ones are put back.
-A package whose number is more than 50 above what you have needs --force. If the script cannot tell what is installed (no applied.json, no RELEASE), --apply needs --force or --package <file name>.
+A package whose number is more than 1000 above what you have needs --force. If the script cannot tell what is installed (no applied.json, no RELEASE), --apply needs --force or --package <file name>.
 If a file SHA256SUMS lies next to the packages, every package listed in it must match (a package that is not listed only gets a note).
 Undo an update:         python3 gdcompanion-update.py --rollback <folder in updates/backup/>           shows what would be put back
                         python3 gdcompanion-update.py --rollback <folder in updates/backup/> --apply   puts it back (the replaced files go into a new backup folder)

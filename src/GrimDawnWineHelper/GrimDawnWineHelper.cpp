@@ -45,21 +45,29 @@ static DWORD FindGamePid()
     return pid;
 }
 
-static bool BridgeLoaded(DWORD pid)
+// 1 = a bridge copy is in the game, 0 = none, -1 = the module list could not be read (the caller must NOT treat that as "not loaded": a second LoadLibrary can never be unloaded again)
+static int BridgeLoaded(DWORD pid)
 {
-    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
-    if (snap == INVALID_HANDLE_VALUE) return false;
+    HANDLE snap = INVALID_HANDLE_VALUE;
+    for (int attempt = 0; attempt < 5; attempt++)
+    {   // a game that just started can answer ERROR_PARTIAL_COPY for a moment
+        snap = CreateToolhelp32Snapshot(TH32CS_SNAPMODULE | TH32CS_SNAPMODULE32, pid);
+        if (snap != INVALID_HANDLE_VALUE) break;
+        Sleep(200);
+    }
+    if (snap == INVALID_HANDLE_VALUE) return -1;
     MODULEENTRY32W me;
     std::memset(&me, 0, sizeof(me));
     me.dwSize = sizeof(me);
-    bool found = false;
+    int found = 0;
     if (Module32FirstW(snap, &me))
     {
         do
         {
-            if (_wcsnicmp(me.szModule, L"GrimDawnBridge", 14) == 0) { found = true; break; }   // the client loads a copy named GrimDawnBridge_<pid>.dll from a spaceless path: match the prefix
+            if (_wcsnicmp(me.szModule, L"GrimDawnBridge", 14) == 0) { found = 1; break; }   // the client loads a copy named GrimDawnBridge_<pid>.dll from a spaceless path: match the prefix
         } while (Module32NextW(snap, &me));
     }
+    else found = -1;
     CloseHandle(snap);
     return found;
 }
@@ -68,7 +76,7 @@ static int Status()
 {
     DWORD pid = FindGamePid();
     if (pid == 0) { std::fprintf(stderr, "Grim Dawn.exe not found\n"); return 2; }
-    std::printf("PID %lu\nBRIDGE %s\n", pid, BridgeLoaded(pid) ? "loaded" : "not loaded");
+    std::printf("PID %lu\nBRIDGE %s\n", pid, [&]{ int l = BridgeLoaded(pid); return l > 0 ? "loaded" : l == 0 ? "not loaded" : "unknown"; }());
     return 0;
 }
 
@@ -82,7 +90,12 @@ static int Inject(const char* dllPathUtf8)
     std::printf("Found Grim Dawn.exe (PID %lu)\n", pid);
     {   // the bridge only once: a second LoadLibrary raises its reference count and it can never be unloaded again
         const wchar_t* name = std::wcsrchr(dllPath, L'\\'); name = name ? name + 1 : dllPath; const wchar_t* slash = std::wcsrchr(name, L'/'); if (slash) name = slash + 1;
-        if (_wcsnicmp(name, L"GrimDawnBridge", 14) == 0 && BridgeLoaded(pid)) { std::printf("bridge already loaded, not loading it again\n"); return 10; }
+        if (_wcsnicmp(name, L"GrimDawnBridge", 14) == 0)
+        {
+            int loaded = BridgeLoaded(pid);
+            if (loaded > 0) { std::printf("bridge already loaded, not loading it again\n"); return 10; }
+            if (loaded < 0) { std::fprintf(stderr, "could not read the module list of the game, not loading the bridge (it might be loaded already)\n"); return 12; }
+        }
     }
 
     HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, pid);
@@ -116,7 +129,7 @@ static int Inject(const char* dllPathUtf8)
     VirtualFreeEx(process, remote, 0, MEM_RELEASE);
     CloseHandle(process);
     if (exitCode == 0) { std::fprintf(stderr, "LoadLibraryW returned NULL: the DLL did not load\n"); return 8; }
-    std::printf("DLL loaded (module handle low bits 0x%lx), bridge %s\n", exitCode, BridgeLoaded(pid) ? "present" : "NOT listed");
+    std::printf("DLL loaded (module handle low bits 0x%lx), bridge %s\n", exitCode, BridgeLoaded(pid) > 0 ? "present" : "NOT listed");
     return 0;
 }
 

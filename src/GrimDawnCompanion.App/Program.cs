@@ -67,7 +67,24 @@ class Program
             Environment.ExitCode = DumpCollectibles(collectibles + 1 < args.Length ? args[collectibles + 1] : "collectibles.tsv");
             return;
         }
-        BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        // a second copy would overwrite the settings of the first (each writes the whole file) and could load the game module twice
+        FileStream? instanceLock = null;
+        if (Environment.GetEnvironmentVariable("GDC_ALLOW_SECOND_INSTANCE") != "1")
+        {
+            try
+            {
+                Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
+                instanceLock = new FileStream(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);   // held until the process ends; the system lets go of it when the app dies
+            }
+            catch (IOException)
+            {
+                var message = "GDCompanion is already running (a second copy would overwrite its settings and could load the game module twice). Close the other window first, or start with GDC_ALLOW_SECOND_INSTANCE=1.";
+                Console.Error.WriteLine(message); Log("instance", message); Environment.ExitCode = 4; return;
+            }
+            catch (UnauthorizedAccessException) { /* a data folder that cannot be written: the settings say so later; do not block the start */ }
+        }
+        try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
+        finally { instanceLock?.Dispose(); }
     }
 
     /// <summary>Command line: GDCompanion --dump-collectibles [file]  writes the placements of devotion shrines, one-shot chests and lore notes with their entity ids (no window, changes nothing).</summary>

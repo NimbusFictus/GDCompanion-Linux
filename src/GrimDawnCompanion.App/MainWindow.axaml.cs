@@ -152,12 +152,13 @@ public partial class MainWindow : Window
             _viewModel.SetQuestTokens(await tokenTask);
             try
             {
+                _navigationCatalogFailed = false;
                 _navigationCatalog = await _worldMarkerCatalog.BuildAsync(
                     _game, _document?.QuestRecordAssociations, _lifetime.Token, _document?.QuestNavigationRecords);
             }
             catch (Exception ex)
             {
-                _navigationCatalog = null;
+                _navigationCatalog = null; _navigationCatalogFailed = true;
                 SetStatus("Navigation catalog unavailable", ex.Message, 0);
             }
             UpdateNavigationUi();
@@ -187,7 +188,7 @@ public partial class MainWindow : Window
             var progress = new Progress<CatalogProgress>(value => SetStatus(value.Stage, value.Detail, value.Percent));
             _document = await _catalog.RebuildAsync(_game, progress: progress, cancellationToken: _lifetime.Token);
             _viewModel.SetCatalog(_document);
-            _monsterLocator = null;   // built from the old spawn groups: rebuilt when monsters are pinned next time
+            _catalogGeneration++; _monsterLocator = null;   // built from the old spawn groups: rebuilt when monsters are pinned next time
             _entrancesLoaded = false; _shrines = null; _riftGates = null;   // read again from the new game files when asked for
             SetStatus("Catalog ready", $"Verified {_document.Items.Count:N0} records across {_document.Sources.Count} installed content archives.", 100);
         }
@@ -267,6 +268,7 @@ public partial class MainWindow : Window
             ResourceCapBypassBox.IsChecked=false;
             var handshake = await _bridge.ConnectAsync(_game, bridgePath, _lifetime.Token);
             _viewModel.IsConnected = true;
+            _extStopping = false;
             StartGameplayAssistUi();
             try { await SyncExtensionSwitchesAsync(); } catch (Exception) { }
             _ = AutoLoadPluginsAsync();   // optional, only the ticked plugins; reports in the status line and on the Mods page
@@ -709,6 +711,7 @@ public partial class MainWindow : Window
         _viewModel.NavigationStatusText = _navigationBusy ? "Updating the radar filters…" :
             _viewModel.NavigationActive ? "Active — markers are rendered inside Grim Dawn while its minimap is visible." :
             available ? $"Ready — {_navigationCatalog!.Markers.Count:N0} installed locations indexed." :
+            _bridge.IsConnected && _bridge.SupportsNativeRadar && _navigationCatalog is null && _navigationCatalogFailed ? "The map locations of the game could not be indexed (the status line at the bottom says why): the radar is unavailable." :
             _bridge.IsConnected && _bridge.SupportsNativeRadar && _navigationCatalog is null ? "Indexing the map locations of the game … the radar is available when this is done." :
             _bridge.IsConnected ? "Native in-game radar is unavailable for this game build." :
             "Connect to Grim Dawn to enable the in-game radar.";
@@ -1013,6 +1016,7 @@ public partial class MainWindow : Window
         e.Cancel = true;
         if (_shutdownStarted) return;
         _shutdownStarted = true;
+        var gameRunningAtClose = _bridge.IsGameProcessRunning;   // asked before anything else: a game that was restarted meanwhile must not get the module
         try { await SaveTableLayoutsAsync(); } catch (Exception) { /* the layouts are a convenience; the shutdown below must still run (it puts the game's tables back) */ }
         StopBookmarkHotkeys();
         SuspendGameplayAssistUi();
@@ -1021,7 +1025,7 @@ public partial class MainWindow : Window
             _navigationTimer?.Stop();
             _viewModel.NavigationActive = false;
             _lifetime.Cancel();
-            await StopPetsExtensionAsync();
+            await StopPetsExtensionAsync(gameRunningAtClose);
             if (_settings.AutoUnbridgeOnExit && _bridge.ProcessId is not null)
             {
                 if (_bridge.IsGameProcessRunning)

@@ -7,6 +7,7 @@ namespace GrimDawnCompanion.App;
 public partial class MainWindow
 {
     private MonsterLocator? _monsterLocator;
+    private int _catalogGeneration;   // counts the catalog rebuilds: a read that started before one must not put its (old) result back
     private List<WorldMarkerRecord> _monsterPins = [];
     private bool _pinBusy;
 
@@ -36,22 +37,24 @@ public partial class MainWindow
         _pinBusy = true;
         try
         {
-            if (_monsterLocator is null)
+            var locator = _monsterLocator;
+            if (locator is null)
             {
                 DropPinStatusText.Text = "Reading the game maps once (about a minute)…";
                 // on a thread of its own: the first read of the game maps takes about a minute and the window must keep answering (the assists need renewing every few seconds)
-                var game = _game; var proxyNodes = _document.ProxyNodes; var token = _lifetime.Token;
-                _monsterLocator = await Task.Run(async () =>
+                var game = _game; var proxyNodes = _document.ProxyNodes; var token = _lifetime.Token; var generation = _catalogGeneration;
+                locator = await Task.Run(async () =>
                 {
                     var placements = await MonsterPlacementStore.LoadOrBuildAsync(game, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => DropPinStatusText.Text = text), token);
                     return new MonsterLocator(placements, proxyNodes);
                 });
+                if (generation == _catalogGeneration) _monsterLocator = locator;   // the catalog was rebuilt meanwhile: use it once, do not keep it
             }
             var markers = new List<WorldMarkerRecord>(); var without = new List<string>(); var likely = 0; var possible = 0;
             foreach (var monster in monsters) _pinKinds[monster.RecordPath] = PinKindFor(monster.Class);
             foreach (var monster in monsters)
             {
-                var spots = _monsterLocator.Find(monster.RecordPath);
+                var spots = locator.Find(monster.RecordPath);
                 if (spots.Count == 0) { without.Add(monster.Name); continue; }
                 foreach (var spot in spots.DistinctBy(s => (s.Placement.Level, MathF.Round(s.Placement.X), MathF.Round(s.Placement.Z))))
                 {
@@ -103,20 +106,22 @@ public partial class MainWindow
         _pinBusy = true;
         try
         {
-            if (_monsterLocator is null)
+            var locator = _monsterLocator;
+            if (locator is null)
             {
                 DropPinStatusText.Text = "Reading the game maps once (about a minute)…";
                 // on a thread of its own: the first read of the game maps takes about a minute and the window must keep answering (the assists need renewing every few seconds)
-                var game = _game; var proxyNodes = _document.ProxyNodes; var token = _lifetime.Token;
-                _monsterLocator = await Task.Run(async () =>
+                var game = _game; var proxyNodes = _document.ProxyNodes; var token = _lifetime.Token; var generation = _catalogGeneration;
+                locator = await Task.Run(async () =>
                 {
                     var placements = await MonsterPlacementStore.LoadOrBuildAsync(game, text => Avalonia.Threading.Dispatcher.UIThread.Post(() => DropPinStatusText.Text = text), token);
                     return new MonsterLocator(placements, proxyNodes);
                 });
+                if (generation == _catalogGeneration) _monsterLocator = locator;   // the catalog was rebuilt meanwhile: use it once, do not keep it
             }
             var player = await _bridge.GetPlayerPositionAsync(_lifetime.Token);
             const double radius = 120;
-            var near = _monsterLocator.All.Where(p => Math.Abs(p.X - player.X) < radius && Math.Abs(p.Z - player.Z) < radius && Math.Sqrt(Math.Pow(p.X - player.X, 2) + Math.Pow(p.Z - player.Z, 2)) < radius)
+            var near = locator.All.Where(p => Math.Abs(p.X - player.X) < radius && Math.Abs(p.Z - player.Z) < radius && Math.Sqrt(Math.Pow(p.X - player.X, 2) + Math.Pow(p.Z - player.Z, 2)) < radius)
                 .DistinctBy(p => (MathF.Round(p.X), MathF.Round(p.Z))).Take(150).ToList();
             foreach (var p in near) _pinKinds[p.Record] = p.Kind == "Monster" && _viewModel.MonsterClassOf(p.Record) is { } cls ? PinKindFor(cls) : 0;   // the colour kind of what the pin stands for
             _monsterPins = near.Select(p => new WorldMarkerRecord($"near|{p.Record}|{p.X:0.#}|{p.Z:0.#}", "Pinned Monster", p.Record, p.Level, p.X, p.Y, p.Z, null,

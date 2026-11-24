@@ -69,6 +69,7 @@ public partial class MainWindow
             SettingsProfileStatusText.Text = "A profile is being applied already."; return;
         }
         _profilePending = null;
+        var playerAtStart = _assistStatus?.PlayerId;   // the character this apply is for
         var steps = new List<string>();
         try
         {
@@ -118,8 +119,8 @@ public partial class MainWindow
         }
         catch (Exception ex) { SettingsProfileStatusText.Text = $"Profile \"{name}\" was not fully applied: {ex.Message}"; }
         finally { _profileGate.Release(); }
-        if (_profilePending == name) _profilePending = null;   // it was waiting for this very apply: done
-        if (_profilePending is { } waiting && waiting != name) { var again = waiting; Dispatcher.UIThread.Post(() => { _ = ApplyProfileAsync(again, true); }, DispatcherPriority.Background); }
+        if (_profilePending == name && _assistStatus?.PlayerId == playerAtStart) _profilePending = null;   // it was waiting for this very apply: done (a queue for ANOTHER character stays)
+        if (_profilePending is { } waiting) { var again = waiting; Dispatcher.UIThread.Post(() => { _ = ApplyProfileAsync(again, true); }, DispatcherPriority.Background); }
 
         bool _connectedAndLive() => _viewModel.IsConnected && !_shutdownStarted;
     }

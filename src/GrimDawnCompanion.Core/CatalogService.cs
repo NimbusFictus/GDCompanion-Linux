@@ -698,6 +698,24 @@ public sealed partial class CatalogService
 
     internal static string CleanMarkup(string value) => ColorMarkupRegex().Replace(MarkupRegex().Replace(value, ""), "").Trim();
 
+    /// <summary>True when the folder exists (or can be created) as a real directory of ours, closed to others and writable. A symbolic link, a foreign folder or one that cannot be fixed gives false.</summary>
+    [System.Runtime.Versioning.UnsupportedOSPlatform("windows")]
+    private static bool UsablePrivateFolder(string path)
+    {
+        try
+        {
+            if (!Directory.Exists(path)) Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // 0700
+            var info = new DirectoryInfo(path);
+            if (info.LinkTarget is not null || info.Attributes.HasFlag(FileAttributes.ReparsePoint)) return false;
+            if ((File.GetUnixFileMode(path) & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead | UnixFileMode.OtherWrite)) != 0)
+                File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // only possible when it is ours
+            var probe = Path.Combine(path, ".probe-" + Guid.NewGuid().ToString("N")[..8]);
+            File.WriteAllText(probe, "x"); File.Delete(probe);
+            return true;
+        }
+        catch (Exception) { return false; }
+    }
+
     private static string GetArchiveToolSafeWorkDirectory(string? preferred)
     {
         var path = preferred ?? Path.Combine(CompanionDataPaths.DirectoryPath, "CatalogWork");
@@ -709,13 +727,15 @@ public sealed partial class CatalogService
         {
             path = "/tmp/gdcompanion-work-" + Environment.UserName.Replace('.', '_');   // one folder per user: a fixed shared name was owned by whoever created it first (another user, or root once), which broke the rebuild for everyone else and let a stranger prepare its content
         }
-        if (!Directory.Exists(path))
+        if (!OperatingSystem.IsWindows() && path.StartsWith("/tmp/gdcompanion-work-", StringComparison.Ordinal))
         {
-            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(path);
-            else Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // 0700: other local users cannot read or plant files
+            if (!UsablePrivateFolder(path))
+            {   // the predictable name was taken by someone else, is a link or not writable: a fresh folder with a random name (0700, created by us) instead of failing or following a link
+                path = "/tmp/gdcompanion-work-" + Environment.UserName.Replace('.', '_') + "-" + Guid.NewGuid().ToString("N")[..8];
+                Directory.CreateDirectory(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            }
         }
-        if (!OperatingSystem.IsWindows() && path.StartsWith("/tmp/gdcompanion-work-", StringComparison.Ordinal) && (File.GetUnixFileMode(path) & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.OtherRead | UnixFileMode.OtherWrite)) != 0)
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);   // a folder that exists but is open to others is closed again (it can only be changed if it is ours)
+        else if (!Directory.Exists(path)) Directory.CreateDirectory(path);
         if (path.Contains('.'))
             throw new InvalidOperationException("ArchiveTool cannot extract to a path containing a period. Move the application cache to a path without periods.");
         return path;
