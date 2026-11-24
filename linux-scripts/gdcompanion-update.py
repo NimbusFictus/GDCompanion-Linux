@@ -31,6 +31,79 @@ TOTAL_CAP = 256 << 20     # all files inside a package together (and the package
 DOWNLOAD_CAP = 100 << 20  # official release download
 MIN_DLL = 100 << 10       # a real DLL of this app is never smaller
 
+# --- release signatures (minisign format, Ed25519): every release zip has a .minisig next to it. Only this public key is believed; the private half never leaves the maintainer's machine.
+# The same key is published as gdcl.pub in the repository (linux-scripts/test-updater.sh checks both are the same).
+PUBLIC_KEY = "RWQ9NAjcr8InjMM4pOmdJeWwF3BXck8UHWaeNdDkO8ENODpdrRzEwlBE"   # replaced by scripts/gdcl-sign.py genkey --install
+SIG_REQUIRED = False      # --require-signature: a package without a valid signature is refused
+
+_P = 2**255 - 19
+_L = 2**252 + 27742317777372353535851937790883648493
+_D = -121665 * pow(121666, -1, _P) % _P
+_I = pow(2, (_P - 1) // 4, _P)
+
+def _ed_decode(s):
+    if len(s) != 32: raise ValueError("bad point length")
+    y = int.from_bytes(s, "little"); sign = y >> 255; y &= (1 << 255) - 1
+    if y >= _P: raise ValueError("bad point")
+    xx = (y * y - 1) * pow(_D * y * y + 1, _P - 2, _P) % _P
+    x = pow(xx, (_P + 3) // 8, _P)
+    if (x * x - xx) % _P: x = x * _I % _P
+    if (x * x - xx) % _P: raise ValueError("point is not on the curve")
+    if x == 0 and sign: raise ValueError("bad point")
+    if (x & 1) != sign: x = _P - x
+    return (x, y, 1, x * y % _P)
+
+def _ed_add(p, q):
+    A = (p[1] - p[0]) * (q[1] - q[0]) % _P; B = (p[1] + p[0]) * (q[1] + q[0]) % _P
+    C = 2 * p[3] * q[3] * _D % _P; D = 2 * p[2] * q[2] % _P
+    E, F, G, H = B - A, D - C, D + C, B + A
+    return (E * F % _P, G * H % _P, F * G % _P, E * H % _P)
+
+def _ed_mul(k, p):
+    r = (0, 1, 1, 0)
+    while k:
+        if k & 1: r = _ed_add(r, p)
+        p = _ed_add(p, p); k >>= 1
+    return r
+
+_ED_B = _ed_decode((4 * pow(5, _P - 2, _P) % _P).to_bytes(32, "little"))
+
+def ed25519_verify(pk, sig, msg):
+    """RFC 8032 Ed25519 signature check, stdlib only. True or False, never raises on bad input."""
+    try:
+        if len(pk) != 32 or len(sig) != 64: return False
+        A = _ed_decode(pk); R = _ed_decode(sig[:32]); S = int.from_bytes(sig[32:], "little")
+        if S >= _L: return False
+        k = int.from_bytes(hashlib.sha512(sig[:32] + pk + msg).digest(), "little") % _L
+        left = _ed_mul(8 * S, _ED_B); right = _ed_mul(8, _ed_add(R, _ed_mul(k, A)))
+        return left[0] * right[2] % _P == right[0] * left[2] % _P and left[1] * right[2] % _P == right[1] * left[2] % _P
+    except Exception:
+        return False
+
+def minisign_pub(text):
+    """('Ed' + key id + 32-byte key) of a minisign public key file or its base64 line -> (key id, key)."""
+    import base64
+    line = [l for l in text.strip().splitlines() if l.strip() and not l.startswith("untrusted comment:")][-1].strip()
+    raw = base64.b64decode(line, validate=True)
+    if len(raw) != 42 or raw[:2] != b"Ed": raise ValueError("not a minisign public key")
+    return raw[2:10], raw[10:]
+
+def minisign_check(sig_text, data, pub=None):
+    """Checks a .minisig against the data: the file signature (Blake2b prehash, 'ED') and the signature over the trusted comment. Returns the trusted comment. Raises ValueError with the reason."""
+    import base64
+    keyid, pk = minisign_pub(pub or PUBLIC_KEY)
+    lines = [l.rstrip("\r") for l in sig_text.strip().split("\n")]
+    if len(lines) < 4 or not lines[0].startswith("untrusted comment:") or not lines[2].startswith("trusted comment:"):
+        raise ValueError("signature file is not in minisign format")
+    raw = base64.b64decode(lines[1], validate=True); glob = base64.b64decode(lines[3], validate=True)
+    if len(raw) != 74 or len(glob) != 64: raise ValueError("signature file is damaged")
+    if raw[:2] != b"ED": raise ValueError("signature type is not supported (only the prehashed minisign signature)")
+    if raw[2:10] != keyid: raise ValueError("signed by another key than this updater trusts")
+    sig = raw[10:]; comment = lines[2][len("trusted comment:"):].lstrip(" ")
+    if not ed25519_verify(pk, sig, hashlib.blake2b(data, digest_size=64).digest()): raise ValueError("signature does not match the package (download it again, or it was changed)")
+    if not ed25519_verify(pk, glob, sig + comment.encode("utf-8")): raise ValueError("the signed comment was changed")
+    return comment
+
 def sha(b): return hashlib.sha256(b).hexdigest()
 def sha_file(p): return sha(open(p, "rb").read()) if os.path.exists(p) else None
 def safe_id(s, fallback="package"):
@@ -129,7 +202,7 @@ def clamp_seq(v):
     return v
 
 class Package:
-    def __init__(self, path, data=None, sidecar=None, sums=None):
+    def __init__(self, path, data=None, sidecar=None, sums=None, minisig=None):
         self.path = path; self.name = os.path.basename(path); self.problem = None; self.notes = []; self.files = {}; self.seqs = {}; self.id = safe_id(self.name); self.inner = []; self.unpacked = 0; self.virtual = data is not None
         try:
             if data is None:
@@ -142,6 +215,16 @@ class Package:
             if sidecar is not None:
                 want = sidecar.split()[0].lower() if sidecar.split() else ""
                 if want != self.digest: raise ValueError("checksum file does not match (download it again)")
+            if minisig is None and not self.virtual and os.path.exists(path + ".minisig"): minisig = open(path + ".minisig", errors="replace").read()
+            self.signed = None
+            if minisig is not None:
+                try: self.signed = minisign_check(minisig, data)
+                except ValueError as e: raise ValueError(f"signature check failed: {e}")
+                except Exception as e: raise ValueError(f"signature file not readable ({e.__class__.__name__})")
+                self.notes.append("signed: " + self.signed)
+            elif self.inner and not self.files: pass   # a bundle only carries packages: each one inside is checked on its own
+            elif SIG_REQUIRED: raise ValueError("not signed (--require-signature is on; download the .minisig file next to the package)")
+            else: self.notes.append("not signed (no .minisig next to it); official releases are signed")
             if sums is not None:
                 if self.name not in sums: self.notes.append("not listed in SHA256SUMS")
                 elif sums[self.name] != self.digest: raise ValueError("does not match SHA256SUMS (download it again)")
@@ -174,7 +257,7 @@ class Package:
             if n.endswith("/"): continue
             base = n.rsplit("/", 1)[-1]
             if self._watch(base): self._take(n, base, z.read(i))
-            elif base.lower().endswith((".zip", ".tar.gz", ".tgz", ".sha256")) or base == "SHA256SUMS": self.inner.append((base, z.read(i)))
+            elif base.lower().endswith((".zip", ".tar.gz", ".tgz", ".sha256", ".minisig")) or base == "SHA256SUMS": self.inner.append((base, z.read(i)))
             if base == "UPDATE.json" and ok_path(n):
                 if meta_seen: raise ValueError("UPDATE.json is in the package twice")
                 meta_seen = True
@@ -313,7 +396,10 @@ def main():
     ap.add_argument("--package", action="append", metavar="NAME", help="only consider this package (file name or id); can be repeated")
     ap.add_argument("--rollback", metavar="BACKUP_DIR", help="put back the files of a backup folder (with --apply)")
     ap.add_argument("--with-updater", action="store_true", help="with --rollback: also put back the updater that is in the backup (default: keep the current one)")
+    ap.add_argument("--require-signature", action="store_true", help="refuse every package that has no valid .minisig signature of the release key")
     a = ap.parse_args()
+    global SIG_REQUIRED
+    SIG_REQUIRED = a.require_signature
     appdir = a.dir; updates = a.updates or os.path.join(appdir, "updates"); applied_dir = os.path.join(updates, "applied")
     if not any(os.path.exists(os.path.join(appdir, f)) for f in KNOWN) and not a.force:
         print(f"{appdir} does not look like a GDCompanion folder (none of its files is there). Check --dir, or use --force."); return 2
@@ -394,16 +480,17 @@ def main():
                 if budget + len(blob) > TOTAL_CAP: print(f"  PROBLEM: {orig}: the bundle holds more than {TOTAL_CAP >> 20} MB of packages, this one is not read"); skipped = True; continue
                 base = re.sub(r"[^A-Za-z0-9._+-]", "_", orig)[:128]
                 if os.path.exists(os.path.join(updates, base)) or os.path.exists(os.path.join(applied_dir, base)) or base in raw: continue
-                side = inner.get(orig + ".sha256")
-                raw[base] = (blob, side)
-                found.append(Package(os.path.join(updates, base), data=blob, sidecar=side.decode("utf-8", "replace") if side is not None else None, sums=use_sums))
+                side = inner.get(orig + ".sha256"); msig = inner.get(orig + ".minisig")
+                raw[base] = (blob, side, msig)
+                found.append(Package(os.path.join(updates, base), data=blob, sidecar=side.decode("utf-8", "replace") if side is not None else None, sums=use_sums, minisig=msig.decode("utf-8", "replace") if msig is not None else None))
                 budget += len(blob) + sum(len(x[1]) for x in found[-1].files.values()) + sum(len(x[1]) for x in found[-1].inner)
             if a.apply:
                 os.makedirs(applied_dir, exist_ok=True)
                 for p in found:
-                    blob, side = raw[p.name]
+                    blob, side, msig = raw[p.name]
                     atomic_write(p.path, blob)
                     if side is not None: atomic_write(p.path + ".sha256", side)
+                    if msig is not None: atomic_write(p.path + ".minisig", msig)
                     p.virtual = False
                 if skipped: print(f"  {b.name}: {len(found)} package(s) taken out; the bundle stays where it is because some of it was not read")
                 else:
@@ -511,6 +598,7 @@ def main():
         if parts and all(p.same_as_installed(appdir, pt) or (p.seq_for(pt) and p.seq_for(pt) <= record[pt]) for pt in parts):
             shutil.move(p.path, os.path.join(applied_dir, p.name))
             if os.path.exists(p.path + ".sha256"): shutil.move(p.path + ".sha256", os.path.join(applied_dir, p.name + ".sha256"))
+            if os.path.exists(p.path + ".minisig"): shutil.move(p.path + ".minisig", os.path.join(applied_dir, p.name + ".minisig"))
     print("done. Close the app and restart Grim Dawn before connecting."); return 0
 
 if __name__ == "__main__":

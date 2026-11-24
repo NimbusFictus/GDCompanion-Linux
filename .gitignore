@@ -50,3 +50,7 @@
 
 # test build output of the native bridge tests
 /src/GrimDawnBridge/build-test/
+
+# Python byte code
+__pycache__/
+*.pyc

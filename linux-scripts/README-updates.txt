@@ -12,3 +12,8 @@ A package whose number is more than 1000 above what you have needs --force. If t
 If a file SHA256SUMS lies next to the packages, every package listed in it must match (a package that is not listed only gets a note).
 Undo an update:         python3 gdcompanion-update.py --rollback <folder in updates/backup/>           shows what would be put back
                         python3 gdcompanion-update.py --rollback <folder in updates/backup/> --apply   puts it back (the replaced files go into a new backup folder)
+
+Signatures: official release packages come with a file of the same name plus .minisig. Put both into updates/. The updater then
+checks that the package is exactly what the maintainer signed (stdlib only, no extra software). A changed or wrongly signed package
+is refused. A package without a .minisig is still installed, with a note; use --require-signature to refuse those. The signature
+of a package is only checked against the key built into the updater you run, so install the first signed update by hand once.

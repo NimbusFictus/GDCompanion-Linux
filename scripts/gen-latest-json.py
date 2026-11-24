@@ -14,7 +14,7 @@ def version_of(update):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--update", type=int, required=True); ap.add_argument("--zip", required=True)
-    ap.add_argument("--out", default="latest.json"); ap.add_argument("--released", default=datetime.date.today().isoformat())
+    ap.add_argument("--signature", help="the .minisig of the zip (see scripts/gdcl-sign.py)"); ap.add_argument("--out", default="latest.json"); ap.add_argument("--released", default=datetime.date.today().isoformat())
     a = ap.parse_args()
     data = open(a.zip, "rb").read()
     version = version_of(a.update)
@@ -25,6 +25,8 @@ def main():
         "tag": "v" + version,
         "package": {"file": os.path.basename(a.zip), "sha256": hashlib.sha256(data).hexdigest(), "size": len(data)},
     }
+    if a.signature:
+        doc["package"]["signature"] = {"file": os.path.basename(a.signature), "format": "minisign (Ed25519, prehashed)", "public_key": "gdcl.pub in the repository"}
     json.dump(doc, open(a.out, "w", encoding="utf-8"), indent=2); open(a.out, "a").write("\n")
     print("wrote", a.out, "->", version, "(update", a.update, ")")
 

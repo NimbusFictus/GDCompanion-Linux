@@ -30,6 +30,14 @@ with zipfile.ZipFile(os.path.join(out, name + ".zip"), "w", zipfile.ZIP_DEFLATED
     for f in sorted(os.listdir(os.path.join(work, name))): z.write(os.path.join(work, name, f), name + "/" + f)
 PY
 (cd "$OUT" && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
-python3 "$ROOT/scripts/gen-latest-json.py" --update "$N" --zip "$OUT/$NAME.zip" --out "$OUT/latest.json"
+# release signature (minisign format, key kept outside the repository): the updater checks it, --require-signature makes it mandatory
+SIGN_KEY="${GDCL_SIGNING_KEY:-$HOME/.gdcl-signing/gdcl-signing.key}"
+if [ -f "$SIGN_KEY" ]; then
+  python3 "$ROOT/scripts/gdcl-sign.py" sign "$OUT/$NAME.zip" --key "$SIGN_KEY" --comment "GDCL $VERSION update $N file:$NAME.zip"
+  python3 "$ROOT/scripts/gdcl-sign.py" verify "$OUT/$NAME.zip" --pub "$ROOT/gdcl.pub"
+  SIGARG=(--signature "$OUT/$NAME.zip.minisig")
+elif [ "${GDCL_UNSIGNED:-}" = 1 ]; then echo "WARNING: building WITHOUT a signature (GDCL_UNSIGNED=1)" >&2; SIGARG=()
+else echo "no signing key at $SIGN_KEY: a release must be signed (set GDCL_SIGNING_KEY, or GDCL_UNSIGNED=1 for a test build)" >&2; exit 1; fi
+python3 "$ROOT/scripts/gen-latest-json.py" --update "$N" --zip "$OUT/$NAME.zip" --out "$OUT/latest.json" "${SIGARG[@]}"
 rm -rf "$WORK"
-ls -l "$OUT/$NAME.zip" "$OUT/latest.json"
+ls -l "$OUT/$NAME.zip" "$OUT/latest.json" "$OUT/$NAME.zip.minisig" 2>/dev/null

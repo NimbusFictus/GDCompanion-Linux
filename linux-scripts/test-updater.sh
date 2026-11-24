@@ -164,5 +164,34 @@ check "--dir without GDCompanion files: refused, nothing created" '[ "$(rc)" = 2
 fresh; rm -rf "$U"; RUN --dir "$A"
 check "dry run does not create updates/" '[ "$(rc)" = 0 ] && [ ! -e "$A/updates" ]'
 
+# 15 release signatures (minisign format): the updater trusts one public key; a test copy of the updater trusts a throw-away key made here
+SIGN="$(cd "$(dirname "$UPD")/.." && pwd)/scripts/gdcl-sign.py"
+if python3 -c "import cryptography" 2>/dev/null && [ -f "$SIGN" ]; then
+  python3 "$SIGN" genkey --key "$T/sig.key" --pub-out "$T/sig.pub" >/dev/null; python3 "$SIGN" genkey --key "$T/other.key" --pub-out "$T/other.pub" >/dev/null
+  PUBLINE=$(grep -v '^untrusted' "$T/sig.pub" | tail -1); sed "s|^PUBLIC_KEY = \"[^\"]*\"|PUBLIC_KEY = \"$PUBLINE\"|" "$UPD" > "$T/upd-sig.py"
+  RUNS() { python3 -I "$T/upd-sig.py" --no-official "$@" > "$T/last.out" 2>&1; echo $? > "$T/last.rc"; }
+  fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; python3 "$SIGN" sign "$U/X-test47-update.zip" --key "$T/sig.key" >/dev/null; RUNS --dir "$A" --apply --require-signature
+  check "signed package installs even with --require-signature (the signed comment is shown)" '[ "$(rc)" = 0 ] && has "signed: file:X-test47-update.zip" && ! same_app $H0 && [ -e "$U/applied/X-test47-update.zip.minisig" ]'
+  fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; python3 "$SIGN" sign "$U/X-test47-update.zip" --key "$T/sig.key" >/dev/null; MK app 48 "$U/X-test47-update.zip"; RUNS --dir "$A" --apply
+  check "a package changed after signing is refused, nothing installed" '[ "$(rc)" = 0 ] && has "signature check failed" && has "does not match the package" && same_app $H0'
+  fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; python3 "$SIGN" sign "$U/X-test47-update.zip" --key "$T/other.key" >/dev/null; RUNS --dir "$A" --apply
+  check "a signature of another key is refused" '[ "$(rc)" = 0 ] && has "another key" && same_app $H0'
+  fresh; MK app 47 "$U/X-test47-update.zip"; RUNS --dir "$A"
+  check "unsigned package: allowed, with the note that it is not signed" '[ "$(rc)" = 0 ] && has "not signed" && has "NEW"'
+  fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; RUNS --dir "$A" --apply --require-signature
+  check "unsigned package with --require-signature: refused, nothing installed" '[ "$(rc)" = 0 ] && has "not signed (--require-signature" && same_app $H0'
+  fresh; MK app 47 "$T/inner.zip"; python3 "$SIGN" sign "$T/inner.zip" --key "$T/sig.key" --comment "file:X-test47-update.zip" >/dev/null; MK app 48 "$T/inner48.zip"
+  python3 -I -c "
+import zipfile,sys
+with zipfile.ZipFile('$U/bundle.zip','w') as z:
+    z.write('$T/inner.zip','X-test47-update.zip'); z.write('$T/inner.zip.minisig','X-test47-update.zip.minisig')"
+  RUNS --dir "$A" --apply --require-signature
+  check "a signed package inside a bundle keeps its signature (--require-signature passes)" '[ "$(rc)" = 0 ] && has "signed: file:X-test47-update.zip"'
+else
+  echo "SKIP  release signature tests (needs the cryptography package and scripts/gdcl-sign.py)"
+fi
+python3 "$(dirname "$UPD")/test-signature.py" > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
+check "signature code self-test (RFC 8032 vectors, cross checks)" '[ "$(rc)" = 0 ]'
+
 echo; echo "passed $PASS, failed $FAIL"
 [ "$FAIL" = 0 ]

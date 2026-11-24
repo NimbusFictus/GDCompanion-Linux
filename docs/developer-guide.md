@@ -219,6 +219,14 @@ Donations do not change the license or unlock app features.
   (app, game module, Wine helper, updater, `UPDATE.json`), its `.sha256` and `latest.json`
   (`scripts/gen-latest-json.py`: version, update number, tag, checksum, size). The updater installs the zip
   from its `updates/` folder; the sidebar shows `GDCL <version> · Update <N>` from what the updater recorded.
+- **Signatures.** Every release file has a `.minisig` next to it (minisign format, Ed25519). The public key is `gdcl.pub` in the
+  repository and is built into `gdcompanion-update.py`; the private key is only on the maintainer's machine
+  (`~/.gdcl-signing/gdcl-signing.key`, mode 600, never committed, keep a copy in the password manager). `scripts/gdcl-sign.py`
+  makes the key (`genkey`), signs (`sign FILE`) and checks (`verify FILE`); `package-update.sh` signs the zip and refuses to build
+  without the key (`GDCL_UNSIGNED=1` for a test build). The updater checks a `.minisig` next to a package: a wrong or changed
+  signature is refused, a missing one is only a note, and `--require-signature` refuses every package without a valid one.
+  `minisign -V -p gdcl.pub -m FILE` accepts the same files. Losing the private key means a new key and one manual update; changing
+  it never happens silently, because the updater only trusts the key built into the copy you already run.
 - **Full package.** `linux-scripts/package-linux.sh` builds the standalone tar (own runtime inside) and a source zip of the commit.
 - **Order of a release.** Write the CHANGELOG entry and the table row, run the generators, run the tests,
   commit, tag, build the packages, publish the files together with `latest.json`.
