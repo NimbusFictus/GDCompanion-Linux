@@ -228,6 +228,14 @@ Donations do not change the license or unlock app features.
   `minisign -V -p gdcl.pub -m FILE` accepts the same files. Losing the private key means a new key and one manual update; changing
   it never happens silently, because the updater only trusts the key built into the copy you already run.
 - **Full package.** `linux-scripts/package-linux.sh` builds the standalone tar (own runtime inside) and a source zip of the commit.
-- **Order of a release.** Write the CHANGELOG entry and the table row, run the generators, run the tests,
+- **Commit messages and the CHANGELOG.** Commits follow [Conventional Commits](https://www.conventionalcommits.org): `feat(map): ...`
+  for something new for the player, `fix(updater): ...` for something repaired, also `perf`, `refactor`, `style`, `docs`, `test`,
+  `chore`, `build`, `ci`; a `!` after the type marks a breaking change. Enable the check once per clone:
+  `git config core.hooksPath .githooks`. `python3 scripts/gen-changelog.py --update N` writes the CHANGELOG entry of the next update
+  from the commits since the last release tag (feat = New and a minor version, fix = Fixed and a patch version, perf/refactor/style =
+  Changed; docs, test, chore, build and ci are left out) and adds its row to the version table; `--dry-run` only prints it. Read the
+  entry and polish the wording before the release. Updates 1 to 137 were written by hand from the release notes; the generator is for
+  updates after them. `scripts/test-gen-changelog.py` tests it.
+- **Order of a release.** Generate the CHANGELOG entry and the table row (`gen-changelog.py`) and polish them, run the other generators, run the tests,
   commit, tag, build the packages, publish the files together with `latest.json`.
 

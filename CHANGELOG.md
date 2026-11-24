@@ -12,7 +12,7 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 - Some parts are Linux-only (see `docs/windows-compatibility.md`).
 - The game module and the relay accept connections from the same computer without a password (127.0.0.1 only).
 
-## 1.64.0 - unreleased (Update 137)
+## 1.64.0 - 2026-11-24 (Update 137)
 
 ### New
 - In-Game Radar markers (quest objectives and points of interest, filtered like the radar) are also drawn on the enlarged minimap (key N, mode 2); the module now recognises that mode by the game's own flag instead of the window width.
@@ -1680,4 +1680,4 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 | 134 | 1.61.2 | P | 2026-11-23 | FIX for test133 - "What my character has not found yet" switched the assists off (ASSISTS_EXPIRED_OR_STOPPED): reading the game maps for the lore note… |
 | 135 | 1.62.0 | F | 2026-11-23 | entrances on the minimap and the outline map |
 | 136 | 1.63.0 | F | 2026-11-23 | In-Game Radar markers on the outline map, marks moved to Navigation > Transparent Map, Windows groundwork |
-| 137 | 1.64.0 | F | (not released yet) | Collected: radar markers on the enlarged minimap (N 2), fixes of six audit rounds, Linux/Windows groundwork (provisional) |
+| 137 | 1.64.0 | F | 2026-11-24 | Radar markers on the enlarged minimap (N 2), fixes of six audit rounds, Linux/Windows groundwork |

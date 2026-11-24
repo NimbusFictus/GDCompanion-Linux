@@ -1,0 +1,13 @@
+#!/bin/bash
+# Commit messages follow Conventional Commits (https://www.conventionalcommits.org): type(scope): subject
+# The CHANGELOG entry of an update is generated from them (scripts/gen-changelog.py).
+# Enable once per clone:  git config core.hooksPath .githooks
+first="$(grep -v '^#' "$1" | sed -n '1p')"
+case "$first" in "Merge "*|"Revert "*|"fixup! "*|"squash! "*) exit 0;; esac
+if ! printf '%s' "$first" | grep -Eq '^(feat|fix|perf|refactor|style|docs|test|chore|build|ci)(\([a-z0-9._-]+\))?!?: .{3,}$'; then
+  echo "commit message rejected: the first line must look like  type(scope): subject" >&2
+  echo "  types: feat fix perf refactor style docs test chore build ci   (feat = something new for the player, fix = something repaired)" >&2
+  echo "  example: fix(updater): refuse a package whose signature does not match" >&2
+  exit 1
+fi
+if [ "$(printf '%s' "$first" | wc -c)" -gt 100 ]; then echo "commit message rejected: the first line is longer than 100 characters" >&2; exit 1; fi
