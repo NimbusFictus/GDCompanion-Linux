@@ -275,7 +275,12 @@ public sealed partial class CatalogService
             // Set WINEPREFIX to Grim Dawn's compatdata
             var winePrefix = steamapps.Select(a => Path.Combine(a, "compatdata", "219990", "pfx")).FirstOrDefault(Directory.Exists);
             // the system wine is another version than the one the game's prefix was made with: it would upgrade that prefix. ArchiveTool needs no game files from the prefix, so it gets a prefix of its own.
-            if (wineBin == "wine") winePrefix = Path.Combine(CompanionDataPaths.DirectoryPath, "wine-archivetool");
+            if (wineBin == "wine")
+            {
+                Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
+                winePrefix = Path.Combine(CompanionDataPaths.DirectoryPath, "wine-archivetool");
+                start.EnvironmentVariables["WINEDLLOVERRIDES"] = "mscoree,mshtml=";   // no Mono / Gecko install dialogs for a prefix that only runs a console tool
+            }
             if (winePrefix is not null)
             {
                 start.EnvironmentVariables["WINEPREFIX"] = winePrefix;

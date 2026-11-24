@@ -355,7 +355,7 @@ static bool WriteAll(unsigned char* const* where, const unsigned char (*bytes)[8
 static const char* SetRolls(bool on, char* detail, size_t detailSize)
 {
     detail[0] = 0;
-    if (on && g_rollsOn && g_rollsPartial) { std::snprintf(detail, detailSize, "a failed patch is still partly in the game; switch off first (restore pending), module stays loaded"); return "PATCH_FAILED_PARTIAL"; }   // not "already on": only part of the functions are patched
+    if (on && g_rollsOn && g_rollsPartial) { const char* undo = SetRolls(false, detail, detailSize); if (undo) return undo; }   // a failed patch is still partly in the game: finish its restore first, then patch again (not "already on": only part of the functions were patched)
     if (on == g_rollsOn) return nullptr;
     if (!on)
     {
@@ -1044,7 +1044,7 @@ static void HlDiff(SOCKET client)
     Reply(client, line);
 }
 
-// ---- hover recorder (read-only, 1.22): F8 starts a recording of kRecSeconds; no Alt-Tab and no terminal needed ----
+// ---- hover recorder (read-only, 1.22): Ctrl+Shift+F8 in the game window starts a recording of kRecSeconds; no Alt-Tab and no terminal needed ----
 // The live object list comes from the game itself (ObjectManager::GetObjectList, called once per recording); only objects of the classes below are watched. Every 200 ms the first 0x500 bytes of each are
 // compared with the sample before; the changes are kept as events and written to Z:\tmp\gdc-hover.log at the end, so the byte that toggles while you hover an object stands out
 // (a byte that changes only a few times, at the moments you moved the mouse over/away) from animation noise (changes on every sample).
@@ -2443,7 +2443,6 @@ static void PinFrameTick()
     g_pinFrameX.store(static_cast<float>(o[0])); g_pinFrameZ.store(static_cast<float>(o[2]));
 }
 
-// called every ~50 ms from the server loop
 /// <summary>True when the active window belongs to this process (or the system cannot tell: no foreground window, as under some Wayland setups).</summary>
 static bool GameHasFocus()
 {
@@ -2453,6 +2452,7 @@ static bool GameHasFocus()
     return pid == 0 || pid == GetCurrentProcessId();
 }
 
+// called every ~50 ms from the server loop
 static void HoverTick()
 {
     ForceTick();

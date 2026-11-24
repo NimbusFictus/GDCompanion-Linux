@@ -327,7 +327,7 @@ Profiles are stored in settings.json in the app's data folder. The radar's quest
 **Navigation > Transparent Map** holds everything for the see-through maps. Connect to the game and load a character first.
 
 - **Map opacity:** how see-through the big map (M) and the minimap are.
-- **Switch the minimap with key N:** N cycles three modes in the game: 1 the game's minimap, 2 the same minimap with more area in a bigger window (zoom and window size are sliders), 3 the **outline map**.
+- **Switch the minimap with key N:** N (only while the game window is the active window) cycles three modes in the game: 1 the game's minimap, 2 the same minimap with more area in a bigger window (zoom and window size are sliders), 3 the **outline map**.
 - **Outline map:** the walkable areas of the area you are in, drawn as lines over the game, not clickable, like the automap of Path of Exile. Opacity, scale, line width, colour and a soft glow can be set. It draws a circle of the chosen radius around you, or the whole screen with the tick box "Fill the whole screen instead of a circle" (costs frames per second). Parts you have not explored yet are left out (tick box), and what you explored stays drawn after the game unloads it, until the game restarts ("Forget remembered outline" clears it, use it after switching to another character).
 - **Obstacle boxes:** boxes for decorations, breakable objects and containers, scripted objects and set pieces (the game's prepared scenes: 10 x 10 mostly burning barricades or junk piles, 6 x 6 mostly barricades or bushes). Each kind has its own colour.
 

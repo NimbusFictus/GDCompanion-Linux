@@ -388,16 +388,16 @@ def main():
             merged = parse_sums(inner["SHA256SUMS"].decode("utf-8", "replace")) if "SHA256SUMS" in inner else {}
             merged.update(sums or {})   # the list next to the bundle wins: a bundle must not vouch for itself
             use_sums = merged if (sums is not None or "SHA256SUMS" in inner) else None
-            found = []; raw = {}; budget = 0   # one memory budget for the whole bundle: every inner package is held unpacked
+            found = []; raw = {}; budget = 0; skipped = False   # one memory budget for the whole bundle: counts what is really held in memory (the package blob plus the files it keeps)
             for orig, blob in b.inner:
                 if not orig.lower().endswith((".zip", ".tar.gz", ".tgz")): continue
-                if budget + len(blob) > TOTAL_CAP: print(f"  PROBLEM: {orig}: the bundle holds more than {TOTAL_CAP >> 20} MB of packages, the rest is not read"); break
+                if budget + len(blob) > TOTAL_CAP: print(f"  PROBLEM: {orig}: the bundle holds more than {TOTAL_CAP >> 20} MB of packages, this one is not read"); skipped = True; continue
                 base = re.sub(r"[^A-Za-z0-9._+-]", "_", orig)[:128]
                 if os.path.exists(os.path.join(updates, base)) or os.path.exists(os.path.join(applied_dir, base)) or base in raw: continue
                 side = inner.get(orig + ".sha256")
                 raw[base] = (blob, side)
                 found.append(Package(os.path.join(updates, base), data=blob, sidecar=side.decode("utf-8", "replace") if side is not None else None, sums=use_sums))
-                budget += len(blob) + found[-1].unpacked
+                budget += len(blob) + sum(len(x[1]) for x in found[-1].files.values()) + sum(len(x[1]) for x in found[-1].inner)
             if a.apply:
                 os.makedirs(applied_dir, exist_ok=True)
                 for p in found:
@@ -405,8 +405,10 @@ def main():
                     atomic_write(p.path, blob)
                     if side is not None: atomic_write(p.path + ".sha256", side)
                     p.virtual = False
-                shutil.move(b.path, os.path.join(applied_dir, b.name))
-                print(f"  {b.name}: {len(found)} package(s) taken out")
+                if skipped: print(f"  {b.name}: {len(found)} package(s) taken out; the bundle stays where it is because some of it was not read")
+                else:
+                    shutil.move(b.path, os.path.join(applied_dir, b.name))
+                    print(f"  {b.name}: {len(found)} package(s) taken out")
             else: print(f"  {b.name}: {len(found)} package(s) inside")
             pkgs = [p for p in pkgs if p is not b] + found
     selected = None

@@ -27,7 +27,7 @@ public static class SpawnProfileStore
 
     /// <summary>A file from an older build or edited by hand can hold nulls where the code expects values (a profile without entries, an entry without a prefix, a prefix without a record path). Everything is brought into a usable shape; entries without a record path are dropped.</summary>
     private static AffixChoice FixChoice(AffixChoice? choice) =>
-        choice is null || choice.RecordPath is null ? AffixChoice.None : choice with { Proof = choice.Proof ?? "", Name = choice.Name ?? "", Classification = choice.Classification ?? "" };
+        choice is null || choice.RecordPath is null ? AffixChoice.None : choice with { Proof = choice.Proof ?? "", Name = choice.Name ?? "", Classification = choice.Classification ?? "", Description = choice.Description ?? "" };
 
     private static List<SpawnProfile> Normalise(List<SpawnProfile>? profiles)
     {
@@ -52,7 +52,7 @@ public static class SpawnProfileStore
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             // keep the unreadable file for inspection instead of overwriting it silently
-            try { File.Copy(PathName, PathName + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); } catch (IOException) { }
+            try { File.Copy(PathName, PathName + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); } catch (Exception ex2) when (ex2 is IOException or UnauthorizedAccessException) { }
         }
         return [];
     }

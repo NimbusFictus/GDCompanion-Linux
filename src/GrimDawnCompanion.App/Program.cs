@@ -76,7 +76,7 @@ class Program
                 Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
                 instanceLock = new FileStream(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);   // held until the process ends; the system lets go of it when the app dies
             }
-            catch (IOException) when (!LockFileOpenable()) { /* the folder or file cannot be opened at all (disk full, read-only): that is not a second copy, do not block the start */ }
+            catch (IOException ex) when (!IsLockConflict(ex)) { /* the folder or file cannot be opened for another reason (disk full, read-only): that is not a second copy, do not block the start */ }
             catch (IOException)
             {
                 var message = "GDCompanion is already running (a second copy would overwrite its settings and could load the game module twice). Close the other window first, or start with GDC_ALLOW_SECOND_INSTANCE=1.";
@@ -90,12 +90,8 @@ class Program
         finally { instanceLock?.Dispose(); }
     }
 
-    /// <summary>True when the lock file can be opened for sharing: then the exclusive open failed because another copy holds it. False when it cannot be opened at all (read-only folder, disk full).</summary>
-    private static bool LockFileOpenable()
-    {
-        try { using var probe = new FileStream(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite); return true; }
-        catch (Exception) { return false; }
-    }
+    /// <summary>True when an exclusive open failed because another copy holds the file: measured on .NET for Unix, a flock conflict is an IOException with the raw errno EWOULDBLOCK (11); Windows reports a sharing or lock violation (32, 33). Other IO errors (read-only folder, disk full) have other codes.</summary>
+    private static bool IsLockConflict(IOException ex) => (ex.HResult & 0xFFFF) is 11 or 32 or 33;
 
     /// <summary>Command line: GDCompanion --dump-collectibles [file]  writes the placements of devotion shrines, one-shot chests and lore notes with their entity ids (no window, changes nothing).</summary>
     private static int DumpCollectibles(string output)

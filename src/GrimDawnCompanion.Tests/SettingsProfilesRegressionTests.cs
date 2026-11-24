@@ -99,6 +99,10 @@ internal static class SettingsProfilesRegressionTests
                 "spawn profiles: a hollow prefix, a null suffix and null entries import as plain entries instead of crashing");
         }
         finally { File.Delete(tmpHollow); }
+        // audit round 6: the single-instance guard tells a lock conflict (flock: errno 11, measured) from other IO errors by the code; a second open with ReadWrite sharing fails while the other copy runs, which made every start look like a harmless IO error
+        var program = File.ReadAllText(Path.Combine(app, "Program.cs"));
+        require(program.Contains("IsLockConflict(IOException ex) => (ex.HResult & 0xFFFF) is 11 or 32 or 33") && program.Contains("catch (IOException ex) when (!IsLockConflict(ex))") && !program.Contains("LockFileOpenable"),
+            "single instance: only a real lock conflict says 'already running'");
         var module = File.ReadAllText(Path.Combine(root, "src", "GDCompanionExt", "GDCompanionExt.cpp"));
         require(module.Contains("snprintf(b, MAX_PATH + 96, \"Z:\\\\tmp\\\\%s\", file)") && module.Contains("const bool isMiniWidget = camera == 1 && m[0x161] == 1") && module.Contains("static std::atomic<int> g_pinCount{0}") && module.Contains("!(size >= 0.5f && size <= 4.f)"),
             "module source: the Wine temp path, the minimap recognised by flag, atomic pin counts and finite checks stay in");

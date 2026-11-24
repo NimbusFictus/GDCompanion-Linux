@@ -188,9 +188,12 @@ def write_arz(recs, path):
                           zlib.adler32(bytes(data)) & 0xffffffff, zlib.adler32(bytes(table)) & 0xffffffff)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     final_path, path = path, path + ".part"   # written beside the target and renamed at the end: a crash leaves no half file under the real name
-    with open(path, "wb") as f:
-        f.write(body + trailer); f.flush(); os.fsync(f.fileno())
-    os.replace(path, final_path)
+    try:
+        with open(path, "wb") as f:
+            f.write(body + trailer); f.flush(); os.fsync(f.fileno())
+        os.replace(path, final_path)
+    finally:
+        if os.path.exists(path): os.remove(path)   # a failed write leaves no .part behind
     return len(body) + 16, len(strs)
 
 
@@ -265,7 +268,9 @@ def cmd_merge(a):
                 dst = os.path.join(outdir, "resources", rel)
                 if dst in copied_now:
                     print("resource %s exists already from an earlier input, kept the first" % rel); continue
-                replaced = os.path.exists(dst)   # left over from an earlier run of this merge: replaced, so the result matches the inputs of THIS run
+                if os.path.exists(dst) and os.path.samefile(os.path.join(root, fn), dst):
+                    print("resource %s is the output's own file, left as it is" % rel); continue   # --resources pointing at the output folder
+                replaced = os.path.exists(dst)   # left over from an earlier run: replaced by the input's file. Files of earlier runs that no input has stay.
                 os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(os.path.join(root, fn), dst); copied_now.add(dst)
                 print("resource %s: %s" % ("replaced" if replaced else "copied", rel))
     rc = cmd_verify(argparse.Namespace(file=arz, sources=a.inputs, expected={p: seen[p][1] for p in order}))
