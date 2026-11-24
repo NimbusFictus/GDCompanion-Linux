@@ -42,7 +42,12 @@ public partial class MainWindow
     {
         if (!_radarPinsSent) return;
         _radarPinsSent = false; _radarPinsKey = "";
-        try { if (_bridge.IsConnected && _bridge.IsGameProcessRunning) await _bridge.SetMapRadarPinsAsync(AppContext.BaseDirectory, [], CancellationToken.None, loadIfNeeded: false); } catch (Exception) { }
+        // a busy module does not answer the first PING: try again a few times (the clear must not be lost when the box is unticked); while the module is being stopped it goes away with the SHUTDOWN anyway
+        for (var attempt = 0; attempt < 4 && !_extStopping; attempt++)
+        {
+            try { if (!_bridge.IsConnected || !_bridge.IsGameProcessRunning || await _bridge.SetMapRadarPinsAsync(AppContext.BaseDirectory, [], CancellationToken.None, loadIfNeeded: false)) return; } catch (Exception) { return; }
+            await Task.Delay(400);
+        }
     }
 
     private async void RadarOnMapsChanged(object sender, RoutedEventArgs e)

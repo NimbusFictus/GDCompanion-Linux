@@ -187,8 +187,10 @@ def write_arz(recs, path):
     trailer = struct.pack("<4I", zlib.adler32(body) & 0xffffffff, zlib.adler32(bytes(st)) & 0xffffffff,
                           zlib.adler32(bytes(data)) & 0xffffffff, zlib.adler32(bytes(table)) & 0xffffffff)
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    final_path, path = path, path + ".part"   # written beside the target and renamed at the end: a crash leaves no half file under the real name
     with open(path, "wb") as f:
-        f.write(body + trailer)
+        f.write(body + trailer); f.flush(); os.fsync(f.fileno())
+    os.replace(path, final_path)
     return len(body) + 16, len(strs)
 
 
@@ -214,6 +216,7 @@ def cmd_verify(a):
         for s in a.sources:
             for r in read_arz(s)[0]:
                 ref[r.path] = r
+        if getattr(a, "expected", None) is not None: ref = a.expected   # the merge says which record it kept (--prefer first keeps the first input's)
         miss = [r.path for r in recs if r.path not in ref]
         diff = [r.path for r in recs if r.path in ref and r.content() != ref[r.path].content()]
         ft = [r.path for r in recs if r.path in ref and r.filetime != ref[r.path].filetime]
@@ -233,7 +236,7 @@ def cmd_merge(a):
         for r in recs:
             if r.path in seen:
                 conflicts.append((r.path, seen[r.path][0], n, seen[r.path][1].content() == r.content()))
-                if a.prefer == "last" or (a.prefer == "first" and False):
+                if a.prefer == "last":
                     seen[r.path] = (n, r)
                 continue
             seen[r.path] = (n, r); order.append(r.path)
@@ -248,19 +251,24 @@ def cmd_merge(a):
     recs = [seen[p][1] for p in order]
     outdir = os.path.join(a.out, a.name)
     arz = os.path.join(outdir, "database", a.name + ".arz")
+    for f in a.inputs:
+        if os.path.exists(arz) and os.path.samefile(f, arz):
+            print("the output file is also an input (%s): choose another --out or --name, nothing was written" % f); return 2
     size, ns = write_arz(recs, arz)
     print("wrote %s: %d records, %d strings, %d bytes" % (arz, len(recs), ns, size))
+    copied_now = set()
     for rd in a.resources or []:
         src = os.path.join(rd, "resources") if os.path.isdir(os.path.join(rd, "resources")) else rd
         for root, _, files in os.walk(src):
             for fn in files:
                 rel = os.path.relpath(os.path.join(root, fn), src)
                 dst = os.path.join(outdir, "resources", rel)
-                if os.path.exists(dst):
+                if dst in copied_now:
                     print("resource %s exists already from an earlier input, kept the first" % rel); continue
-                os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(os.path.join(root, fn), dst)
-                print("resource copied: %s" % rel)
-    rc = cmd_verify(argparse.Namespace(file=arz, sources=a.inputs))
+                replaced = os.path.exists(dst)   # left over from an earlier run of this merge: replaced, so the result matches the inputs of THIS run
+                os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(os.path.join(root, fn), dst); copied_now.add(dst)
+                print("resource %s: %s" % ("replaced" if replaced else "copied", rel))
+    rc = cmd_verify(argparse.Namespace(file=arz, sources=a.inputs, expected={p: seen[p][1] for p in order}))
     return rc
 
 

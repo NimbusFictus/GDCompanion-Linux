@@ -16,8 +16,10 @@ $manifest = @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'source-manifest
 if ($manifest.Count -eq 0 -or @($manifest | Sort-Object -Unique).Count -ne $manifest.Count) {
     throw 'The source manifest is empty or contains duplicates.'
 }
+$prebuilt = 'src/GDCompanionExt/GDCompanionExt.dll', 'src/GrimDawnWineHelper/GrimDawnWineHelper.exe'   # committed binaries for the Linux package: a source release carries their source, not them
 $files = foreach ($relative in $manifest) {
-    if ($relative -match '^docs[\\/]' -and $relative -notin 'docs/user-guide.md','docs/developer-guide.md') {
+    if ($relative -in $prebuilt) { continue }
+    if ($relative -match '^docs[\\/]' -and $relative -notin 'docs/user-guide.md','docs/developer-guide.md','docs/windows-compatibility.md') {
         throw "Only current public guides belong in source releases: $relative"
     }
     if ([IO.Path]::IsPathRooted($relative) -or $relative -match '(^|[\\/])\.\.([\\/]|$)' -or

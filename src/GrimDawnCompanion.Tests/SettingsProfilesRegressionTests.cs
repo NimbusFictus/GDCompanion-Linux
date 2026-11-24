@@ -89,6 +89,16 @@ internal static class SettingsProfilesRegressionTests
         var tmpProfiles = Path.Combine(Path.GetTempPath(), "gdc-test-null-" + Guid.NewGuid().ToString("N") + ".json");
         try { File.WriteAllText(tmpProfiles, "[null]"); var refused = false; try { SpawnProfileStore.Import(tmpProfiles); } catch (InvalidDataException) { refused = true; } require(refused, "spawn profiles: an import file with an empty entry is refused instead of crashing"); }
         finally { File.Delete(tmpProfiles); }
+        // audit round 5: a prefix like {} has a null record path; it must read as "no prefix", not crash the import
+        var tmpHollow = Path.Combine(Path.GetTempPath(), "gdc-test-hollow-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(tmpHollow, "[{\"Name\":\"a\",\"Entries\":[{\"RecordPath\":\"records/x.dbr\",\"Name\":\"x\",\"Prefix\":{},\"Suffix\":null,\"Quantity\":1}]},{\"Name\":\"b\",\"Entries\":null}]");
+            var hollow = SpawnProfileStore.Import(tmpHollow);
+            require(hollow.Count == 2 && hollow[0].Entries.Count == 1 && !hollow[0].Entries[0].HasAffixes && hollow[0].Entries[0].Display.Contains("x") && hollow[1].Entries.Count == 0,
+                "spawn profiles: a hollow prefix, a null suffix and null entries import as plain entries instead of crashing");
+        }
+        finally { File.Delete(tmpHollow); }
         var module = File.ReadAllText(Path.Combine(root, "src", "GDCompanionExt", "GDCompanionExt.cpp"));
         require(module.Contains("snprintf(b, MAX_PATH + 96, \"Z:\\\\tmp\\\\%s\", file)") && module.Contains("const bool isMiniWidget = camera == 1 && m[0x161] == 1") && module.Contains("static std::atomic<int> g_pinCount{0}") && module.Contains("!(size >= 0.5f && size <= 4.f)"),
             "module source: the Wine temp path, the minimap recognised by flag, atomic pin counts and finite checks stay in");

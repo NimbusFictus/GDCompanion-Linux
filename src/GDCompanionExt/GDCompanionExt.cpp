@@ -216,6 +216,7 @@ static const char* TargetLabel(int i) { return i < kRollCount ? kRollTargets[i].
 static unsigned char* g_rollAddress[kTotal];
 static unsigned char g_patch[kTotal][8];   // the bytes we wrote (or tried to write) at each target: a restore only touches a target that still holds exactly these
 static bool g_rollsOn = false;
+static bool g_rollsPartial = false;   // a patch failed half way and its undo failed too: the jumps are live although not all targets are patched
 
 // Every patched function jumps to a small trampoline (allocated within +-2 GB of Game.dll so a 5-byte jump reaches it), which loads the address of our counting thunk
 // into rax and jumps there; the thunk counts the call and forwards to the game's own maximum function (same registers: this, one float).
@@ -354,6 +355,7 @@ static bool WriteAll(unsigned char* const* where, const unsigned char (*bytes)[8
 static const char* SetRolls(bool on, char* detail, size_t detailSize)
 {
     detail[0] = 0;
+    if (on && g_rollsOn && g_rollsPartial) { std::snprintf(detail, detailSize, "a failed patch is still partly in the game; switch off first (restore pending), module stays loaded"); return "PATCH_FAILED_PARTIAL"; }   // not "already on": only part of the functions are patched
     if (on == g_rollsOn) return nullptr;
     if (!on)
     {
@@ -371,7 +373,7 @@ static const char* SetRolls(bool on, char* detail, size_t detailSize)
         int written = 0;
         if (n && !WriteAll(w, b, n, &written)) { std::snprintf(detail, detailSize, "could not restore (%d of %d)", written, n); return "RESTORE_FAILED"; }
         for (int i = 0; i < kTotal; ++i) g_rollAddress[i] = nullptr;
-        g_rollsOn = false; Log("perfect rolls OFF");
+        g_rollsOn = false; g_rollsPartial = false; Log("perfect rolls OFF");
         return nullptr;
     }
     HMODULE game = GetModuleHandleA("Game.dll");
@@ -425,7 +427,7 @@ static const char* SetRolls(bool on, char* detail, size_t detailSize)
         if (done && !WriteAll(add, orig, done, &undone))
         {   // jumps stay live: remember them so ROLLS 0 / SHUTDOWN retry the restore and the trampolines are never freed under them
             for (int i = 0; i < done; ++i) g_rollAddress[i] = add[i];
-            g_rollsOn = true;
+            g_rollsOn = true; g_rollsPartial = true;
             std::snprintf(detail, detailSize, "patch failed after %d of %d and the undo failed too; restore pending, module stays loaded", done, kTotal);
             return "PATCH_FAILED_PARTIAL";
         }
@@ -2234,8 +2236,16 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
         float shown[4] = { op[0], op[1], op[2], obsColor[3] }; if (r.kind == 16 && shown[3] < 0.9f) shown[3] = 0.9f;   // set piece squares are drawn strong
         const float xs[4] = { r.x0, r.x1, r.x1, r.x0 }, zs[4] = { r.z0, r.z0, r.z1, r.z1 };
         const float cx0 = (r.x0 + r.x1) * 0.5f - cx, cz0 = (r.z0 + r.z1) * 0.5f - cz;
-        if (cx0 * cx0 + cz0 * cz0 > r2) continue;
-        { const float bx = sx + ex[0] * cx0 + ez[0] * cz0, by = sy + ex[1] * cx0 + ez[1] * cz0; if (bx < -100.f || by < -100.f || bx > W + 100.f || by > H + 100.f) continue; }   // off screen: no lines
+        { const float hx = (r.x1 - r.x0) * 0.5f, hz = (r.z1 - r.z0) * 0.5f; const float reach = __builtin_sqrtf(r2) + __builtin_sqrtf(hx * hx + hz * hz); if (cx0 * cx0 + cz0 * cz0 > reach * reach) continue; }   // the whole box counts, not only its centre: a large box half inside the circle keeps its lines
+        {   // off screen only when ALL four corners lie beyond the same screen edge
+            bool left = true, right = true, top = true, bottom = true;
+            for (int c = 0; c < 4; ++c)
+            {
+                const float qx = xs[c] - cx, qz = zs[c] - cz, px = sx + ex[0] * qx + ez[0] * qz, py = sy + ex[1] * qx + ez[1] * qz;
+                left = left && px < -100.f; right = right && px > W + 100.f; top = top && py < -100.f; bottom = bottom && py > H + 100.f;
+            }
+            if (left || right || top || bottom) continue;
+        }
         for (int c = 0; c < 4; ++c)
         {
             const int d = (c + 1) & 3;
@@ -2434,6 +2444,15 @@ static void PinFrameTick()
 }
 
 // called every ~50 ms from the server loop
+/// <summary>True when the active window belongs to this process (or the system cannot tell: no foreground window, as under some Wayland setups).</summary>
+static bool GameHasFocus()
+{
+    HWND foreground = GetForegroundWindow();
+    if (!foreground) return true;
+    DWORD pid = 0; GetWindowThreadProcessId(foreground, &pid);
+    return pid == 0 || pid == GetCurrentProcessId();
+}
+
 static void HoverTick()
 {
     ForceTick();
@@ -2442,11 +2461,12 @@ static void HoverTick()
     if (g_miniKeyOn.load(std::memory_order_relaxed))
     {
         static bool nDown = false;
-        const bool n = (GetAsyncKeyState('N') & 0x8000) != 0;
+        const bool n = (GetAsyncKeyState('N') & 0x8000) != 0 && GameHasFocus();   // only while the game window is the active one (chat in another window or program must not switch the map)
         if (n && !nDown) { const int top = g_outlineEnabled.load() ? 3 : 2; const int next = g_miniMode.load() % top + 1; g_miniMode.store(next); Log("minimap mode %d (key N)", next); }
         nDown = n;
     }
-    const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+    // the research recorder is a developer tool: it needs Ctrl+Shift+F8 in the game window, a plain F8 (a key players use for other things) must not start it
+    const bool down = (GetAsyncKeyState(VK_F8) & 0x8000) != 0 && (GetAsyncKeyState(VK_CONTROL) & 0x8000) != 0 && (GetAsyncKeyState(VK_SHIFT) & 0x8000) != 0 && GameHasFocus();
     if (down && !g_recKeyDown && !g_recActive)
     {
         if (RecStart()) { g_recActive = true; g_recStart = g_recLast = GetTickCount64(); Beep(880, 150); }

@@ -387,17 +387,19 @@ public sealed partial class GameBridgeClient
     }
 
     /// <summary>The In-Game Radar's markers (quest objectives, points of interest) for the outline map: world position, kind 12 (quest) or 13 (point of interest, or 8, 10, 11 for shrines, lore notes and rift gates) and a name. An empty list removes them.</summary>
-    public async Task SetMapRadarPinsAsync(string appDirectory, IEnumerable<(float X, float Z, int Kind, string? Name)> pins, CancellationToken cancellationToken = default, bool loadIfNeeded = true)
+    /// <returns>False only when loadIfNeeded is false and the module did not answer (nothing was sent).</returns>
+    public async Task<bool> SetMapRadarPinsAsync(string appDirectory, IEnumerable<(float X, float Z, int Kind, string? Name)> pins, CancellationToken cancellationToken = default, bool loadIfNeeded = true)
     {
         string ping;
         if (loadIfNeeded) ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
-        else { var answer0 = await ExtPingAsync(cancellationToken); if (answer0 is null) return; ping = answer0; }   // a clear must never load the module (it may be on its way out)
+        else { var answer0 = await ExtPingAsync(cancellationToken); if (answer0 is null) return false; ping = answer0; }   // a clear must never load the module (it may be on its way out)
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
         var list = pins.Take(600).ToList();
         var body = new StringBuilder();
         foreach (var p in list) body.Append(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{p.X:0.##},{p.Z:0.##},{p.Kind},{CleanPinName(p.Name)};"));
         var answer = await ExtCommandAsync($"MAPRADAR {list.Count} " + body, cancellationToken);
         if (!answer.StartsWith("OK MAPRADAR", StringComparison.Ordinal)) throw new InvalidOperationException(answer);
+        return true;
     }
 
     /// <summary>Printable ASCII only, no ';' or ',' (the separators of the line), at most 39 characters.</summary>

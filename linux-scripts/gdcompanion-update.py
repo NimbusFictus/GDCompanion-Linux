@@ -130,7 +130,7 @@ def clamp_seq(v):
 
 class Package:
     def __init__(self, path, data=None, sidecar=None, sums=None):
-        self.path = path; self.name = os.path.basename(path); self.problem = None; self.notes = []; self.files = {}; self.seqs = {}; self.id = safe_id(self.name); self.inner = []; self.virtual = data is not None
+        self.path = path; self.name = os.path.basename(path); self.problem = None; self.notes = []; self.files = {}; self.seqs = {}; self.id = safe_id(self.name); self.inner = []; self.unpacked = 0; self.virtual = data is not None
         try:
             if data is None:
                 if os.path.getsize(path) > TOTAL_CAP: raise ValueError("file larger than 256 MB")
@@ -166,6 +166,7 @@ class Package:
             if i.file_size > MEMBER_CAP: raise ValueError(f"a file inside is larger than 64 MB ({i.filename!r})")
             total += i.file_size
             if total > TOTAL_CAP: raise ValueError("unpacked contents larger than 256 MB")
+        self.unpacked = total
         if z.testzip() is not None: raise zipfile.BadZipFile("damaged zip")
         seq = 0; meta_seen = False
         for i in infos:
@@ -192,6 +193,7 @@ class Package:
             if member.size > MEMBER_CAP: raise ValueError(f"a file inside is larger than 64 MB ({member.name!r})")
             total += member.size
             if total > TOTAL_CAP: raise ValueError("unpacked contents larger than 256 MB")
+            self.unpacked = total
             base = os.path.basename(member.name)
             if self._watch(base): self._take(member.name, base, t.extractfile(member).read())
             if base == "RELEASE" and ok_path(member.name):
@@ -386,14 +388,16 @@ def main():
             merged = parse_sums(inner["SHA256SUMS"].decode("utf-8", "replace")) if "SHA256SUMS" in inner else {}
             merged.update(sums or {})   # the list next to the bundle wins: a bundle must not vouch for itself
             use_sums = merged if (sums is not None or "SHA256SUMS" in inner) else None
-            found = []; raw = {}
+            found = []; raw = {}; budget = 0   # one memory budget for the whole bundle: every inner package is held unpacked
             for orig, blob in b.inner:
                 if not orig.lower().endswith((".zip", ".tar.gz", ".tgz")): continue
+                if budget + len(blob) > TOTAL_CAP: print(f"  PROBLEM: {orig}: the bundle holds more than {TOTAL_CAP >> 20} MB of packages, the rest is not read"); break
                 base = re.sub(r"[^A-Za-z0-9._+-]", "_", orig)[:128]
                 if os.path.exists(os.path.join(updates, base)) or os.path.exists(os.path.join(applied_dir, base)) or base in raw: continue
                 side = inner.get(orig + ".sha256")
                 raw[base] = (blob, side)
                 found.append(Package(os.path.join(updates, base), data=blob, sidecar=side.decode("utf-8", "replace") if side is not None else None, sums=use_sums))
+                budget += len(blob) + found[-1].unpacked
             if a.apply:
                 os.makedirs(applied_dir, exist_ok=True)
                 for p in found:

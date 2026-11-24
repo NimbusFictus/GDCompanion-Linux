@@ -274,6 +274,8 @@ public sealed partial class CatalogService
 
             // Set WINEPREFIX to Grim Dawn's compatdata
             var winePrefix = steamapps.Select(a => Path.Combine(a, "compatdata", "219990", "pfx")).FirstOrDefault(Directory.Exists);
+            // the system wine is another version than the one the game's prefix was made with: it would upgrade that prefix. ArchiveTool needs no game files from the prefix, so it gets a prefix of its own.
+            if (wineBin == "wine") winePrefix = Path.Combine(CompanionDataPaths.DirectoryPath, "wine-archivetool");
             if (winePrefix is not null)
             {
                 start.EnvironmentVariables["WINEPREFIX"] = winePrefix;
@@ -293,27 +295,36 @@ public sealed partial class CatalogService
         start.ArgumentList.Add(wineOutputDir);
         using var process = new Process { StartInfo = start };
         process.Start();
+        // a Wine that hangs (wineserver mismatch, a dialog nobody sees) must not keep the app busy for the whole session
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(TimeSpan.FromMinutes(30));
+        var ct = limit.Token;
         try
         {
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
-        var maximumObserved = 0;
-        var lastReported = 0;
-        while (await process.StandardOutput.ReadLineAsync(cancellationToken) is { } line)
-        {
-            var match = ArchiveProgressRegex().Match(line);
-            if (match.Success && int.TryParse(match.Groups[1].Value, out var current) && int.TryParse(match.Groups[2].Value, out var total))
+            var stderrTask = process.StandardError.ReadToEndAsync(ct);
+            var maximumObserved = 0;
+            var lastReported = 0;
+            while (await process.StandardOutput.ReadLineAsync(ct) is { } line)
             {
-                maximumObserved = Math.Max(maximumObserved, current);
-                if (maximumObserved == total || maximumObserved - lastReported >= 100)
+                var match = ArchiveProgressRegex().Match(line);
+                if (match.Success && int.TryParse(match.Groups[1].Value, out var current) && int.TryParse(match.Groups[2].Value, out var total))
                 {
-                    lastReported = maximumObserved;
-                    progress?.Report(new($"Extracting {archive.DisplayName}", maximumObserved, total, $"Database {archiveIndex + 1} of {archiveCount}"));
+                    maximumObserved = Math.Max(maximumObserved, current);
+                    if (maximumObserved == total || maximumObserved - lastReported >= 100)
+                    {
+                        lastReported = maximumObserved;
+                        progress?.Report(new($"Extracting {archive.DisplayName}", maximumObserved, total, $"Database {archiveIndex + 1} of {archiveCount}"));
+                    }
                 }
             }
+            await process.WaitForExitAsync(ct);
+            var stderr = await stderrTask;
+            if (process.ExitCode != 0) throw new InvalidOperationException($"ArchiveTool failed for {archive.DisplayName} (exit {process.ExitCode}). {stderr}".Trim());
         }
-        await process.WaitForExitAsync(cancellationToken);
-        var stderr = await stderrTask;
-        if (process.ExitCode != 0) throw new InvalidOperationException($"ArchiveTool failed for {archive.DisplayName} (exit {process.ExitCode}). {stderr}".Trim());
+        catch (OperationCanceledException) when (limit.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+        {   // only the 30 minute limit ran out, nobody cancelled
+            try { if (!process.HasExited) process.Kill(true); } catch (Exception) { }
+            throw new TimeoutException($"ArchiveTool did not finish within 30 minutes for {archive.DisplayName}. Check that Wine/Proton runs (start Grim Dawn once), then try again.");
         }
         catch
         {   // a cancelled or failed rebuild must not leave ArchiveTool writing into a folder that is about to be deleted

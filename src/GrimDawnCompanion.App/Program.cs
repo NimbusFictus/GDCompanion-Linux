@@ -68,16 +68,15 @@ class Program
             return;
         }
         // a second copy would overwrite the settings of the first (each writes the whole file) and could load the game module twice
-        FileStream? instanceLock = null; var lockExisted = false;
+        FileStream? instanceLock = null;
         if (Environment.GetEnvironmentVariable("GDC_ALLOW_SECOND_INSTANCE") != "1")
         {
             try
             {
                 Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
-                lockExisted = File.Exists(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"));
                 instanceLock = new FileStream(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);   // held until the process ends; the system lets go of it when the app dies
             }
-            catch (IOException) when (!lockExisted) { /* the folder or the file cannot be created (disk full, read-only): that is not a second copy, do not block the start */ }
+            catch (IOException) when (!LockFileOpenable()) { /* the folder or file cannot be opened at all (disk full, read-only): that is not a second copy, do not block the start */ }
             catch (IOException)
             {
                 var message = "GDCompanion is already running (a second copy would overwrite its settings and could load the game module twice). Close the other window first, or start with GDC_ALLOW_SECOND_INSTANCE=1.";
@@ -89,6 +88,13 @@ class Program
         }
         try { BuildAvaloniaApp().StartWithClassicDesktopLifetime(args); }
         finally { instanceLock?.Dispose(); }
+    }
+
+    /// <summary>True when the lock file can be opened for sharing: then the exclusive open failed because another copy holds it. False when it cannot be opened at all (read-only folder, disk full).</summary>
+    private static bool LockFileOpenable()
+    {
+        try { using var probe = new FileStream(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite); return true; }
+        catch (Exception) { return false; }
     }
 
     /// <summary>Command line: GDCompanion --dump-collectibles [file]  writes the placements of devotion shrines, one-shot chests and lore notes with their entity ids (no window, changes nothing).</summary>

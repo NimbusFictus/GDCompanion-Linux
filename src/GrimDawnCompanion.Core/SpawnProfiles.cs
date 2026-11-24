@@ -25,13 +25,31 @@ public static class SpawnProfileStore
     private static string PathName => Path.Combine(CompanionDataPaths.DirectoryPath, "spawn-profiles.json");
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
+    /// <summary>A file from an older build or edited by hand can hold nulls where the code expects values (a profile without entries, an entry without a prefix, a prefix without a record path). Everything is brought into a usable shape; entries without a record path are dropped.</summary>
+    private static AffixChoice FixChoice(AffixChoice? choice) =>
+        choice is null || choice.RecordPath is null ? AffixChoice.None : choice with { Proof = choice.Proof ?? "", Name = choice.Name ?? "", Classification = choice.Classification ?? "" };
+
+    private static List<SpawnProfile> Normalise(List<SpawnProfile>? profiles)
+    {
+        var result = new List<SpawnProfile>();
+        foreach (var profile in profiles ?? [])
+        {
+            if (profile is null) continue;
+            profile.Name ??= "";
+            profile.Entries = (profile.Entries ?? []).Where(e => e is not null && e.RecordPath is not null)
+                .Select(e => e with { Name = e.Name ?? "", Prefix = FixChoice(e.Prefix), Suffix = FixChoice(e.Suffix) }).ToList();
+            result.Add(profile);
+        }
+        return result;
+    }
+
     public static List<SpawnProfile> Load()
     {
         try
         {
-            if (File.Exists(PathName)) return JsonSerializer.Deserialize<List<SpawnProfile>>(File.ReadAllText(PathName), Options) ?? [];
+            if (File.Exists(PathName)) return Normalise(JsonSerializer.Deserialize<List<SpawnProfile>>(File.ReadAllText(PathName), Options));
         }
-        catch (Exception ex) when (ex is IOException or JsonException)
+        catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             // keep the unreadable file for inspection instead of overwriting it silently
             try { File.Copy(PathName, PathName + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); } catch (IOException) { }
@@ -70,7 +88,7 @@ public static class SpawnProfileStore
                 ? JsonSerializer.Deserialize<List<SpawnProfile>>(text, Options)
                 : JsonSerializer.Deserialize<ExportFile>(text, Options)?.Profiles;
         }
-        catch (Exception ex) when (ex is JsonException or IOException) { throw new InvalidDataException("This is not a readable spawn profile file (" + ex.Message + ")."); }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { throw new InvalidDataException("This is not a readable spawn profile file (" + ex.Message + ")."); }
         if (profiles is null || profiles.Count == 0) throw new InvalidDataException("The file contains no profiles.");
         if (profiles.Count > 200) throw new InvalidDataException("The file contains more than 200 profiles.");
         if (profiles.Any(p => p is null)) throw new InvalidDataException("The file contains an empty profile entry.");
@@ -85,7 +103,7 @@ public static class SpawnProfileStore
                 var entry = profile.Entries[i];
                 if (entry is null || entry.RecordPath is null || !entry.RecordPath.StartsWith("records/", StringComparison.OrdinalIgnoreCase) || entry.RecordPath.Length > 300 || entry.RecordPath.Any(char.IsControl))
                     throw new InvalidDataException($"The profile '{profile.Name}' has an entry without a valid record path (entry {i + 1}).");
-                var prefix = entry.Prefix ?? AffixChoice.None; var suffix = entry.Suffix ?? AffixChoice.None;
+                var prefix = FixChoice(entry.Prefix); var suffix = FixChoice(entry.Suffix);   // a prefix like {} has a null record path: it counts as none
                 var affixed = prefix.RecordPath.Length > 0 || suffix.RecordPath.Length > 0;
                 if (entry.Quantity < 1 || entry.Quantity > (affixed ? 100 : 1000)) throw new InvalidDataException($"The profile '{profile.Name}': quantity of entry {i + 1} is outside the allowed range.");
                 profile.Entries[i] = entry with { Name = Clean(entry.Name ?? "", 120), Prefix = prefix, Suffix = suffix };
