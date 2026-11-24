@@ -25,4 +25,4 @@ T=/tmp/gdc-export-quests; rm -rf "$T"; mkdir -p "$T"
 ( cd "$GAME" && find . \( -iname 'Quests.arc' -o -iname 'Scripts.arc' \) -not -ipath './mods/*' | while IFS= read -r f; do mkdir -p "$T/$(dirname "$f")"; cp "$f" "$T/$f"; echo "copied $f ($(du -h "$f" | cut -f1))"; done )
 ( cd "$GAME" && find . -iname '*.arc' -not -ipath './mods/*' -exec ls -l {} \; | awk '{print $5, $9}' ) > "$T/arc-list.txt"
 tar -C "$T" -czf "$HERE/gd-quests.tar.gz" .
-echo; echo "Done. Upload this file from $HERE:"; ls -la "$HERE/gd-quests.tar.gz"
+echo; echo "Done. Attach this file to a bug report; it is in $HERE:"; ls -la "$HERE/gd-quests.tar.gz"

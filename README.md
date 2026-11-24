@@ -1,6 +1,7 @@
 # GDCompanion
 
-> **Linux fork.** This is the Linux (Steam / Proton) port of GDCompanion 2.3.94 by BunniBranch, under the same GPL-3.0 license.
+> **GDCompanion Linux (GDCL)**, based on GDCompanion 2.3.94 (Windows) by BunniBranch, under the same GPL-3.0 license.
+> The port was written by Claude (an AI model by Anthropic) with ideas, direction and testing by Nimbus; see [AUTHORS.md](AUTHORS.md) and [CHANGELOG.md](CHANGELOG.md).
 > The package you install is described in `linux-scripts/README-LINUX-standalone.txt` (it ships inside every package as `README-LINUX.txt`).
 > The app uses Avalonia instead of WPF, and a small Wine helper (`GrimDawnWineHelper.exe`) loads the bridge into the game and relays it to the app.
 > Sections marked **(Windows original)** describe the upstream Windows app and are kept for reference; they do not apply to the Linux package.
@@ -14,8 +15,9 @@ and character tools into one desktop app. It builds its catalogs from your own
 installed game, so the available items and data come from the content you have.
 No game files or extracted catalogs are included in the download.
 
-This is an unofficial community project by BunniBranch; the Linux fork is a
-separate port of it. Neither is affiliated with or endorsed by Crate Entertainment.
+GDCompanion is an unofficial community project by BunniBranch; GDCL is a separate
+port of it and not endorsed by BunniBranch unless stated. Neither is affiliated with or endorsed by
+Crate Entertainment.
 
 ## What you can do
 

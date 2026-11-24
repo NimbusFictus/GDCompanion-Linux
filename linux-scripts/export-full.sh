@@ -1,12 +1,14 @@
 #!/bin/bash
-# One command: collects the COMPLETE game data (items, affixes, skills, pets, monsters, loot tables, quests, text) and a save, to build databases and checklists in the companion.
-#   bash export-full.sh
+# One command: collects the COMPLETE game data (items, affixes, skills, pets, monsters, loot tables, quests, text), to build databases and checklists in the companion.
+#   bash export-full.sh              (game data only)
+#   bash export-full.sh --with-save  (also the save folder of the most recently played character: only when the maintainers ask for one, it contains your character)
 # Creates in the current folder:
 #   gd-records.tar.gz       all game records (DBR) of the base game and every expansion, noise and zero values removed (tens of MB)
-#   gd-text-and-save.tar.gz the text archives (Text_EN.arc of base game and expansions) and the save folder of the most recently played character (a few MB)
+#   gd-text-and-save.tar.gz the text archives (Text_EN.arc of base game and expansions), and with --with-save the save folder of the most recently played character (a few MB)
 #   catalog.json            the companion's catalog (if it exists)
 # Attach the files to a bug report on the project's issue tracker. Takes 5-10 minutes (the game databases are unpacked through Wine). Needs python3.
 set -u
+WITH_SAVE=0; [ "${1:-}" = "--with-save" ] && WITH_SAVE=1
 cd "$(dirname "$(readlink -f "$0")")"
 HERE="$(pwd)"
 STEAMS=("$HOME/.local/share/Steam" "$HOME/.steam/steam")
@@ -58,16 +60,16 @@ for root, _, files in os.walk(out):
 print(f"{n} records kept")
 PY
 tar -C "$RED" -czf "$HERE/gd-records.tar.gz" .
-echo "Collecting the text archives and the newest save ..."
+echo "Collecting the text archives$([ "$WITH_SAVE" = 1 ] && echo " and the newest save") ..."
 TXT=/tmp/gdc-export-full-text; rm -rf "$TXT"; mkdir -p "$TXT/text" "$TXT/save"
 ( cd "$GAME" && find . -iname 'Text_EN.arc' -not -ipath './mods/*' | while IFS= read -r t; do mkdir -p "$TXT/text/$(dirname "$t")"; cp "$t" "$TXT/text/$t"; done )
 NEWEST=""; BEST=0
-for root in "$HOME"/.local/share/Steam/userdata/*/219990/remote/save "$HOME"/.steam/steam/userdata/*/219990/remote/save "$PFX"/drive_c/users/*/Documents/"My Games"/"Grim Dawn"/save; do
+[ "$WITH_SAVE" = 1 ] && for root in "$HOME"/.local/share/Steam/userdata/*/219990/remote/save "$HOME"/.steam/steam/userdata/*/219990/remote/save "$PFX"/drive_c/users/*/Documents/"My Games"/"Grim Dawn"/save; do
   for p in "$root"/main/_* "$root"/user/_*; do
     [ -f "$p/player.gdc" ] || continue
     t=$(stat -c %Y "$p/player.gdc"); [ "$t" -gt "$BEST" ] && { BEST=$t; NEWEST="$p"; }
   done
 done
-if [ -n "$NEWEST" ]; then cp -a "$NEWEST" "$TXT/save/"; echo "   save folder: $(basename "$NEWEST")"; else echo "   no save folder found (fine, the records are the main part)"; fi
+if [ "$WITH_SAVE" != 1 ]; then echo "   no save included (add --with-save only if the maintainers ask for one)"; elif [ -n "$NEWEST" ]; then cp -a "$NEWEST" "$TXT/save/"; echo "   save folder: $(basename "$NEWEST")"; else echo "   no save folder found (fine, the records are the main part)"; fi
 tar -C "$TXT" -czf "$HERE/gd-text-and-save.tar.gz" .
 echo; echo "Done. Attach these files to a bug report; they are in $HERE:"; ls -la "$HERE/gd-records.tar.gz" "$HERE/gd-text-and-save.tar.gz" "$HERE/catalog.json" 2>/dev/null

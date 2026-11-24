@@ -77,4 +77,4 @@ for tag, root in layers():
 msg = 'proxy records seen: %d, with monster or proxy references kept: %d' % (n, kept)
 open(os.path.join(dest, 'summary.txt'), 'w').write(msg + '\n'); print(msg)
 PY
-cd "$OUT/pack" && tar -czf "$HERE/proxies-export.tar.gz" . && echo && echo "Done. Upload this file from $HERE:" && ls -la "$HERE/proxies-export.tar.gz"
+cd "$OUT/pack" && tar -czf "$HERE/proxies-export.tar.gz" . && echo && echo "Done. Attach this file to a bug report; it is in $HERE:" && ls -la "$HERE/proxies-export.tar.gz"

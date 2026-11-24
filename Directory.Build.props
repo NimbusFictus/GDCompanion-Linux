@@ -1,8 +1,8 @@
 <Project>
   <PropertyGroup>
-    <Authors>BunniBranch</Authors>
-    <Company>BunniBranch</Company>
-    <Copyright>Copyright (C) 2026 BunniBranch and contributors</Copyright>
+    <Authors>GDCL authors (see AUTHORS.md); original GDCompanion by BunniBranch</Authors>
+    <Company></Company>
+    <Copyright>Copyright (C) 2026 BunniBranch and contributors; modifications (GDCL) see COPYRIGHT.md</Copyright>
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)' == 'Release'">

@@ -126,4 +126,4 @@ for m in mdirs:
 open(os.path.join(dest, 'summary.txt'), 'w').write('\n'.join(summary) + '\n')
 print('\n'.join(summary))
 PY
-cd "$OUT/pack" && tar -czf "$HERE/campaign-export.tar.gz" . && echo && echo "Done. Upload this file from $HERE:" && ls -la "$HERE/campaign-export.tar.gz"
+cd "$OUT/pack" && tar -czf "$HERE/campaign-export.tar.gz" . && echo && echo "Done. Attach this file to a bug report; it is in $HERE:" && ls -la "$HERE/campaign-export.tar.gz"

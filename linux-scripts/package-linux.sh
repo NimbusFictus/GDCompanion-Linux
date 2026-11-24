@@ -22,7 +22,7 @@ if [ ! -f "$EXT_SRC/GDCompanionExt.dll" ]; then
 fi
 cp "$HELPER_SRC/GrimDawnWineHelper.exe" "$STAGE/"; cp "$BRIDGE" "$STAGE/GrimDawnBridge.dll"; cp "$EXT_SRC/GDCompanionExt.dll" "$STAGE/"; mkdir -p "$STAGE/ext-source"; cp "$EXT_SRC/GDCompanionExt.cpp" "$EXT_SRC/build.sh" "$STAGE/ext-source/"
 for f in gdcompanion.sh install-launcher.sh uninstall-launcher.sh gdcompanion-update.py dump-exe.py export-catalog.sh export-campaign.sh dump-dbr.sh; do cp "$ROOT/linux-scripts/$f" "$STAGE/"; done
-cp "$ROOT/linux-scripts/README-LINUX-standalone.txt" "$STAGE/README-LINUX.txt"; cp "$ROOT/docs/user-guide.md" "$STAGE/user-guide.md"; cp "$ROOT/linux-scripts/patch-bridge-build-20261113.py" "$STAGE/"
+cp "$ROOT/CHANGELOG.md" "$ROOT/AUTHORS.md" "$STAGE/"; cp "$ROOT/linux-scripts/README-LINUX-standalone.txt" "$STAGE/README-LINUX.txt"; cp "$ROOT/docs/user-guide.md" "$STAGE/user-guide.md"; cp "$ROOT/linux-scripts/patch-bridge-build-20261113.py" "$STAGE/"
 chmod +x "$STAGE"/*.sh "$STAGE"/*.py "$STAGE/GDCompanion"
 mkdir -p "$STAGE/helper-source"; cp "$HELPER_SRC/GrimDawnWineHelper.cpp" "$HELPER_SRC/build.sh" "$STAGE/helper-source/"
 echo "$LABEL" > "$STAGE/VERSION"
@@ -30,4 +30,6 @@ echo "{\"id\": \"test$APPSEQ\", \"app\": $APPSEQ, \"bridge\": $BRIDGESEQ}" > "$S
 mkdir -p "$STAGE/updates"; cp "$ROOT/linux-scripts/README-updates.txt" "$STAGE/updates/README.txt"
 (cd "$STAGE" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
 (cd "$(dirname "$STAGE")" && tar -czf "$OUT/$NAME.tar.gz" "$NAME")
+# corresponding source (GPLv3 section 6): the sources of THIS commit next to the binaries
+if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then git -C "$ROOT" archive --format=zip --prefix="$NAME-source/" -o "$OUT/$NAME-source.zip" HEAD; ls -l "$OUT/$NAME-source.zip"; fi
 ls -l "$OUT/$NAME.tar.gz"; (cd "$OUT" && sha256sum "$NAME.tar.gz")

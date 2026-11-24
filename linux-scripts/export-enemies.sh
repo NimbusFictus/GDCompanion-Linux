@@ -78,4 +78,4 @@ for tag, root in layers():
 open(os.path.join(dest, 'summary.txt'), 'w').write('monster records seen: %d, with loot references kept: %d\n' % (n, kept))
 print('monster records seen: %d, with loot references kept: %d' % (n, kept))
 PY
-cd "$OUT/pack" && tar -czf "$HERE/enemies-export.tar.gz" . && echo && echo "Done. Upload this file from $HERE:" && ls -la "$HERE/enemies-export.tar.gz"
+cd "$OUT/pack" && tar -czf "$HERE/enemies-export.tar.gz" . && echo && echo "Done. Attach this file to a bug report; it is in $HERE:" && ls -la "$HERE/enemies-export.tar.gz"

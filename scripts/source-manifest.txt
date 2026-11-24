@@ -235,3 +235,4 @@ linux-scripts/patch-bridge-build-20261113.py
 linux-scripts/test-updater.sh
 linux-scripts/uninstall-launcher.sh
 CHANGELOG.md
+AUTHORS.md

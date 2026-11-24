@@ -29,6 +29,37 @@ license and author list are included with its source at:
 
 The portable build also includes the license as `MINHOOK-LICENSE.txt`.
 
+## Linux fork (GDCL): components of the Avalonia build
+
+The Linux package (GDCompanion Linux, GDCL) replaces the Windows UI with Avalonia and ships its own .NET
+runtime. These components are licensed under the MIT license, separately from the application's GPLv3 license:
+
+- **Avalonia** (Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Themes.Simple, Avalonia.Controls.DataGrid,
+  Avalonia.Markup.Xaml.Loader and the packages they bring): Copyright 2013-2026 The AvaloniaUI Project.
+  <https://github.com/AvaloniaUI/Avalonia>
+- **SkiaSharp** (with the native Skia library, which has its own BSD-style notices in the NuGet package file
+  `THIRD-PARTY-NOTICES.txt`): Copyright (c) Microsoft Corporation. <https://github.com/mono/SkiaSharp>
+- **HarfBuzzSharp** (with the native HarfBuzz text shaper): Copyright (c) Microsoft Corporation.
+  <https://github.com/mono/SkiaSharp>
+- **.NET runtime and libraries** (the self-contained package contains them): Copyright (c) .NET Foundation and
+  Contributors. <https://github.com/dotnet/runtime>
+
+MIT license text, valid for each of the four items above with its own copyright line:
+
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+> documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+> the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+> to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+> the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+> THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+> AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+> CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+> DEALINGS IN THE SOFTWARE.
+
 The ARC v3 reader was independently implemented from the published container
 layout and uses an in-project read-only LZ4 block decoder; it carries no runtime
 third-party dependency.

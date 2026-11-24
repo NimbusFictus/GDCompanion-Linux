@@ -7,8 +7,9 @@
     <AssemblyName>GDCompanion</AssemblyName>
     <Version>2.3.94</Version>
     <Product>GDCompanion</Product>
-    <Authors>BunniBranch</Authors>
-    <Company>BunniBranch</Company>
+    <Authors>GDCL authors (see AUTHORS.md); original GDCompanion by BunniBranch</Authors>
+    <Company></Company>
+    <Description>GDCompanion Linux (GDCL), based on GDCompanion 2.3.94 (Windows) by BunniBranch</Description>
     <ApplicationIcon Condition="Exists('Assets/GrimDawnCompanion.ico')">Assets/GrimDawnCompanion.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
