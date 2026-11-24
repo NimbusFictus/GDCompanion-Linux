@@ -206,3 +206,20 @@ Optional donations go to [BunniBranch on Ko-fi](https://ko-fi.com/bunnibranch).
 The README and user guide contain the support link, and `.github/FUNDING.yml`
 configures the repository's funding option with `ko_fi: bunnibranch`.
 Donations do not change the license or unlock app features.
+
+## Releases and updates (GDCL)
+
+- **Numbering.** Every update has a number N (the old `testN` counter, kept as `seq` in `UPDATE.json`) and a
+  Semantic Version (`1.x.y`, a new function raises x, a fix raises y). The table is in `CHANGELOG.md`; the
+  C# lookup `src/GrimDawnCompanion.Core/UpdateVersions.cs` is generated from it:
+  `python3 scripts/gen-update-versions.py` (`--check` verifies it, the package script refuses a stale file).
+- **Git.** Each release is a commit with the tag `v<version>` (for example `v1.64.0`); the binaries are built from that tag and the
+  source archive of the tag is published next to them.
+- **Update package.** `linux-scripts/package-update.sh <N> [out dir]` builds `GDCL-<version>-update<N>.zip`
+  (app, game module, Wine helper, updater, `UPDATE.json`), its `.sha256` and `latest.json`
+  (`scripts/gen-latest-json.py`: version, update number, tag, checksum, size). The updater installs the zip
+  from its `updates/` folder; the sidebar shows `GDCL <version> · Update <N>` from what the updater recorded.
+- **Full package.** `linux-scripts/package-linux.sh` builds the standalone tar (own runtime inside) and a source zip of the commit.
+- **Order of a release.** Write the CHANGELOG entry and the table row, run the generators, run the tests,
+  commit, tag, build the packages, publish the files together with `latest.json`.
+

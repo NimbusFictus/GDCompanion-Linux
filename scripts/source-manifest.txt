@@ -236,3 +236,7 @@ linux-scripts/test-updater.sh
 linux-scripts/uninstall-launcher.sh
 CHANGELOG.md
 AUTHORS.md
+scripts/gen-update-versions.py
+src/GrimDawnCompanion.Core/UpdateVersions.cs
+scripts/gen-latest-json.py
+linux-scripts/package-update.sh

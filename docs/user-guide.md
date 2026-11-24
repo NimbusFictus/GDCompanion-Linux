@@ -402,6 +402,20 @@ outcome instead of repeatedly retrying. Include app/game versions, expansions,
 mods, status messages, and reproduction steps in an issue. Remove private details
 from logs; do not upload character saves or extracted game data.
 
+## Known problems
+
+- **Rare game crash with the object outline or the outline map (mode 3).** The game module calls game
+  functions from its own thread. When the game frees an object or unloads a map region at exactly that moment,
+  Grim Dawn can close. It has not been observed so far. If it happens to you, please report it with what you were
+  doing (outline on, crossing into another region). The fix (doing the calls in the game's own render thread) is
+  prepared and will follow when it is reported.
+- **Windows.** GDCL is developed and tested on Linux with Steam/Proton. Some parts are still Linux-only
+  (see `docs/windows-compatibility.md`).
+- **The module and relay ports accept connections from the same computer without a password.** They only listen on
+  127.0.0.1; another user on the same machine could talk to them.
+- **A game patch** can move what the module reads. A Grim Dawn update may need a new bridge or module before
+  every function works again; the app says which functions are unavailable.
+
 ## Optional support
 
 If you would like to support development, you can

@@ -1,0 +1,35 @@
+#!/bin/bash
+# Builds the update package (a zip the updater installs) of ONE update from the current source tree, plus latest.json and the checksum.
+#   linux-scripts/package-update.sh <update number> [out dir]
+# The update number is the row of the version table in CHANGELOG.md (Update N = version 1.x.y); it becomes `seq` in UPDATE.json, which is what the updater compares.
+# The zip carries the app files, the game module, the Wine helper (so helper fixes reach existing installs) and the updater itself.
+# Needs: python3, dotnet SDK 8. The module and the helper are the committed binaries (build them first when their source changed: see build.sh in their folders).
+set -euo pipefail
+N="${1:?update number}"; OUT="${2:-$PWD}"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+VERSION="$(python3 - "$ROOT" "$N" <<'PY'
+import re, sys
+for line in open(sys.argv[1] + "/CHANGELOG.md", encoding="utf-8"):
+    m = re.match(r"\|\s*(\d+)\s*\|\s*(\d+\.\d+\.\d+)\s*\|", line)
+    if m and m.group(1) == sys.argv[2]: print(m.group(2)); sys.exit(0)
+sys.exit("update " + sys.argv[2] + " is not in the version table of CHANGELOG.md")
+PY
+)"
+python3 "$ROOT/scripts/gen-update-versions.py" --check || { echo "UpdateVersions.cs does not match CHANGELOG.md: run scripts/gen-update-versions.py and commit" >&2; exit 1; }
+NAME="GDCL-$VERSION-update$N"
+WORK="$(mktemp -d)"; STAGE="$WORK/$NAME"; PUB="$WORK/publish"; mkdir -p "$STAGE" "$PUB" "$OUT"
+dotnet publish "$ROOT/src/GrimDawnCompanion.App" -c Release -r linux-x64 --self-contained true -o "$PUB" >/dev/null
+cp "$PUB/GDCompanion.dll" "$PUB/GrimDawnCompanion.Core.dll" "$STAGE/"
+cp "$ROOT/src/GDCompanionExt/GDCompanionExt.dll" "$ROOT/src/GrimDawnWineHelper/GrimDawnWineHelper.exe" "$ROOT/linux-scripts/gdcompanion-update.py" "$STAGE/"
+printf '{"id": "update%s", "seq": %s, "version": "%s"}\n' "$N" "$N" "$VERSION" > "$STAGE/UPDATE.json"
+{ echo "GDCL $VERSION (Update $N), based on GDCompanion 2.3.94 (Windows) by BunniBranch."; echo; echo "What changed: see CHANGELOG.md (entry for version $VERSION)."; echo "INSTALL  Put this zip into the updates/ folder next to the app and run: python3 gdcompanion-update.py --apply"; echo "         Restart the game and the app afterwards."; } > "$STAGE/README-UPDATE.txt"
+python3 - "$WORK" "$NAME" "$OUT" <<'PY'
+import os, sys, zipfile
+work, name, out = sys.argv[1:4]
+with zipfile.ZipFile(os.path.join(out, name + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
+    for f in sorted(os.listdir(os.path.join(work, name))): z.write(os.path.join(work, name, f), name + "/" + f)
+PY
+(cd "$OUT" && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
+python3 "$ROOT/scripts/gen-latest-json.py" --update "$N" --zip "$OUT/$NAME.zip" --out "$OUT/latest.json"
+rm -rf "$WORK"
+ls -l "$OUT/$NAME.zip" "$OUT/latest.json"

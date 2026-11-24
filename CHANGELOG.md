@@ -7,6 +7,14 @@ GDCompanion Linux (GDCL) is based on GDCompanion 2.3.94 (Windows) by BunniBranch
 - The old counter stays in the package files (`UPDATE.json` field `seq` = the Update number, and the `testN` in older file names), so the updater keeps working across both schemes.
 - Kind: **F** = new function (minor), **P** = fix, hardening, probe or cosmetic (patch).
 
+## Known problems (all versions)
+
+- Rare game crash with the object outline or the outline map (mode 3): the game module calls game functions from its own thread, so a freed object or an unloaded region can be read at the wrong moment. Never observed so far; the fix is prepared and follows when it is reported.
+- Some parts are Linux-only (see `docs/windows-compatibility.md`).
+- The game module and the relay accept connections from the same computer without a password (127.0.0.1 only).
+
+## Version table
+
 | Update | Version | Kind | Date | What it was |
 |---:|:---|:---:|:---|:---|
 | 0 | 1.0.0 | | | Port base: GDCompanion 2.3.94 for Linux (Proton), before Update 1 |
