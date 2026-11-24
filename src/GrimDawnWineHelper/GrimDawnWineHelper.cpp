@@ -80,7 +80,7 @@ static int Status()
     return 0;
 }
 
-static int Inject(const char* dllPathUtf8)
+static int Inject(const char* dllPathUtf8, bool skipLoadedCheck)
 {
     wchar_t dllPath[MAX_PATH];
     if (MultiByteToWideChar(CP_UTF8, 0, dllPathUtf8, -1, dllPath, MAX_PATH) == 0) { std::fprintf(stderr, "bad path\n"); return 1; }
@@ -90,7 +90,7 @@ static int Inject(const char* dllPathUtf8)
     std::printf("Found Grim Dawn.exe (PID %lu)\n", pid);
     {   // the bridge only once: a second LoadLibrary raises its reference count and it can never be unloaded again
         const wchar_t* name = std::wcsrchr(dllPath, L'\\'); name = name ? name + 1 : dllPath; const wchar_t* slash = std::wcsrchr(name, L'/'); if (slash) name = slash + 1;
-        if (_wcsnicmp(name, L"GrimDawnBridge", 14) == 0)
+        if (!skipLoadedCheck && _wcsnicmp(name, L"GrimDawnBridge", 14) == 0)   // skipLoadedCheck: the app read /proc/<pid>/maps itself and knows the bridge is not in the game
         {
             int loaded = BridgeLoaded(pid);
             if (loaded > 0) { std::printf("bridge already loaded, not loading it again\n"); return 10; }
@@ -275,7 +275,7 @@ static int Relay(int port)
 int main(int argc, char** argv)
 {
     if (argc >= 2 && std::strcmp(argv[1], "status") == 0) return Status();
-    if (argc >= 3 && std::strcmp(argv[1], "inject") == 0) return Inject(argv[2]);
+    if (argc >= 3 && std::strcmp(argv[1], "inject") == 0) return Inject(argv[2], argc >= 4 && std::strcmp(argv[3], "nocheck") == 0);
     if (argc >= 3 && std::strcmp(argv[1], "relay") == 0) return Relay(std::atoi(argv[2]));
     std::fprintf(stderr, "usage: GrimDawnWineHelper.exe status | inject <dll> | relay <port>\n");
     return 1;

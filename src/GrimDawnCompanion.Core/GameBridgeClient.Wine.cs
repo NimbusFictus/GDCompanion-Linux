@@ -35,9 +35,12 @@ public sealed partial class GameBridgeClient
             var loadable = $"/tmp/GrimDawnBridge_{target.Pid}.dll";
             PlaceLoadableCopy(bridgeDllPath, loadable, target.Pid);
             var inject = await RunHelperAsync(target, helper, new[] { "inject", "Z:" + loadable.Replace('/', '\\') }, TimeSpan.FromSeconds(25), cancellationToken);
+            // exit 12 = the helper could not read the game's module list and refuses to guess (a second LoadLibrary can never be unloaded). Ask the kernel's own list instead: only when it is readable and does NOT show the bridge, load it with the helper's check switched off.
+            if (inject.ExitCode == 12 && !IsPluginMappedOrUnknown(target.Pid, Path.GetFileName(loadable)))
+                inject = await RunHelperAsync(target, helper, new[] { "inject", "Z:" + loadable.Replace('/', '\\'), "nocheck" }, TimeSpan.FromSeconds(25), cancellationToken);
             // exit 10 = the bridge is already loaded in the game (the earlier probe was only too slow): do not load it again, just start the relay
             if (inject.ExitCode is not (0 or 10))
-                throw new InvalidOperationException($"Loading the bridge failed (helper exit {inject.ExitCode}{(inject.ExitCode == 11 ? ", LoadLibrary did not finish in 15 s" : "")}): {inject.Output.Trim()}");
+                throw new InvalidOperationException($"Loading the bridge failed (helper exit {inject.ExitCode}{(inject.ExitCode == 11 ? ", LoadLibrary did not finish in 15 s" : inject.ExitCode == 12 ? ", the game's module list cannot be read, so it is unknown whether the bridge is loaded: restart Grim Dawn" : "")}): {inject.Output.Trim()}");
 
             StartRelay(target, helper);
             var deadline = DateTime.UtcNow.AddSeconds(15);

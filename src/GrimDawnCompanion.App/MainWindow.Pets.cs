@@ -32,14 +32,12 @@ public partial class MainWindow
         PetsInvincibleBox.IsChecked = state.Value.Pets;
         PerfectRollsBox.IsChecked = state.Value.Rolls;
         // the module is still in the game (the app was killed): the PING does not report the map switches, and the app starts with them off, so put the module in line instead of leaving pins, the N key and the outline map running behind boxes that show off
-        try
-        {
-            await GameBridgeClient.SetMapDrawAsync(false, false, _lifetime.Token);
-            await GameBridgeClient.SetMapPinsMiniAsync(false, _lifetime.Token);
-            await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, false, 0.5, 8, 150, null, null, _lifetime.Token);
-            await _bridge.SetMinimapModesAsync(AppContext.BaseDirectory, false, Math.Round(MinimapZoomSlider.Value, 1), Math.Round(MinimapSizeSlider.Value, 1), _lifetime.Token);
-        }
-        catch (Exception) { /* best effort: the next switch the user touches sends its own state */ }
+        // best effort, one command each (the first answers an error while the map is not watched, the rest must still run): the next switch the user touches sends its own state
+        try { await GameBridgeClient.SetMapDrawAsync(false, false, _lifetime.Token); } catch (Exception) { }
+        try { await GameBridgeClient.SetMapPinsMiniAsync(false, _lifetime.Token); } catch (Exception) { }
+        try { await _bridge.SetMapRadarPinsAsync(AppContext.BaseDirectory, [], _lifetime.Token, loadIfNeeded: false); } catch (Exception) { }
+        try { await _bridge.SetOutlineMapAsync(AppContext.BaseDirectory, false, 0.5, 8, 150, null, null, _lifetime.Token); } catch (Exception) { }
+        try { await _bridge.SetMinimapModesAsync(AppContext.BaseDirectory, false, Math.Round(MinimapZoomSlider.Value, 1), Math.Round(MinimapSizeSlider.Value, 1), _lifetime.Token); } catch (Exception) { }
         var outline = await GameBridgeClient.ExtOutlineAsync(_lifetime.Token);
         if (outline == true && OutlineBox is not null) { OutlineBox.IsChecked = true; OutlineStatusText.Text = "Already on (the module was still loaded in the game)."; }
         if (state.Value.Pets) PetsStatusText.Text = "Already on (the module was still loaded in the game).";

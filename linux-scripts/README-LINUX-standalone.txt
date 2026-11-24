@@ -92,4 +92,6 @@ FILES
   export-catalog.sh, export-campaign.sh, dump-dbr.sh            data exports for bug reports
   VERSION, RELEASE, updates/   version label, package ids, update drop folder        SHA256SUMS  checksums of everything
 
+Only one copy of the app runs at a time (a second one would overwrite the settings of the first and could load the game module twice). A second start shows a short desktop notice and exits; for a deliberate second copy set GDC_ALLOW_SECOND_INSTANCE=1.
+
 If something fails: the red message in the app, and ./gdcompanion.sh from a terminal shows more. A libicu warning is handled by the launcher automatically.

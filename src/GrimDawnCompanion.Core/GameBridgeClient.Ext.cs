@@ -387,9 +387,11 @@ public sealed partial class GameBridgeClient
     }
 
     /// <summary>The In-Game Radar's markers (quest objectives, points of interest) for the outline map: world position, kind 12 (quest) or 13 (point of interest, or 8, 10, 11 for shrines, lore notes and rift gates) and a name. An empty list removes them.</summary>
-    public async Task SetMapRadarPinsAsync(string appDirectory, IEnumerable<(float X, float Z, int Kind, string? Name)> pins, CancellationToken cancellationToken = default)
+    public async Task SetMapRadarPinsAsync(string appDirectory, IEnumerable<(float X, float Z, int Kind, string? Name)> pins, CancellationToken cancellationToken = default, bool loadIfNeeded = true)
     {
-        var ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        string ping;
+        if (loadIfNeeded) ping = await EnsureExtensionAsync(appDirectory, cancellationToken);
+        else { var answer0 = await ExtPingAsync(cancellationToken); if (answer0 is null) return; ping = answer0; }   // a clear must never load the module (it may be on its way out)
         if (!ping.StartsWith("PONG EXT 1", StringComparison.Ordinal)) throw new InvalidOperationException(ping);
         var list = pins.Take(600).ToList();
         var body = new StringBuilder();

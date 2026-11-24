@@ -42,7 +42,7 @@ public partial class MainWindow
     {
         if (!_radarPinsSent) return;
         _radarPinsSent = false; _radarPinsKey = "";
-        try { if (_bridge.IsConnected && _bridge.IsGameProcessRunning) await _bridge.SetMapRadarPinsAsync(AppContext.BaseDirectory, [], CancellationToken.None); } catch (Exception) { }
+        try { if (_bridge.IsConnected && _bridge.IsGameProcessRunning) await _bridge.SetMapRadarPinsAsync(AppContext.BaseDirectory, [], CancellationToken.None, loadIfNeeded: false); } catch (Exception) { }
     }
 
     private async void RadarOnMapsChanged(object sender, RoutedEventArgs e)

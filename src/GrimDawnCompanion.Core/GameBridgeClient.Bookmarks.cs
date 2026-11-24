@@ -39,8 +39,9 @@ public sealed partial class GameBridgeClient
         {
             if (!ReferenceEquals(tcp, _tcp)) throw new IOException("The game connection changed.");
             try { return await SendAsync(command, token); }
-            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+            catch (Exception ex) when (ex is not BridgeBusyException && ex is IOException or OperationCanceledException or ObjectDisposedException)
             {
+                // (a BridgeBusyException sent nothing: the connection is intact)
                 // A timed-out response may still arrive. Never leave that line
                 // available to be mistaken for a subsequent command's reply.
                 if (ReferenceEquals(tcp, _tcp)) AbortConnection();

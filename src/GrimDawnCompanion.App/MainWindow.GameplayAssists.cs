@@ -108,6 +108,11 @@ public partial class MainWindow
                 : await _bridge.GetGameplayAssistsAsync(_lifetime.Token);
             if (operation == _assistOperation && !_assistSuspended) RenderAssistStatus(state);
         }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("ASSISTS_EXPIRED_OR_STOPPED", StringComparison.Ordinal))
+        {   // the connection was busy for longer than the 4 s lease: the game ended the assists by itself. That is a state, not a lost connection: show it as it is
+            try { var now = await _bridge.GetGameplayAssistsAsync(_lifetime.Token); if (operation == _assistOperation && !_assistSuspended) RenderAssistStatus(now); }
+            catch (Exception ex2) { if (operation == _assistOperation && !_assistSuspended) FailGameplayAssistUi("Assists stopped or connection check lost.", ex2); }
+        }
         catch (BridgeBusyException) { /* another command held the connection: this renewal is skipped, the next tick tries again (the lease runs out by itself if it stays busy) */ }
         catch (Exception ex)
         {

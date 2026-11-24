@@ -68,18 +68,22 @@ class Program
             return;
         }
         // a second copy would overwrite the settings of the first (each writes the whole file) and could load the game module twice
-        FileStream? instanceLock = null;
+        FileStream? instanceLock = null; var lockExisted = false;
         if (Environment.GetEnvironmentVariable("GDC_ALLOW_SECOND_INSTANCE") != "1")
         {
             try
             {
                 Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
+                lockExisted = File.Exists(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"));
                 instanceLock = new FileStream(Path.Combine(CompanionDataPaths.DirectoryPath, "instance.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);   // held until the process ends; the system lets go of it when the app dies
             }
+            catch (IOException) when (!lockExisted) { /* the folder or the file cannot be created (disk full, read-only): that is not a second copy, do not block the start */ }
             catch (IOException)
             {
                 var message = "GDCompanion is already running (a second copy would overwrite its settings and could load the game module twice). Close the other window first, or start with GDC_ALLOW_SECOND_INSTANCE=1.";
-                Console.Error.WriteLine(message); Log("instance", message); Environment.ExitCode = 4; return;
+                Console.Error.WriteLine(message); Log("instance", message); Environment.ExitCode = 4;
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("notify-send", ["GDCompanion", "GDCompanion is already running. Close the other window first."]) { UseShellExecute = false })?.Dispose(); } catch (Exception) { /* no desktop notification tool: stderr and the log have it */ }   // the launcher has no terminal
+                return;
             }
             catch (UnauthorizedAccessException) { /* a data folder that cannot be written: the settings say so later; do not block the start */ }
         }

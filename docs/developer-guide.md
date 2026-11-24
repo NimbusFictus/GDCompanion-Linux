@@ -57,7 +57,10 @@ GDCompanion (Linux, .NET)
 
 Exit codes: 0 ok, 1 usage, 2 game not found, 3 OpenProcess, 4 VirtualAllocEx,
 5 WriteProcessMemory, 6 LoadLibraryW address, 7 CreateRemoteThread,
-8 LoadLibraryW failed, 9 socket error.
+8 LoadLibraryW failed, 9 socket error, 10 bridge already loaded (not loaded again),
+11 LoadLibraryW did not finish in 15 s, 12 the game's module list could not be read
+(the app then checks /proc/<pid>/maps itself and may retry with `inject <dll> nocheck`).
+`status` prints `BRIDGE loaded`, `not loaded` or `unknown`.
 
 ### Extension module protocol (127.0.0.1:27632)
 

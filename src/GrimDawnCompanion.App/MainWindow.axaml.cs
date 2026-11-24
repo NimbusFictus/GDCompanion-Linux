@@ -269,8 +269,8 @@ public partial class MainWindow : Window
             var handshake = await _bridge.ConnectAsync(_game, bridgePath, _lifetime.Token);
             _viewModel.IsConnected = true;
             _extStopping = false;
+            try { await SyncExtensionSwitchesAsync(); } catch (Exception) { }   // before the assist poll: that poll may apply a startup profile, which the sync must not undo
             StartGameplayAssistUi();
-            try { await SyncExtensionSwitchesAsync(); } catch (Exception) { }
             _ = AutoLoadPluginsAsync();   // optional, only the ticked plugins; reports in the status line and on the Mods page
             _viewModel.NotifyConnectionChanged();
             _viewModel.NavigationAvailable = _bridge.SupportsNavigationOverlay && _navigationCatalog is not null;
@@ -327,6 +327,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
+            if (_viewModel.IsConnected) _extStopping = false;   // still connected after all: the module may be loaded again by the next switch (the flag only blocks it while a disconnect is under way)
             SetStatus("Disconnect failed", ex.Message, 0);
             await ShowDialogAsync(ex.Message, "Could not disconnect");
         }
