@@ -58,7 +58,7 @@
             <TextBlock x:Name="SidebarCompanionTitle" Text="GDCompanion" FontFamily="{StaticResource SidebarBrandFont}" FontWeight="Normal" FontSize="29" Foreground="{StaticResource Accent}"/>
           </Viewbox>
           <TextBlock Text="Unofficial companion tool for Grim Dawn" Foreground="White" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
-          <TextBlock x:Name="SidebarVersionText" Text="{x:Static local:AppVersion.Display}" Foreground="{StaticResource SecondaryText}" FontSize="12" Margin="0,5,0,0"/>
+          <TextBlock x:Name="SidebarVersionText" Text="{x:Static local:AppVersion.Display}" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap" Margin="0,5,0,0"/>
         </StackPanel>
         <StackPanel Grid.Row="2">
           <Button x:Name="BuildsNav" Classes="nav" Click="ShowBuilds"><StackPanel Orientation="Horizontal"><TextBlock Text="⚒" Width="26" TextAlignment="Center" Margin="0,0,10,0"/><TextBlock Text="Builds"/></StackPanel></Button>
