@@ -1359,7 +1359,7 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 ### Known problems
 - Not proven. If the same message appears, the game mode of the campaign is not 0 and that check would also need to be switched off (done in Update 19).
 
-## 1.10.0 - 2026-11-19 (Update 16)
+## 1.10.0 - 2026-11-18 (Update 16)
 
 ### New
 - Character Resources shows the campaign by name above the rules line, e.g. "Campaign: GrindlessMax (character Ritualist)" or "Campaign: base game (character <name>)".
@@ -1451,7 +1451,7 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 ### Notes
 - Connect first: the app learns the game's Wine prefix from the running game.
 
-## 1.5.0 - 2026-11-19 (Update 8)
+## 1.5.0 - 2026-11-18 (Update 8)
 
 ### New
 - Automatic character backup. Before respec, level-up and resource changes, the character's save folder is copied to ~/.local/share/GrimDawnCompanion/character-backups/<name>/<time>-<reason> (the last 20 per character are kept).
@@ -1551,7 +1551,7 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 | 5 | 1.2.0 | F | 2026-11-16 | - uninstall-launcher.sh: removes GDCompanion from the application menu again. - dump-dbr.sh: shows raw game records. Used to find out why th |
 | 6 | 1.3.0 | F | 2026-11-16 | item properties now read the real weapon fields (found with your dump of the Ritual Wand record) |
 | 7 | 1.4.0 | F | 2026-11-16 | the PROPERTIES column now covers the whole equipment catalog (checked against all 30,898 records of your export) |
-| 8 | 1.5.0 | F | 2026-11-19 | automatic character backup |
+| 8 | 1.5.0 | F | 2026-11-18 | automatic character backup |
 | 9 | 1.6.0 | F | 2026-11-18 | Settings > Character Backups has a new button "Back Up Now" (backs up the most recently played character, works without the respec/level/resource func… |
 | 10 | 1.6.1 | P | 2026-11-18 | OFFICIAL GrimDawnBridge.dll v2.3.94 with the constants for the Grim Dawn build of 2026-11-13 (GPLv3 binary patch, 38 values changed) |
 | 11 | 1.6.2 | P | 2026-11-18 | like test10 (bridge patched for the 2026-11-13 game build) PLUS one more byte: the check "ERROR RESOURCE_CUSTOM_CAMPAIGN_REWARDS_UNVERIFIED" is switch… |
@@ -1559,7 +1559,7 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 | 13 | 1.7.1 | P | 2026-11-18 | character backup finds the saves in Steam Cloud's local folder |
 | 14 | 1.8.0 | F | 2026-11-18 | Character Utilities > Character Resources shows a second line under the level cap |
 | 15 | 1.9.0 | F | 2026-11-18 | Mastery Respec has a new checkbox "Also give me the game's own Attribute Reset potion" |
-| 16 | 1.10.0 | F | 2026-11-19 | Character Resources shows the campaign by name above the rules line, e.g |
+| 16 | 1.10.0 | F | 2026-11-18 | Character Resources shows the campaign by name above the rules line, e.g |
 | 17 | 1.11.0 | F | 2026-11-18 | everything from test12 plus Position Bookmarks in mod campaigns |
 | 18 | 1.11.1 | P | 2026-11-18 | the bookmark error text now ends with the bridge's real answer in brackets, e.g. "[bridge answer: ERROR BOOKMARK_CAMPAIGN_ONLY]" or "[... BOOKMARK_LOA… |
 | 19 | 1.11.2 | P | 2026-11-18 | test17 plus the game-mode check for position bookmarks switched off |
