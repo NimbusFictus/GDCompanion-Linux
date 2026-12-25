@@ -8,7 +8,7 @@ tools into one desktop app. It builds its catalogs from your own installed game,
 items and data come from the content you have. No game files or extracted catalogs are included.
 
 > **Based on [GDCompanion 2.3.94 (Windows)](https://github.com/BunniBranch/GDCompanion) by BunniBranch**, under the same GPL-3.0 license.
-> What was changed, added, or is missing here: **[CHANGES-FROM-ORIGINAL.md](CHANGES-FROM-ORIGINAL.md)**.
+> See [What is different from the original](#what-is-different-from-the-original).
 > The port was written by Claude (an AI model by Anthropic) with ideas, direction, and testing by Nimbus, see [AUTHORS.md](AUTHORS.md).
 
 > **Tested on Linux only** (CachyOS, Steam with Proton). It does **not** run on Windows yet: the parts that find the game and
@@ -18,6 +18,31 @@ items and data come from the content you have. No game files or extracted catalo
 
 This is an unofficial community project. It is not endorsed by BunniBranch and not affiliated with or
 endorsed by Crate Entertainment.
+
+## What is different from the original
+
+**Changed to run on Linux**
+- The user interface uses Avalonia instead of WPF.
+- A small Wine helper loads the bridge into the game under Proton and passes the connection on to the app.
+- The game, its Proton version, and the saves are found in the Linux Steam folders.
+- The .NET runtime is included; nothing else has to be installed.
+- The bridge is the official file with small patches: game version 1.3.1.2, resources and bookmarks in
+  mod campaigns, respec with more than 100 devotion points.
+
+**Added**
+- **Items and builds:** more filters, weapon DPS, Drop Catalog, Monsters and Pets pages, spawn profiles,
+  comparing a Grim Tools build with your character
+- **Maps:** bigger minimap, outline map, map opacity, pins for monsters, entrances, and things not found yet
+- **Character:** automatic backups before every change, checklists, quest progress
+- **In the game (experimental):** Pets invincible, Perfect Rolls, outline of destroyable objects, Mods page
+- **App:** settings profiles, automatic connection, updater with signed packages
+
+**Not available here**
+- Windows and the 32-bit game (x86 Legacy)
+- hotkeys for position bookmarks
+
+Item spawning, radar, bookmarks, respec, resources, the other assists, and the quest token inspector come
+from the original. The full list is in [CHANGES-FROM-ORIGINAL.md](CHANGES-FROM-ORIGINAL.md).
 
 ## What you can do
 
