@@ -5,7 +5,7 @@ using GrimDawnCompanion.Core;
 
 namespace GrimDawnCompanion.App;
 
-// Settings profiles (T(gm)024 1.26): the state of the assist, minimap and outline-map controls can be saved under a name and set again with one click or, with a startup profile, automatically
+// Settings profiles: the state of the assist, minimap and outline-map controls can be saved under a name and set again with one click or, with a startup profile, automatically
 // when a character is loaded. A profile only stores the values of controls (by their x:Name); loading puts the values into the controls and then runs the same code the controls run when
 // you click them, one step after the other, so nothing here switches anything on in a different way than a click does.
 public partial class MainWindow
@@ -231,7 +231,7 @@ public partial class MainWindow
         try { SettingsProfileStartupBox.IsChecked = name is not null && string.Equals(name, _settings.StartupProfile, StringComparison.Ordinal); SettingsProfileAutoBox.IsChecked = _settings.ApplyStartupProfile; }
         finally { _profileApplying = false; }
         SettingsProfileStartupBox.IsEnabled = name is not null;
-        if (name is not null && SettingsProfileNameBox is not null && string.IsNullOrWhiteSpace(SettingsProfileNameBox.Text)) SettingsProfileNameBox.Text = name;
+        if (name is not null && SettingsProfileNameBox is not null) SettingsProfileNameBox.Text = name;   // always the selected one: a stale name here made Save overwrite another profile
         SettingsProfileCharacterUi();
     }
 
@@ -241,6 +241,8 @@ public partial class MainWindow
         if (name.Length == 0) name = SettingsProfileListBox.SelectedItem as string ?? "";
         if (name.Length == 0) { SettingsProfileStatusText.Text = "Type a name for the profile first."; return; }
         if (name.Length > 60) { SettingsProfileStatusText.Text = "The name is too long (60 characters at most)."; return; }
+        if (_settings.SettingsProfiles.ContainsKey(name) && !string.Equals(name, SettingsProfileListBox.SelectedItem as string, StringComparison.Ordinal)
+            && !await ShowConfirmDialogAsync($"A profile named \"{name}\" exists already. Replace it with the current settings?", "Replace profile")) return;
         _settings.SettingsProfiles[name] = CaptureProfile();
         try { await _settings.SaveAsync(); SettingsProfileStatusText.Text = $"Saved \"{name}\": the assists, minimap and outline map settings as they are now."; }
         catch (Exception ex) { SettingsProfileStatusText.Text = "Not saved: " + ex.Message; }
@@ -256,6 +258,7 @@ public partial class MainWindow
     private async void SettingsDeleteProfile(object sender, RoutedEventArgs e)
     {
         if (SettingsProfileListBox.SelectedItem is not string name) { SettingsProfileStatusText.Text = "Choose a profile first."; return; }
+        if (!await ShowConfirmDialogAsync($"Delete the settings profile \"{name}\"? Characters bound to it lose the binding. This cannot be undone.", "Delete profile")) return;
         _settings.SettingsProfiles.Remove(name);
         if (string.Equals(_settings.StartupProfile, name, StringComparison.Ordinal)) _settings.StartupProfile = null;
         foreach (var key in _settings.CharacterProfiles.Where(kv => string.Equals(kv.Value, name, StringComparison.Ordinal)).Select(kv => kv.Key).ToList()) _settings.CharacterProfiles.Remove(key);   // a deleted profile must not stay bound to a character

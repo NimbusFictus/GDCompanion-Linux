@@ -256,18 +256,16 @@ public sealed partial class CatalogService
                 foreach (var line in File.ReadLines(info))
                 {
                     var marker = line.IndexOf("/files/", StringComparison.Ordinal);
-                    if (marker > 0 && Directory.Exists(line[..marker])) { protonDir = line[..marker]; break; }
+                    if (marker < 0) marker = line.IndexOf("/dist/", StringComparison.Ordinal);
+                    if (marker > 0 && ProtonWine.Find(line[..marker]) is not null) { protonDir = line[..marker]; break; }
                 }
                 if (protonDir is not null) break;
             }
             // no record: the newest Proton by name (a fixed order instead of whatever the file system lists first)
-            protonDir ??= steamapps.Select(a => Path.Combine(a, "common")).Where(Directory.Exists)
-                .SelectMany(c => Directory.GetDirectories(c, "Proton*")).OrderByDescending(d => d, StringComparer.OrdinalIgnoreCase).FirstOrDefault();
+            protonDir ??= ProtonWine.Newest(steamapps.Select(a => Path.Combine(a, "common")).Where(Directory.Exists)
+                .SelectMany(c => Directory.GetDirectories(c, "Proton*"))).FirstOrDefault();
 
-            var wineBin = protonDir is not null
-                ? Path.Combine(protonDir, "files", "lib", "wine", "x86_64-unix", "wine64")
-                : "wine";
-            if (!File.Exists(wineBin)) wineBin = "wine";
+            var wineBin = (protonDir is null ? null : ProtonWine.Find(protonDir)) ?? "wine";
 
             start.FileName = wineBin;
             start.ArgumentList.Add(game.ArchiveToolPath);
@@ -275,17 +273,15 @@ public sealed partial class CatalogService
             // Set WINEPREFIX to Grim Dawn's compatdata
             var winePrefix = steamapps.Select(a => Path.Combine(a, "compatdata", "219990", "pfx")).FirstOrDefault(Directory.Exists);
             // the system wine is another version than the one the game's prefix was made with: it would upgrade that prefix. ArchiveTool needs no game files from the prefix, so it gets a prefix of its own.
-            if (wineBin == "wine")
+            // The same without a prefix of the game (installed, never started): Wine would otherwise create or upgrade the user's own ~/.wine.
+            if (wineBin == "wine" || winePrefix is null)
             {
                 Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
                 winePrefix = Path.Combine(CompanionDataPaths.DirectoryPath, "wine-archivetool");
                 start.EnvironmentVariables["WINEDLLOVERRIDES"] = "mscoree,mshtml=";   // no Mono / Gecko install dialogs for a prefix that only runs a console tool
             }
-            if (winePrefix is not null)
-            {
-                start.EnvironmentVariables["WINEPREFIX"] = winePrefix;
-                start.EnvironmentVariables["WINEDEBUG"] = "-all";
-            }
+            start.EnvironmentVariables["WINEPREFIX"] = winePrefix;
+            start.EnvironmentVariables["WINEDEBUG"] = "-all";
         }
         else
         {
@@ -299,7 +295,9 @@ public sealed partial class CatalogService
             : "Z:" + outputDirectory.Replace('/', '\\');
         start.ArgumentList.Add(wineOutputDir);
         using var process = new Process { StartInfo = start };
-        process.Start();
+        try { process.Start(); }
+        catch (System.ComponentModel.Win32Exception ex) when (start.FileName == "wine")
+        { throw new InvalidOperationException("The item catalog needs Wine to run the game's ArchiveTool, but no Proton with a Wine binary was found next to the game and no system Wine is installed. Start Grim Dawn once through Steam (Proton), then press Force Refresh Data.", ex); }
         // a Wine that hangs (wineserver mismatch, a dialog nobody sees) must not keep the app busy for the whole session
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(TimeSpan.FromMinutes(30));

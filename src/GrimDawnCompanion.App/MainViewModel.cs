@@ -383,7 +383,7 @@ public sealed class MainViewModel : INotifyPropertyChanged
     public double Progress { get => _progress; set => Set(ref _progress, value); }
     public bool IsBusy { get => _isBusy; set => Set(ref _isBusy, value); }
     public bool IsConnected { get => _isConnected; set { if (Set(ref _isConnected, value)) OnPropertyChanged(nameof(ConnectionText)); } }
-    public string ConnectionText => IsConnected ? "Active" : "Disabled";
+    public string ConnectionText => IsConnected ? "Connected" : "Not connected";
     public string GameDirectory { get => _gameDirectory; set => Set(ref _gameDirectory, value); }
     public CompatibilityReport? Compatibility { get => _compatibility; set => Set(ref _compatibility, value); }
     public string ItemCountText => $"{FilteredItems.Count:N0} of {Items.Count:N0} items";

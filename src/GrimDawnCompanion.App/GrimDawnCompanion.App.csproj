@@ -13,11 +13,11 @@
     <ApplicationIcon Condition="Exists('Assets/GrimDawnCompanion.ico')">Assets/GrimDawnCompanion.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Avalonia.Desktop" Version="11.*" />
-    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.*" />
-    <PackageReference Include="Avalonia.Themes.Simple" Version="11.*" />
-    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.*" />
-    <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="11.*" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Simple" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Controls.DataGrid" Version="11.3.13" />
+    <PackageReference Include="Avalonia.Markup.Xaml.Loader" Version="11.3.23" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\LICENSE;..\..\COPYRIGHT.md;..\..\THIRD-PARTY-NOTICES.md">

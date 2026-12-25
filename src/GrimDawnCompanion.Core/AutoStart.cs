@@ -21,6 +21,7 @@ public static class AutoStart
                 try
                 {
                     var comm = File.ReadAllText(Path.Combine(dir, "comm")).Trim();
+                    if (comm.StartsWith("GrimDawnWine", StringComparison.OrdinalIgnoreCase)) continue;   // our own relay helper, not the game
                     if (!comm.StartsWith("Grim Dawn", StringComparison.OrdinalIgnoreCase) && !comm.StartsWith("GrimDawn", StringComparison.OrdinalIgnoreCase)) continue;
                     return (pid, AgeOf(dir));
                 }

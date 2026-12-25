@@ -12,6 +12,8 @@ docs/user-guide.md
 docs/developer-guide.md
 scripts/build.ps1
 scripts/build_icon.py
+scripts/gdcl-sign.py
+scripts/gen-changelog.py
 scripts/package-source.ps1
 scripts/source-manifest.txt
 src/GrimDawnBridge/Bridge.cpp
@@ -213,6 +215,7 @@ src/GrimDawnCompanion.Core/GdSaveFormat.cs
 src/GrimDawnCompanion.Core/QuestDefinitions.cs
 src/GrimDawnCompanion.Core/FormulasReader.cs
 src/GrimDawnCompanion.Core/PlayerSaveReader.cs
+src/GrimDawnCompanion.Core/ProtonWine.cs
 docs/windows-compatibility.md
 linux-scripts/README-LINUX-standalone.txt
 linux-scripts/README-updates.txt
@@ -236,7 +239,11 @@ linux-scripts/test-updater.sh
 linux-scripts/uninstall-launcher.sh
 CHANGELOG.md
 AUTHORS.md
+gdcl.pub
 scripts/gen-update-versions.py
 src/GrimDawnCompanion.Core/UpdateVersions.cs
 scripts/gen-latest-json.py
+scripts/test-gen-changelog.py
 linux-scripts/package-update.sh
+linux-scripts/test-signature.py
+.githooks/commit-msg

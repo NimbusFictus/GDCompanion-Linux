@@ -21,7 +21,6 @@ class Program
     {
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Log("unhandled", e.ExceptionObject);
         TaskScheduler.UnobservedTaskException += (_, e) => Log("task", e.Exception);
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Log("exit", "process exit");
         var dump = Array.IndexOf(args, "--dump-placements");
         if (dump >= 0)
         {

@@ -18,7 +18,7 @@ fi
 EXT_SRC="$ROOT/src/GDCompanionExt"
 if [ ! -f "$EXT_SRC/GDCompanionExt.dll" ]; then
   if command -v x86_64-w64-mingw32-g++ >/dev/null; then (cd "$EXT_SRC" && ./build.sh >/dev/null)
-  else docker run --rm -v "$EXT_SRC":/w -w /w ubuntu:24.04 bash -c "apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq g++-mingw-w64-x86-64-posix >/dev/null 2>&1 && x86_64-w64-mingw32-g++-posix -std=c++17 -shared -static -static-libgcc -static-libstdc++ -O2 -o GDCompanionExt.dll GDCompanionExt.cpp -lws2_32"; fi
+  else docker run --rm -v "$EXT_SRC":/w -w /w ubuntu:24.04 bash -c "apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq g++-mingw-w64-x86-64-posix >/dev/null 2>&1 && x86_64-w64-mingw32-g++-posix -std=c++17 -fno-exceptions -shared -static -static-libgcc -static-libstdc++ -O2 -o GDCompanionExt.dll GDCompanionExt.cpp -lws2_32"; fi
 fi
 cp "$HELPER_SRC/GrimDawnWineHelper.exe" "$STAGE/"; cp "$BRIDGE" "$STAGE/GrimDawnBridge.dll"; cp "$EXT_SRC/GDCompanionExt.dll" "$STAGE/"; mkdir -p "$STAGE/ext-source"; cp "$EXT_SRC/GDCompanionExt.cpp" "$EXT_SRC/build.sh" "$STAGE/ext-source/"
 for f in gdcompanion.sh install-launcher.sh uninstall-launcher.sh gdcompanion-update.py dump-exe.py export-catalog.sh export-campaign.sh dump-dbr.sh; do cp "$ROOT/linux-scripts/$f" "$STAGE/"; done

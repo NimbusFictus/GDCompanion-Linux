@@ -13,7 +13,8 @@
 //        One client at a time. Ends when Grim Dawn.exe is gone.
 //
 // Exit codes: 0 ok, 1 usage, 2 game not found, 3 OpenProcess, 4 VirtualAllocEx, 5 WriteProcessMemory,
-//             6 LoadLibraryW address, 7 CreateRemoteThread, 8 LoadLibraryW failed, 9 socket error, 10 bridge already loaded (nothing done), 11 LoadLibraryW did not finish in 15 s.
+//             6 LoadLibraryW address, 7 CreateRemoteThread, 8 LoadLibraryW failed, 9 socket error, 10 bridge already loaded (nothing done), 11 LoadLibraryW did not finish in 15 s,
+//             12 module list of the game unreadable (nothing done), 13 the game is the 32-bit version (nothing done).
 
 #include <winsock2.h>
 #include <windows.h>
@@ -100,6 +101,11 @@ static int Inject(const char* dllPathUtf8, bool skipLoadedCheck)
 
     HANDLE process = OpenProcess(PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE | PROCESS_VM_READ, FALSE, pid);
     if (!process) { std::fprintf(stderr, "OpenProcess failed: %lu\n", GetLastError()); return 3; }
+    BOOL wow64 = FALSE;
+    if (IsWow64Process(process, &wow64) && wow64)
+    {   // the address of LoadLibraryW below is a 64-bit one: starting a thread there would crash the 32-bit game
+        std::fprintf(stderr, "this is the 32-bit Grim Dawn (x86 Legacy): start the normal 64-bit version\n"); CloseHandle(process); return 13;
+    }
 
     SIZE_T bytes = (std::wcslen(dllPath) + 1) * sizeof(wchar_t);
     void* remote = VirtualAllocEx(process, nullptr, bytes, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -191,8 +197,26 @@ static DWORD WINAPI PipeToSocket(LPVOID param)
     return 0;
 }
 
+// The app always starts with "PING\n". Anything else is not the app: a web page can make a browser send an HTTP request to this port, and the bridge would skip the headers and run the lines of the body.
+static bool StartsWithPing(SOCKET client)
+{
+    static const char kHello[5] = { 'P', 'I', 'N', 'G', '\n' };
+    char got[5]; int have = 0;
+    DWORD limit = 1500; setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&limit), sizeof(limit));
+    while (have < 5)
+    {
+        int n = recv(client, got + have, 5 - have, 0);
+        if (n <= 0) return false;
+        have += n;
+        if (std::memcmp(got, kHello, static_cast<size_t>(have)) != 0) return false;
+    }
+    limit = 0; setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&limit), sizeof(limit));
+    return true;
+}
+
 static void Serve(SOCKET client, DWORD pid)
 {
+    if (!StartsWithPing(client)) { closesocket(client); return; }
     Bridge* bridge = NewBridge();
     if (!bridge) { closesocket(client); return; }
     Bridge& b = *bridge;
@@ -208,7 +232,9 @@ static void Serve(SOCKET client, DWORD pid)
     HANDLE reader = CreateThread(nullptr, 0, PipeToSocket, bridge, 0, nullptr);
     if (!reader) ReleaseBridge(bridge);   // no reader thread: drop its reference
     char buffer[8192];
-    for (;;)
+    DWORD hello = 0;
+    if (!WriteFile(b.pipe, "PING\n", 5, &hello, nullptr)) b.closing = true;   // the line StartsWithPing has taken from the socket
+    while (!b.closing)
     {
         int n = recv(client, buffer, sizeof(buffer), 0);
         if (n <= 0 || b.closing) break;

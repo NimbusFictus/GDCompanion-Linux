@@ -43,14 +43,19 @@ public static class SpawnProfileStore
         return result;
     }
 
+    /// <summary>Set when the file exists but could not be read (rights, I/O): saving would replace the good file with an empty list.</summary>
+    public static bool SaveBlocked { get; private set; }
+
     public static List<SpawnProfile> Load()
     {
+        SaveBlocked = false;
         try
         {
             if (File.Exists(PathName)) return Normalise(JsonSerializer.Deserialize<List<SpawnProfile>>(File.ReadAllText(PathName), Options));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
+            if (ex is not JsonException) { SaveBlocked = true; return []; }
             // keep the unreadable file for inspection instead of overwriting it silently
             try { File.Copy(PathName, PathName + ".unreadable-" + DateTime.Now.ToString("yyyyMMdd-HHmmss"), true); } catch (Exception ex2) when (ex2 is IOException or UnauthorizedAccessException) { }
         }
@@ -120,6 +125,7 @@ public static class SpawnProfileStore
 
     public static void Save(IEnumerable<SpawnProfile> profiles)
     {
+        if (SaveBlocked) throw new IOException($"{PathName} could not be read when the app started, so it is not overwritten. Check the rights of the file and restart the app.");
         Directory.CreateDirectory(Path.GetDirectoryName(PathName)!);
         var temporary = PathName + ".new";
         File.WriteAllText(temporary, JsonSerializer.Serialize(profiles.ToList(), Options));

@@ -81,6 +81,8 @@ public partial class MainWindow : Window
             }
         };
         Loaded += (_, _) => StartBookmarkHotkeys();
+        Opened += (_, _) => FitToScreen();
+        PropertyChanged += (_, e) => { if (e.Property == WindowStateProperty) WindowStateChanged(this, EventArgs.Empty); };
         Closing += CloseCompanion;
     }
 
@@ -95,6 +97,19 @@ public partial class MainWindow : Window
     {
         if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
             BeginMoveDrag(e);
+    }
+
+    /// <summary>The window has its own title bar: on a small screen (1280x800, 1366x768) a centred window of the default size would put it out of reach.</summary>
+    private void FitToScreen()
+    {
+        if (WindowState != WindowState.Normal || (Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen) return;
+        var width = screen.WorkingArea.Width / screen.Scaling; var height = screen.WorkingArea.Height / screen.Scaling;
+        if (Width <= width && Height <= height) return;
+        MinWidth = Math.Min(MinWidth, width); MinHeight = Math.Min(MinHeight, height);
+        Width = Math.Min(Width, width); Height = Math.Min(Height, height);
+        Position = new PixelPoint(
+            screen.WorkingArea.X + (int)((width - Width) * screen.Scaling / 2),
+            screen.WorkingArea.Y + (int)((height - Height) * screen.Scaling / 2));
     }
 
     private void WindowStateChanged(object? sender, EventArgs e)
@@ -296,7 +311,7 @@ public partial class MainWindow : Window
         finally { ConnectButton.IsEnabled = true; }
     }
 
-    private async Task DisconnectGameAsync()
+    private async Task DisconnectGameAsync(bool silent = false)
     {
         var gameRunningAtStart = _bridge.IsGameProcessRunning;   // asked before anything else: the old process id, not whatever game runs now
         SuspendGameplayAssistUi();
@@ -307,7 +322,10 @@ public partial class MainWindow : Window
             var gameWasRunning = _bridge.IsGameProcessRunning;
             SetStatus("Disconnecting", gameWasRunning ? "Removing the game-thread hook and unloading the bridge…" : "Clearing the closed game connection…", 60);
             await DisableNavigationOverlayAsync(clearBridgeState: gameWasRunning);
-            if (!await _bridge.UnloadAsync(_lifetime.Token))
+            var unloaded = await _bridge.UnloadAsync(_lifetime.Token);
+            // Still connected: nothing changed, the user can try again. Connection gone without a confirmation: there is nothing left to disconnect,
+            // so the window must go back to "not connected" too (it used to stay on "connected" until the app was restarted).
+            if (!unloaded && _bridge.IsConnected)
                 throw new InvalidOperationException("The running game did not confirm that the bridge unloaded. Close Grim Dawn before reconnecting.");
             SetAssistIndicator(false);
             _viewModel.IsConnected = false;
@@ -322,6 +340,13 @@ public partial class MainWindow : Window
             ConnectButton.Background = (Brush)this.FindResource("Accent");
             ConnectButton.Foreground = (Brush)this.FindResource("AccentForeground");
             UpdateNavigationUi();
+            if (!unloaded)
+            {
+                const string lost = "The connection to the game was lost before the bridge confirmed that it unloaded. It may still be loaded in the game. You can connect again; if that fails, restart Grim Dawn.";
+                SetStatus("Connection lost", lost, 0);
+                if (!silent) await ShowDialogAsync(lost, "Connection lost");
+                return;
+            }
             SetStatus(gameWasRunning ? "Bridge disabled" : "Connection cleared",
                 gameWasRunning ? "The hook was removed and the bridge unloaded. Grim Dawn can remain open." : "Grim Dawn had already closed; the stale local connection was cleared.", 100);
         }
@@ -329,7 +354,7 @@ public partial class MainWindow : Window
         {
             if (_viewModel.IsConnected) _extStopping = false;   // still connected after all: the module may be loaded again by the next switch (the flag only blocks it while a disconnect is under way)
             SetStatus("Disconnect failed", ex.Message, 0);
-            await ShowDialogAsync(ex.Message, "Could not disconnect");
+            if (!silent) await ShowDialogAsync(ex.Message, "Could not disconnect");
         }
         finally { ConnectButton.IsEnabled = true; }
     }
@@ -493,10 +518,11 @@ public partial class MainWindow : Window
 
     private async void SetQuestToken(object sender, RoutedEventArgs e)
     {
-        if (_viewModel.SelectedToken is null || sender is not Button button || button.Tag is not string action) return;
+        // the token is fixed here: a catalog refresh during the dialogs below moves the selection
+        if (_viewModel.SelectedToken is not { } token || sender is not Button button || button.Tag is not string action) return;
         var present = action == "grant";
         var verb = present ? "grant" : "remove";
-        if (!await ShowConfirmDialogAsync($"{char.ToUpperInvariant(verb[0]) + verb[1..]} quest token \"{_viewModel.SelectedToken.Name}\"?\n\nThis changes quest progression and can affect related quests. Back up the character first, and continue only if you understand this token's effect.",
+        if (!await ShowConfirmDialogAsync($"{char.ToUpperInvariant(verb[0]) + verb[1..]} quest token \"{token.Name}\"?\n\nThis changes quest progression and can affect related quests. Back up the character first, and continue only if you understand this token's effect.",
             "Confirm Quest Token Change")) return;
         try
         {
@@ -507,9 +533,9 @@ public partial class MainWindow : Window
             }
             else if (!await ShowConfirmDialogAsync($"The token change affects the character loaded in the game. I will back up '{tokenCharacter}' (the character played most recently). If that is not the character you are playing, cancel and back up the right one by hand first.\n\nBack up '{tokenCharacter}' and continue?", "Back up before the token change")) return;
             else if (!await BackupBeforeChangeAsync(tokenCharacter, "token")) return;
-            var state = await _bridge.SetTokenAsync(_viewModel.SelectedToken.Name, present, _lifetime.Token);
-            _viewModel.TokenState = state ? "Present" : "Absent";
-            SetStatus("Token repaired", $"{_viewModel.SelectedToken.Name} is now {_viewModel.TokenState.ToLowerInvariant()}.", 100);
+            var state = await _bridge.SetTokenAsync(token.Name, present, _lifetime.Token);
+            if (_viewModel.SelectedToken?.Name == token.Name) _viewModel.TokenState = state ? "Present" : "Absent";
+            SetStatus("Token repaired", $"{token.Name} is now {(state ? "present" : "absent")}.", 100);
         }
         catch (Exception ex) { await ShowDialogAsync(ex.Message, "Quest token change not completed"); }
     }
@@ -581,7 +607,7 @@ public partial class MainWindow : Window
     {
         if (_bookmarkBusy || _viewModel.SelectedBookmark is not { } bookmark) return;
         _bookmarkBusy = true; UpdateBookmarkUi();
-        try { ShowStoredBookmarks(await _bookmarkStore.DeleteAsync(bookmark.Id, _lifetime.Token)); }
+        try { if (await ShowConfirmDialogAsync($"Delete the bookmark \"{bookmark.Name}\"? This cannot be undone.", "Delete bookmark")) ShowStoredBookmarks(await _bookmarkStore.DeleteAsync(bookmark.Id, _lifetime.Token)); }
         catch (Exception ex) { await ShowDialogAsync(ex.Message, "Could not delete bookmark"); }
         finally { _bookmarkBusy = false; UpdateBookmarkUi(); }
     }
@@ -708,6 +734,8 @@ public partial class MainWindow : Window
         NavigationToggleButton.Content = _viewModel.NavigationActive ? "Disable In-Game Radar" : "Enable In-Game Radar";
         NavigationToggleButton.Background = (Brush)this.FindResource(_viewModel.NavigationActive ? "Danger" : "Accent");
         NavigationToggleButton.Foreground = _viewModel.NavigationActive ? Brushes.White : (Brush)this.FindResource("AccentForeground");
+        RadarIndicatorText.Text = _viewModel.NavigationActive ? "Radar Active" : "Radar Inactive";
+        RadarIndicatorDot.Fill = (Brush)this.FindResource(_viewModel.NavigationActive ? "Accent" : "SecondaryText");
         NavigationStatusDot.Fill = (Brush)this.FindResource(_viewModel.NavigationActive ? "Accent" : "SecondaryText");
         _viewModel.NavigationStatusText = _navigationBusy ? "Updating the radar filters…" :
             _viewModel.NavigationActive ? "Active — markers are rendered inside Grim Dawn while its minimap is visible." :
@@ -941,15 +969,23 @@ public partial class MainWindow : Window
 
     private async void AutoConnectTick(object? sender, EventArgs e)
     {
-        if (!_settings.AutoConnect || _autoConnectBusy || _viewModel.IsBusy || _shutdownStarted) return;
+        if (_autoConnectBusy || _viewModel.IsBusy || _shutdownStarted) return;
         try
         {
+            if (_viewModel.IsConnected && !_bridge.IsConnected && ConnectButton.IsEnabled)
+            {   // the connection broke (the game closed, or a command timed out) and nobody pressed Disconnect: show it and offer Connect again
+                _autoConnectBusy = true;
+                await DisconnectGameAsync(silent: true);
+                return;
+            }
+            if (!_settings.AutoConnect) return;
             var game = AutoStart.FindRunningGame();
             if (game is null) { _autoConnectPid = null; _autoConnectFailures = 0; return; }
             if (_viewModel.IsConnected)
             {
                 if (_bridge.IsGameProcessRunning) return;
-                await DisconnectGameAsync();   // the game that was connected is gone (crash, restart): drop the old connection so the new run is connected
+                _autoConnectBusy = true;   // before the await: the next tick must not start a second disconnect
+                await DisconnectGameAsync(silent: true);   // the game that was connected is gone (crash, restart): drop the old connection so the new run is connected
             }
             if (_autoConnectPid != game.Value.Pid) { _autoConnectPid = game.Value.Pid; _autoConnectFailures = 0; _manualDisconnectPid = _manualDisconnectPid == game.Value.Pid ? _manualDisconnectPid : null; }
             if (_manualDisconnectPid == game.Value.Pid || _autoConnectFailures >= AutoConnectMaxFailures) return;
@@ -1224,16 +1260,20 @@ public partial class MainWindow : Window
                             Foreground = (IBrush)Application.Current.FindResource("Accent")!,
                             Margin = new Thickness(0, 0, 0, 12)
                         },
-                        new TextBlock
+                        new ScrollViewer   // a long message must not push the button out of the window
                         {
-                            Text = message,
-                            TextWrapping = TextWrapping.Wrap,
-                            FontSize = 14,
-                            Foreground = (IBrush)Application.Current.FindResource("PrimaryText")!
+                            MaxHeight = 480,
+                            Content = new TextBlock
+                            {
+                                Text = message,
+                                TextWrapping = TextWrapping.Wrap,
+                                FontSize = 14,
+                                Foreground = (IBrush)Application.Current.FindResource("PrimaryText")!
+                            }
                         },
                         new Button
                         {
-                            Content = "OK",
+                            Content = "OK", IsDefault = true, IsCancel = true,
                             Classes = { "primary" },
                             HorizontalAlignment = HorizontalAlignment.Right,
                             Margin = new Thickness(0, 16, 0, 0),
@@ -1282,13 +1322,17 @@ public partial class MainWindow : Window
                             Foreground = (IBrush)Application.Current.FindResource("Accent")!,
                             Margin = new Thickness(0, 0, 0, 12)
                         },
-                        new TextBlock
+                        new ScrollViewer   // long lists (spawn profiles) must not push the buttons out of the window
                         {
-                            Text = message,
-                            TextWrapping = TextWrapping.Wrap,
-                            FontSize = 14,
-                            Foreground = (IBrush)Application.Current.FindResource("PrimaryText")!,
-                            Margin = new Thickness(0, 0, 0, 16)
+                            MaxHeight = 480,
+                            Margin = new Thickness(0, 0, 0, 16),
+                            Content = new TextBlock
+                            {
+                                Text = message,
+                                TextWrapping = TextWrapping.Wrap,
+                                FontSize = 14,
+                                Foreground = (IBrush)Application.Current.FindResource("PrimaryText")!
+                            }
                         },
                         new StackPanel
                         {
@@ -1296,7 +1340,7 @@ public partial class MainWindow : Window
                             HorizontalAlignment = global::Avalonia.Layout.HorizontalAlignment.Right,
                             Children =
                             {
-                                new Button { Content = "No", Classes = { "secondary" }, Margin = new Thickness(0, 0, 8, 0), Tag = false },
+                                new Button { Content = "No", IsCancel = true, Classes = { "secondary" }, Margin = new Thickness(0, 0, 8, 0), Tag = false },
                                 new Button { Content = "Yes", Classes = { "primary" }, Tag = true }
                             }
                         }

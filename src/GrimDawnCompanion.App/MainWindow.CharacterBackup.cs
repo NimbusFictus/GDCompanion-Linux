@@ -42,7 +42,7 @@ public partial class MainWindow
         if (GameBridgeClient.IsAnyGameRunning())
         { await ShowDialogAsync("Close Grim Dawn first. A running game overwrites restored files when it saves (the main menu is not enough: it can still write the character).", "Game is running"); return; }
         if (!await ShowConfirmDialogAsync($"Restore '{row.Entry.Character}' from {row.Entry.CreatedUtc.ToLocalTime():g} ({row.Entry.Reason})?\n\n" +
-            "The current character folder is not deleted: it is renamed to '…before-restore-…' next to the save.", "Restore backup")) return;
+            "The current character folder is not deleted: it is renamed to '…before-restore-…' next to the save.\n\nIf Steam reports a cloud conflict at the next start, choose the local files; the cloud version would undo the restore.", "Restore backup")) return;
         if (GameBridgeClient.IsAnyGameRunning()) { await ShowDialogAsync("Grim Dawn was started while the question was open. Close it first.", "Game is running"); return; }   // checked again: the game may have started in between
         try
         {

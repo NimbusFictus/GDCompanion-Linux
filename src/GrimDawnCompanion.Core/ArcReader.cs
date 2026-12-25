@@ -26,6 +26,8 @@ public static class ArcReader
         var recordCount = checked((int)U32(header, 12));
         var stringSize = checked((int)U32(header, 20));
         var recordOffset = U32(header, 24);
+        // the counts come from the file: check them before memory is reserved for them
+        if (recordOffset + (long)recordCount * RecordSize + stringSize + (long)fileCount * TocSize > stream.Length) throw new InvalidDataException($"The archive is damaged or incomplete: {arcPath}");
         stream.Position = recordOffset;
 
         var records = new Part[recordCount];
@@ -108,6 +110,8 @@ public static class ArcReader
         var recordCount = checked((int)U32(header, 12));
         var stringSize = checked((int)U32(header, 20));
         var recordOffset = U32(header, 24);
+        // the counts come from the file: check them before memory is reserved for them
+        if (recordOffset + (long)recordCount * RecordSize + stringSize + (long)fileCount * TocSize > stream.Length) throw new InvalidDataException($"The archive is damaged or incomplete: {arcPath}");
         stream.Position = recordOffset;
         var records = new Part[recordCount];
         for (var i = 0; i < records.Length; i++)

@@ -77,7 +77,10 @@ public static partial class GameLocator
         {
             var libraries = Path.Combine(steam, "steamapps", "libraryfolders.vdf");
             if (!File.Exists(libraries)) continue;
-            foreach (Match match in LibraryPathRegex().Matches(File.ReadAllText(libraries)))
+            string content;
+            try { content = File.ReadAllText(libraries); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }   // unreadable: the user can still choose the folder
+            foreach (Match match in LibraryPathRegex().Matches(content))
             {
                 var root = match.Groups[1].Value.Replace("\\\\", "/");
                 yield return Path.Combine(root, RelativeGamePath);

@@ -95,7 +95,7 @@ public partial class MainWindow
 
     private void StartBookmarkHotkeys()
     {
-        if (_bookmarkHotkeyTimer is not null || _shutdownStarted) return;
+        if (!BookmarkHotkeysWork || _bookmarkHotkeyTimer is not null || _shutdownStarted) return;
         _bookmarkHotkeyTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(30) };
         _bookmarkHotkeyTimer.Tick += PollBookmarkHotkeys;
         _bookmarkHotkeyTimer.Start();
@@ -111,7 +111,7 @@ public partial class MainWindow
     }
 
     // key detection is a stub on Linux (see BookmarkKeyDown): until it exists the readiness poll (a bridge read every 300 ms that competes with the radar and the assists) is not run
-    private const bool BookmarkHotkeysWork = false;
+    private static readonly bool BookmarkHotkeysWork = false;   // the hotkey card is hidden and the poll timer is not started while this is false
 
     private static bool BookmarkKeyDown(int key)
     {

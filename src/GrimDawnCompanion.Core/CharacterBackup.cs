@@ -24,6 +24,7 @@ public static class CharacterBackup
         {
             Path.Combine(home, ".local", "share", "Steam"), Path.Combine(home, ".steam", "steam"), Path.Combine(home, ".steam", "root"),
             Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", ".local", "share", "Steam"),
+            Path.Combine(home, ".var", "app", "com.valvesoftware.Steam", "data", "Steam"),
         };
         if (!string.IsNullOrWhiteSpace(winePrefix))
         {   // <library>/steamapps/compatdata/219990/pfx -> the Steam root is not necessarily the library, keep both
@@ -32,7 +33,8 @@ public static class CharacterBackup
             if (library is not null) steamRoots.Add(Path.GetDirectoryName(library)!);
         }
         var seen = new HashSet<string>();
-        foreach (var steam in steamRoots.Distinct())
+        // ~/.steam/steam and ~/.steam/root are normally links to ~/.local/share/Steam: without resolving them every character was listed three times
+        foreach (var steam in steamRoots.Select(ResolveLink).Distinct())
         {
             var userdata = Path.Combine(steam, "userdata");
             if (!Directory.Exists(userdata)) continue;
@@ -51,6 +53,20 @@ public static class CharacterBackup
                 var root = Path.Combine(user, docs, "My Games", "Grim Dawn", "save");
                 if (Directory.Exists(root) && seen.Add(Path.GetFullPath(root))) yield return root;
             }
+    }
+
+    private static string ResolveLink(string directory)
+    {
+        try { return new DirectoryInfo(directory).ResolveLinkTarget(true)?.FullName ?? directory; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return directory; }
+    }
+
+    /// <summary>A backup without the character file is none: player.gdc can be a symbolic link, and links are not copied.</summary>
+    private static void RequirePlayerFile(string data)
+    {
+        var player = new FileInfo(Path.Combine(data, "player.gdc"));
+        if (!player.Exists || player.Length == 0)
+            throw new IOException("The copy contains no player.gdc (is the character file a symbolic link?). Nothing was changed.");
     }
 
     /// <summary>All characters with a player.gdc, newest first: (name, folder).</summary>
@@ -139,6 +155,7 @@ public static class CharacterBackup
                 if (!ok) Thread.Sleep(1500);
             }
             if (!ok) throw new IOException("The save folder kept changing while it was copied (the game is saving). Try again in a moment.");
+            RequirePlayerFile(Path.Combine(staging, "data"));
             File.WriteAllText(Path.Combine(staging, "origin.txt"), source + "\n");
             Directory.Move(staging, target);
         }
@@ -212,6 +229,7 @@ public static class CharacterBackup
             throw new InvalidOperationException("The backup's origin.txt does not point to a character save folder of this character: " + origin);
         if (Directory.Exists(origin) && new DirectoryInfo(origin).LinkTarget is not null)
             throw new InvalidOperationException("The character folder is a symbolic link; restoring into it is refused: " + origin);
+        RequirePlayerFile(data);
         RequireFreeSpace(Path.GetDirectoryName(origin)!, DirectorySize(data));
         var stamp = DateTime.UtcNow.ToString("yyyyMMdd-HHmmss");
         var incoming = Path.Combine(Path.GetDirectoryName(origin)!, "." + Path.GetFileName(origin) + ".restoring-" + stamp + "-" + Guid.NewGuid().ToString("N")[..4]);   // starts with "." so the game does not list it as a character
@@ -220,6 +238,7 @@ public static class CharacterBackup
         {
             CopyDirectory(data, incoming);
             if (Snapshot(incoming) != Snapshot(data)) throw new IOException("The copy of the backup does not match the backup (disk problem?). Nothing was changed.");
+            File.SetLastWriteTimeUtc(Path.Combine(incoming, "player.gdc"), DateTime.UtcNow);   // the restored character is the current one: an old time would make the next automatic backup take another copy of it
             if (Directory.Exists(origin))
             {
                 moved = Path.Combine(Path.GetDirectoryName(origin)!, "." + Path.GetFileName(origin) + ".before-restore-" + stamp + "-" + Guid.NewGuid().ToString("N")[..4]);   // starts with "." so the game and NewestCharacter never take it for a character
@@ -259,9 +278,12 @@ public static class CharacterBackup
 
     private static void Prune(string safeName)
     {
-        foreach (var old in List(safeName).Where(x => x.Character == safeName).Skip(KeepPerCharacter))
-            try { Directory.Delete(old.Path, true); } catch (IOException) { }
+        foreach (var old in List(safeName).Where(x => x.Character == safeName && !IsManual(x)).Skip(KeepPerCharacter))
+            try { Directory.Delete(old.Path, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the new backup is complete: an old one that cannot be removed is no failure
     }
+
+    /// <summary>Backups the user made by hand are never removed automatically (the label gets "-2" for a second one in the same second).</summary>
+    private static bool IsManual(CharacterBackupEntry entry) => entry.Reason == "manual" || entry.Reason.StartsWith("manual-", StringComparison.Ordinal);
 
     /// <summary>The folder name used before names with special characters got a hash: old backups stay found, listed and restorable.</summary>
     private static string LegacySanitize(string value)

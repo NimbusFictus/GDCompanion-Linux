@@ -32,7 +32,7 @@ Crate Entertainment.
   directional markers for distant targets in the current connected map region.
   Supported game builds use an in-game renderer, including in Fullscreen.
 - **Save places to return to.** Position bookmarks stay available across app
-  restarts and characters, with location labels and optional hotkeys. Returns
+  restarts and characters, with location labels. Returns
   require a compatible campaign world and installed map data.
 - **Rework a character.** Respec Character inspects your build before offering
   a confirmed reset of skills, masteries, and devotions. Character Utilities > Resources
@@ -150,6 +150,9 @@ bookmarks in mod campaigns); it is not the unmodified official file. Its pipe is
 relayed by `GrimDawnWineHelper.exe` to TCP `127.0.0.1:27631`. Pets invincible,
 Perfect Rolls, and plugin unloading use a second small module,
 `GDCompanionExt.dll`, which listens on `127.0.0.1:27632`. Both ports are local only.
+
+Steam must be the native package. With Steam from Flatpak or Snap the game folder may be
+found, but **Connect** is not supported: the sandbox hides the paths the bridge needs.
 
 Choose **Disconnect** when you are finished. It stops active assists and radar
 and requests that the bridge unload without closing the game. The

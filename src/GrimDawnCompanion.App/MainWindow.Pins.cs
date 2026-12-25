@@ -128,7 +128,7 @@ public partial class MainWindow
                 PinLabelFor(p), null, null, null, p.Kind != "Monster")).ToList();
             _nativeRadarSubmitted = false;
             if ((MapPinsBox?.IsChecked == true || MapPinsMiniBox?.IsChecked == true)) { try { await SyncBigMapPinsAsync(); } catch (Exception) { } }
-            DropPinStatusText.Text = $"Pinned {_monsterPins.Count} monster and spawn-group positions within {radius:0} units of you (test). Look at the radar; for the big map tick the box in Settings > Map Probe.";
+            DropPinStatusText.Text = $"Pinned {_monsterPins.Count} monster and spawn-group positions within {radius:0} units of you (test). Look at the radar; for the big map tick the box in Database > Drop Catalog.";
         }
         catch (Exception ex) { DropPinStatusText.Text = "Could not do that: " + ex.Message; }
         finally { _pinBusy = false; }

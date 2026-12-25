@@ -39,6 +39,8 @@ public sealed partial class GameBridgeClient
             if (inject.ExitCode == 12 && !IsPluginMappedOrUnknown(target.Pid, Path.GetFileName(loadable)))
                 inject = await RunHelperAsync(target, helper, new[] { "inject", "Z:" + loadable.Replace('/', '\\'), "nocheck" }, TimeSpan.FromSeconds(25), cancellationToken);
             // exit 10 = the bridge is already loaded in the game (the earlier probe was only too slow): do not load it again, just start the relay
+            if (inject.ExitCode == 13)
+                throw new InvalidOperationException("Grim Dawn runs as the 32-bit version (x86 Legacy). The bridge needs the normal 64-bit version: choose it when Steam starts the game.");
             if (inject.ExitCode is not (0 or 10))
                 throw new InvalidOperationException($"Loading the bridge failed (helper exit {inject.ExitCode}{(inject.ExitCode == 11 ? ", LoadLibrary did not finish in 15 s" : inject.ExitCode == 12 ? ", the game's module list cannot be read, so it is unknown whether the bridge is loaded: restart Grim Dawn" : "")}): {inject.Output.Trim()}");
 
@@ -60,10 +62,14 @@ public sealed partial class GameBridgeClient
             if (response.StartsWith("ERROR INIT", StringComparison.Ordinal))
             {
                 if (DateTime.UtcNow >= handshakeDeadline)
+                {
+                    DisconnectLocally();   // the relay serves one client: an open socket would block the next attempt
                     throw new InvalidOperationException($"The bridge did not finish initializing. Last answer: {response}. If the code is not 0, this game build is probably not supported by this bridge version.");
+                }
                 await Task.Delay(300, cancellationToken);
                 continue;
             }
+            DisconnectLocally();
             throw new InvalidOperationException($"The bridge returned an unexpected answer: {response}");
         }
         ParseHandshake(response);
@@ -128,11 +134,7 @@ public sealed partial class GameBridgeClient
         {
             if (!environment.TryGetValue("STEAM_COMPAT_TOOL_PATHS", out var paths)) continue;
             foreach (var tool in paths.Split(':', StringSplitOptions.RemoveEmptyEntries))
-                foreach (var relative in new[] { "files/bin/wine64", "files/lib/wine/x86_64-unix/wine64", "bin/wine64", "dist/bin/wine64" })
-                {
-                    var candidate = Path.Combine(tool, relative);
-                    if (File.Exists(candidate)) return candidate;
-                }
+                if (ProtonWine.Find(tool) is { } candidate) return candidate;
         }
         return null;
     }
@@ -159,6 +161,7 @@ public sealed partial class GameBridgeClient
                 var cmdline = File.ReadAllText(Path.Combine(dir, "cmdline")).Replace('\0', ' ');
                 var comm = File.ReadAllText(Path.Combine(dir, "comm")).Trim();
                 var isWineProcess = comm.StartsWith("Grim Dawn", StringComparison.OrdinalIgnoreCase) || comm.StartsWith("GrimDawn", StringComparison.OrdinalIgnoreCase);
+                if (comm.StartsWith("GrimDawnWine", StringComparison.OrdinalIgnoreCase)) continue;   // our own relay helper, it outlives the game by a second
                 if (!isWineProcess && !cmdline.Contains("Grim Dawn.exe", StringComparison.OrdinalIgnoreCase)) continue;
                 candidates.Add((pid, dir, comm, ReadEnvironment(dir)));
             }

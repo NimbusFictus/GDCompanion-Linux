@@ -98,15 +98,12 @@ installation; this is not exhaustive coverage of every destination or failure mo
 Normal arrival can trigger exploration, proximity logic, and autosaving.
 
 Travel requires fresh readiness checks and an eligible character outside combat.
-Only one return can run at a time, and buttons and hotkeys share a two-second
+Only one return can run at a time, with a two-second
 cooldown. Once native travel starts, a timeout or disconnect does not cancel it.
 Check the game before trying again; there is no automatic movement retry.
 
-Assign Ctrl+Alt, optionally Shift, with a letter, digit, or F1–F12 to a selected
-bookmark. Duplicate assignments are rejected. Hotkeys work only while connected
-Grim Dawn is foreground and the player is ready. Choose shortcuts unused by the
-game: Companion does not suppress the game's own key handling. Blocked presses
-are discarded rather than queued.
+Bookmark hotkeys of the Windows original are not available in the Linux version;
+use the **Return to Selected Position** button.
 
 Bookmarks live in `~/.local/share/GrimDawnCompanion/position-bookmarks.json`
 (Windows original: `%LOCALAPPDATA%\GrimDawnCompanion\position-bookmarks.json`),

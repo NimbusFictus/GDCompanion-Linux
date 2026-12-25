@@ -21,7 +21,7 @@ public partial class MainWindow
             Directory.CreateDirectory(Path.GetDirectoryName(ProbeFile)!);
             File.AppendAllText(ProbeFile, $"===== {DateTime.Now:yyyy-MM-dd HH:mm:ss} | {label}{Environment.NewLine}{text}{Environment.NewLine}");
             var objects = text.Split('\n').Where(l => l.StartsWith("OBJ ", StringComparison.Ordinal)).ToList();
-            ProbeStatusText.Text = $"Found {objects.Count} map object(s) for '{label}'.\n" + string.Join("\n", objects.Take(6)) + $"\nSaved in {ProbeFile} (all results of this session are appended; upload this file).";
+            ProbeStatusText.Text = $"Found {objects.Count} map object(s) for '{label}'.\n" + string.Join("\n", objects.Take(6)) + $"\nSaved in {ProbeFile} (all results of this session are appended; attach this file to a bug report).";
         }
         catch (Exception ex) { ProbeStatusText.Text = "Probe failed: " + ex.Message; }
         finally { if (sender is Avalonia.Controls.Button b2) b2.IsEnabled = true; }

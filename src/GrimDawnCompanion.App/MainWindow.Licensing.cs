@@ -14,11 +14,20 @@ public partial class MainWindow
     {
         var file = (sender as Button)?.Tag as string;
         if (file is not ("LICENSE" or "THIRD-PARTY-NOTICES.md")) return;
-        var text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
+        string text;
+        try
+        {
+        text = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, file));
         if (file == "THIRD-PARTY-NOTICES.md")
         {
             text += "\n\n" + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "MINHOOK-LICENSE.txt"));
             text += "\n\n" + File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Assets", "Fonts", "OFL.txt"));
+        }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {   // an unhandled exception here would end the app
+            await ShowDialogAsync("The license text could not be read: " + ex.Message + "\n\nThe license is GPL-3.0-only: https://www.gnu.org/licenses/gpl-3.0.html", "License");
+            return;
         }
         var dialog = new Window
         {

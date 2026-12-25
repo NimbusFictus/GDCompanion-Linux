@@ -457,7 +457,7 @@ static Pin g_pins[kMaxPins];
 static Pin g_radarPins[600]; static std::atomic<int> g_radarCount{0};   // the In-Game Radar's markers (quest objectives, points of interest), world positions, drawn on the outline map
 static std::atomic<int> g_pinCount{0};
 static SRWLOCK g_pinLock = SRWLOCK_INIT;
-struct MapStat { void* map; unsigned long long calls; float offset[2]; float trans[2]; int vw, vh, camera; float origin[2], extent[2]; };
+struct MapStat { void* map; void* table; unsigned long long calls; float offset[2]; float trans[2]; int vw, vh, camera; float origin[2], extent[2]; };
 static MapStat g_stats[8];
 static int g_statCount = 0;
 static SRWLOCK g_statLock = SRWLOCK_INIT;
@@ -470,9 +470,11 @@ static void Record(void* map, const float* offset)
     MapStat* stat = nullptr;
     for (int i = 0; i < g_statCount; ++i) if (g_stats[i].map == map) { stat = &g_stats[i]; break; }
     if (!stat && g_statCount < 8) { stat = &g_stats[g_statCount++]; std::memset(stat, 0, sizeof(*stat)); stat->map = map; }
+    // full: take over the place of a widget the game has thrown away meanwhile (its first field is no longer the class table it had)
+    for (int i = 0; !stat && i < g_statCount; ++i) { void* table = nullptr; if (!ReadMem(g_stats[i].map, &table, 8) || table != g_stats[i].table) { stat = &g_stats[i]; std::memset(stat, 0, sizeof(*stat)); stat->map = map; } }
     if (stat)
     {
-        stat->calls++;
+        stat->calls++; std::memcpy(&stat->table, m, 8);
         stat->offset[0] = offset ? offset[0] : 0; stat->offset[1] = offset ? offset[1] : 0;
         std::memcpy(&stat->trans[0], m + 0xAC4, 4); std::memcpy(&stat->trans[1], m + 0xAC8, 4);
         std::memcpy(&stat->vw, m + 0x1D0, 4); std::memcpy(&stat->vh, m + 0x1D4, 4); std::memcpy(&stat->camera, m + 0x170, 4);
@@ -728,6 +730,11 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
         }
         else if (miniMode == 1 && g_miniApplied && w == g_miniWidget) { MiniWindow(w, false); g_mini3Hidden = false; }   // back to mode 1: size and position (and the silver ring) as the game had them
         if (miniMode == 1 && w[0x161] == 1) { int vw1 = 0; std::memcpy(&vw1, w + 0x1D0, 4); if (vw1 > 0 && vw1 < 300) g_miniWidget = w; }   // remember the minimap window while it has its normal size
+        if (miniMode == 3 && w[0x161] == 1 && w != g_miniWidget)
+        {   // another character was loaded while mode 3 was on: the minimap window is a new object, recognised by its normal size
+            int vw3 = 0; std::memcpy(&vw3, w + 0x1D0, 4);
+            if (vw3 > 0 && vw3 < 300) { g_miniWidget = w; g_miniApplied = false; g_mini3Hidden = false; }
+        }
         if (miniMode == 3 && w[0x161] == 1 && w == g_miniWidget)
         {   // mode 3: the minimap is not drawn, the outline map is drawn instead, and the silver ring around the minimap is moved away like in mode 2
             if (!g_mini3Hidden) { MiniRingAway(w); g_mini3Hidden = true; }
@@ -797,6 +804,9 @@ static const char* WatchMap(uintptr_t tableRva, uintptr_t renderRva, bool on)
             {
                 if (g_stats[i].camera != 1 || !g_stats[i].map) continue;
                 unsigned char* w = static_cast<unsigned char*>(g_stats[i].map); float current = -1.f; const float one = 1.0f; SIZE_T written = 0;
+                // the widget may be gone (another character was loaded) and its memory in use for something else: only write when it still is the same kind of object and still the big map
+                void* table = nullptr; int camera = 0; unsigned char flag = 1;
+                if (!ReadMem(w, &table, 8) || !table || table != g_stats[i].table || !ReadMem(w + 0x170, &camera, 4) || camera != 1 || !ReadMem(w + 0x161, &flag, 1) || flag == 1) continue;
                 if (ReadMem(w + 0x1B70, &current, 4) && current >= 0.f && current <= 1.0001f) WriteProcessMemory(GetCurrentProcess(), w + 0x1B70, &one, 4, &written);
             }
             ReleaseSRWLockShared(&g_statLock);
@@ -1504,7 +1514,8 @@ static NavSeg* g_navSegs = nullptr; static int g_navSegCount = 0;
 static unsigned g_navSig = 0;
 static ULONGLONG g_navLast = 0;
 // the player: entity pointer (refreshed every 1.5 s) and where its position is stored (found once from the position the app gives: offset inside the WorldCoords that Entity::GetCoordsUnparented returns)
-static void* g_navPlayer = nullptr;
+static std::atomic<void*> g_navPlayer{nullptr};   // written by the server thread, read by the game's drawing thread
+static std::atomic<void*> g_navPlayerVt{nullptr};       // the Player class table (a plain global: a function-local static would pull the C++ exception runtime into the DLL)
 static int g_posOffset = -1; static bool g_posRelative = false;
 typedef const unsigned char* (__fastcall* CoordsFn)(void*);
 typedef void* (__fastcall* RegionOfFn)(void*);
@@ -1772,14 +1783,18 @@ static void* NavFindPlayerCached()
 static bool NavPlayerWorld(float* wx, float* wz)
 {
     NavApi& api = Api();
-    if (!api.ok || !g_navPlayer || g_posOffset < 0) return false;
-    const unsigned char* c = api.coords(g_navPlayer);
+    void* player = g_navPlayer.load(std::memory_order_acquire);
+    if (!api.ok || !player || g_posOffset < 0) return false;
+    // the player object may be gone (another character was loaded): the engine function follows its pointers unchecked, so look first
+    void* const playerVt = g_navPlayerVt.load(std::memory_order_relaxed); void* vt = nullptr;
+    if (!playerVt || !ReadMem(player, &vt, 8) || vt != playerVt || !SafeRegionOf(player)) return false;
+    const unsigned char* c = api.coords(player);
     float v[3] = {0, 0, 0};
     if (!Readable(c) || !ReadMem(c + g_posOffset, v, 12)) return false;
     float x = v[0], z = v[2];
     if (g_posRelative)
     {
-        void* region = SafeRegionOf(g_navPlayer); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+        void* region = SafeRegionOf(player); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
         if (!off || !ReadMem(off, o, 12)) return false;
         x += static_cast<float>(o[0]); z += static_cast<float>(o[2]);
     }
@@ -1792,7 +1807,7 @@ static const char* NavCalibrate(float wx, float wz)
 {
     NavApi& api = Api(); if (!api.ok) return "engine functions missing";
     void* player = NavFindPlayer(); if (!player) return "no player found";
-    g_navPlayer = player;
+    g_navPlayerVt = FindObjectTable("Player"); g_navPlayer = player;
     const unsigned char* c = api.coords(player); if (!Readable(c)) return "no coordinates";
     unsigned char buf[160]; if (!ReadMem(c, buf, sizeof(buf))) return "coordinates unreadable";
     void* region = SafeRegionOf(player); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
@@ -2105,13 +2120,13 @@ static void NavApplyFog(void** regions, int regionCount, NavSeg* newSegs = nullp
 
 static void NavTick()
 {
-    if (g_miniMode.load(std::memory_order_relaxed) != 3) return;
+    if (g_miniMode.load(std::memory_order_relaxed) != 3) { g_navPlayer = nullptr; g_navLast = 0; return; }   // not remembered: the next start of mode 3 looks the player up again at once
     const ULONGLONG now = GetTickCount64();
     if (now - g_navLast < 1500) return;
     g_navLast = now;
     NavApi& api = Api(); if (!api.ok) return;
-    void* player = NavFindPlayerCached(); if (!player) return;
-    g_navPlayer = player;
+    void* player = NavFindPlayerCached(); if (!player) { g_navPlayer = nullptr; return; }
+    g_navPlayerVt = FindObjectTable("Player"); g_navPlayer = player;
     void* region = SafeRegionOf(player); if (!Readable(region)) return;
     { float ox = 0, oz = 0; if (NavPlayerWorld(&ox, &oz)) NavCollectObstacles(player, ox, oz); }
     HMODULE engine = GetModuleHandleA("Engine.dll");
@@ -2527,10 +2542,10 @@ static void Handle(SOCKET client, char* line)
         char text[4000]; std::snprintf(text, sizeof(text), "ROLLSTATS on=%d\n", g_rollsOn ? 1 : 0);
         for (int i = 0; i < kTotal; ++i) { char item[160]; std::snprintf(item, sizeof(item), "%s %llu\n", TargetLabel(i), g_rollHits[i].load()); std::strcat(text, item); }
         const unsigned total = g_rollLogCount.load(); const unsigned shown = total < 24 ? total : 24;
-        std::strcat(text, "LOG (oldest first: label, percent given, first value before -> after)\n");
+        std::strcat(text, "LOG (the first 24 rolls: label, percent given, first value before -> after)\n");
         for (unsigned k = 0; k < shown; ++k)
         {
-            const RollEntry& e = g_rollLog[(total - shown + k) % 24]; char item[200];
+            const RollEntry& e = g_rollLog[k]; char item[200];
             if (e.has) std::snprintf(item, sizeof(item), "%s pct=%g %g -> %g\n", kRollTargets[e.target].label, e.amount, e.before, e.after);
             else std::snprintf(item, sizeof(item), "%s pct=%g\n", kRollTargets[e.target].label, e.amount);
             if (std::strlen(text) + std::strlen(item) + 8 < sizeof(text)) std::strcat(text, item);

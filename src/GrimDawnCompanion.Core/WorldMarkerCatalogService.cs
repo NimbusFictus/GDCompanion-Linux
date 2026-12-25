@@ -51,7 +51,7 @@ public sealed class WorldMarkerCatalogService
         foreach (var archivePath in archivePaths)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-world-{Guid.NewGuid():N}.map");
+            var temporaryPath = CompanionDataPaths.WorkFile($"gdc-world-{Guid.NewGuid():N}.map");
             try
             {
                 await Task.Run(() =>
@@ -104,7 +104,7 @@ public sealed class WorldMarkerCatalogService
                 cancellationToken.ThrowIfCancellationRequested();
                 var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
                 log?.Invoke($"reading {label} ...");
-                var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-dump-{Guid.NewGuid():N}.map");
+                var temporaryPath = CompanionDataPaths.WorkFile($"gdc-dump-{Guid.NewGuid():N}.map");
                 try
                 {
                     List<WorldMarkerRecord> markers;
@@ -171,7 +171,7 @@ public sealed class WorldMarkerCatalogService
             {
                 var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
                 log?.Invoke($"reading {label} ...");
-                var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-ent-{Guid.NewGuid():N}.map");
+                var temporaryPath = CompanionDataPaths.WorkFile($"gdc-ent-{Guid.NewGuid():N}.map");
                 try
                 {
                     List<WorldMarkerRecord> markers;
@@ -209,7 +209,7 @@ public sealed class WorldMarkerCatalogService
         {
             var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
             log?.Invoke($"reading {label} ...");
-            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-coll-{Guid.NewGuid():N}.map");
+            var temporaryPath = CompanionDataPaths.WorkFile($"gdc-coll-{Guid.NewGuid():N}.map");
             try
             {
                 List<WorldMarkerRecord> markers;
@@ -255,7 +255,7 @@ public sealed class WorldMarkerCatalogService
         {
             var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
             log?.Invoke($"searching {label} ...");
-            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-find-{Guid.NewGuid():N}.map");
+            var temporaryPath = CompanionDataPaths.WorkFile($"gdc-find-{Guid.NewGuid():N}.map");
             try
             {
                 await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
@@ -399,7 +399,7 @@ public sealed class WorldMarkerCatalogService
             if (!File.Exists(archive)) continue;
             var name = relative == "resources" ? "resources" : relative.Split('/')[0];
             log?.Invoke($"reading {relative} ...");
-            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-index-{Guid.NewGuid():N}.map");
+            var temporaryPath = CompanionDataPaths.WorkFile($"gdc-index-{Guid.NewGuid():N}.map");
             try
             {
                 await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))
@@ -471,7 +471,7 @@ public sealed class WorldMarkerCatalogService
         {
             var label = Path.GetRelativePath(game.RootDirectory, archive).Replace('\\', '/');
             log?.Invoke($"reading {label} ...");
-            var temporaryPath = Path.Combine(Path.GetTempPath(), $"gdc-levels-{Guid.NewGuid():N}.map");
+            var temporaryPath = CompanionDataPaths.WorkFile($"gdc-levels-{Guid.NewGuid():N}.map");
             try
             {
                 await using (var temporary = new FileStream(temporaryPath, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.Read, 1024 * 1024, FileOptions.SequentialScan))

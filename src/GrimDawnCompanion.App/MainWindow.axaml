@@ -22,7 +22,7 @@
                 Margin="0,0,8,0" VerticalAlignment="Center"
                 Background="{StaticResource PanelRaised}" BorderThickness="0" Padding="10,4" CornerRadius="12">
           <StackPanel Orientation="Horizontal">
-            <Ellipse Width="6" Height="6" Margin="0,0,7,0" VerticalAlignment="Center" Fill="{StaticResource SecondaryText}"/>
+            <Ellipse x:Name="RadarIndicatorDot" Width="6" Height="6" Margin="0,0,7,0" VerticalAlignment="Center" Fill="{StaticResource SecondaryText}"/>
             <TextBlock x:Name="RadarIndicatorText" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Text="Radar Inactive"/>
           </StackPanel>
         </Button>
@@ -477,7 +477,7 @@
                   <Button x:Name="RefreshBookmarkNamesButton" Content="Refresh Location Names" Click="RefreshBookmarkNames" Classes="secondary" Margin="0,0,0,8"/>
                 </WrapPanel>
               </Grid></Border>
-              <Border x:Name="BookmarkHotkeysCard" Grid.Column="2" Grid.Row="1" Classes="card" Margin="0,16,0,0">
+              <Border x:Name="BookmarkHotkeysCard" IsVisible="False" Grid.Column="2" Grid.Row="1" Classes="card" Margin="0,16,0,0">
                 <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="230"><StackPanel>
                   <TextBlock Text="Selected Bookmark Hotkeys" FontSize="19" FontWeight="SemiBold"/>
                   <TextBlock Text="{Binding SelectedBookmark.Name, StringFormat=Selected: {0}, TargetNullValue=Select a bookmark above}" FontWeight="SemiBold" Margin="0,8,0,6"/>
@@ -584,9 +584,9 @@
                       <CheckBox x:Name="ObsBreakablesBox" Content="Breakable objects and containers" IsChecked="True" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
                       <CheckBox x:Name="ObsLargeMonstersBox" Content="Set piece areas (the game's prepared scenes, violet; research)" Click="ObstacleKindsChanged" IsEnabled="{Binding IsConnected}"/>
                       <StackPanel Margin="24,2,0,6">
-                        <StackPanel Orientation="Horizontal" Spacing="10">
+                        <StackPanel Spacing="6">
                           <Button Classes="secondary" Content="Find set piece sizes near me" Click="RefreshSetPieces" IsEnabled="{Binding IsConnected}"/>
-                          <TextBlock Text="tick the sizes to draw. 10 x 10: mostly burning barricades, can also be junk piles etc. (or a stake with something on it). 6 x 6: mostly wooden or metal barricades, can also be bushes etc. It applies everywhere on the map" VerticalAlignment="Center" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
+                          <TextBlock Text="tick the sizes to draw. 10 x 10: mostly burning barricades, can also be junk piles etc. (or a stake with something on it). 6 x 6: mostly wooden or metal barricades, can also be bushes etc. It applies everywhere on the map" TextWrapping="Wrap" Foreground="{StaticResource SecondaryText}" FontSize="12"/>
                         </StackPanel>
                         <ListBox x:Name="SetPieceList" MaxHeight="150" Margin="0,6,0,0">
                           <ListBox.ItemTemplate><DataTemplate><CheckBox Content="{Binding Label}" IsChecked="{Binding Selected, Mode=TwoWay}" Click="SetPieceSizeClicked"/></DataTemplate></ListBox.ItemTemplate>
@@ -842,7 +842,7 @@
             <Border Classes="card">
               <StackPanel>
                 <TextBlock Text="Collection checklist" FontWeight="SemiBold" FontSize="16"/>
-                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Shows which things a saved character has already collected: lore notes and devotion shrines. Blueprints and one-shot chests follow when their place in the save file is understood. Nothing is written to the save; press Refresh after playing."/>
+                <TextBlock Foreground="{StaticResource SecondaryText}" TextWrapping="Wrap" Margin="0,6,0,10" Text="Shows which things a saved character has already collected: lore notes, devotion shrines, blueprints, one-shot chests and rift gates. Nothing is written to the save; press Refresh after playing."/>
                 <StackPanel Orientation="Horizontal" Spacing="10">
                   <ComboBox x:Name="ChecklistTypeBox" MinWidth="170" SelectionChanged="ChecklistSelectionChanged"/>
                   <ComboBox x:Name="ChecklistDifficultyBox" MinWidth="120" SelectionChanged="ChecklistSelectionChanged"/>
@@ -978,7 +978,7 @@
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,16,0,0">
             <StackPanel>
               <TextBlock Text="Character Backups" FontSize="19" FontWeight="SemiBold"/>
-              <TextBlock Text="Before respec, level-up, resource and quest token changes the character's save folder is copied automatically (last 20 per character). Restore needs the game closed; the current folder is kept, never deleted." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
+              <TextBlock Text="Before respec, level-up, resource and quest token changes the character's save folder is copied automatically (the last 20 per character; backups you make by hand are kept until you delete them). Restore needs the game closed; the current folder is kept, never deleted." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,14" TextWrapping="Wrap"/>
               <ListBox x:Name="BackupList" MaxHeight="220"/>
               <TextBlock x:Name="BackupStatusText" Foreground="{StaticResource SecondaryText}" Margin="0,10,0,10" TextWrapping="Wrap"/>
               <WrapPanel>
@@ -1073,7 +1073,7 @@
           <Border Classes="card" MaxWidth="850" HorizontalAlignment="Left" Margin="0,0,0,16">
             <StackPanel>
               <TextBlock Text="Map Probe (for development)" FontSize="19" FontWeight="SemiBold"/>
-              <TextBlock Text="Reads, without changing anything, how the game keeps its map windows in memory, to learn how radar pins could also be drawn on the big map (M). Do this three times with different things on screen: 1) only the minimap, 2) the big map (M) open, 3) the big map open and zoomed or moved. Write what you see in the box, press 'Probe Now', and upload the file shown below. Needs the connection to the game; the module is loaded the same way as for the pets." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,12" TextWrapping="Wrap"/>
+              <TextBlock Text="Reads, without changing anything, how the game keeps its map windows in memory, to learn how radar pins could also be drawn on the big map (M). Do this three times with different things on screen: 1) only the minimap, 2) the big map (M) open, 3) the big map open and zoomed or moved. Write what you see in the box, press 'Probe Now', and attach the file shown below to a bug report. Needs the connection to the game; the module is loaded the same way as for the pets." Foreground="{StaticResource SecondaryText}" Margin="0,7,0,12" TextWrapping="Wrap"/>
               <DockPanel Margin="0,0,0,8"><Button DockPanel.Dock="Right" Classes="secondary" Content="Probe Now" Click="ProbeMapNow" Margin="12,0,0,0"/><TextBox x:Name="ProbeLabelBox" Watermark="What is on screen? e.g. big map open"/></DockPanel>
               <TextBlock x:Name="ProbeStatusText" Foreground="{StaticResource SecondaryText}" FontSize="12" TextWrapping="Wrap"/>
               <TextBlock Text="Big map drawing (the pin switch is on the Drop Catalog tab of Database)" FontWeight="SemiBold" Margin="0,16,0,4"/>

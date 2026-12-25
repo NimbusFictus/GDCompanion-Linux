@@ -66,10 +66,21 @@ public partial class MainWindow
             ChecklistCharacterBox.SelectedIndex = Math.Max(0, _checklistCharacters.FindIndex(c => c.Name == keep));
             ChecklistCharacterBox.SelectionChanged += ChecklistSelectionChanged;
             if (_checklistCharacters.Count == 0) { ChecklistStatusText.Text = "No saved character found."; ChecklistList.ItemsSource = null; ChecklistSummaryText.Text = ""; return; }
-            await ReadChecklistAsync();
+            await ReadSelectedChecklistAsync();
         }
         catch (Exception ex) { ChecklistStatusText.Text = "The checklist could not be built: " + ex.Message; }
         finally { _checklistLoading = false; }
+    }
+
+    /// <summary>Reads until the selection stayed the same during the read: a tab change while the first data loads must not show the old list under the new title.</summary>
+    private async Task ReadSelectedChecklistAsync()
+    {
+        while (true)
+        {
+            var before = (ChecklistTypeBox.SelectedIndex, ChecklistCharacterBox.SelectedIndex, ChecklistDifficultyBox.SelectedIndex);
+            await ReadChecklistAsync();
+            if (before == (ChecklistTypeBox.SelectedIndex, ChecklistCharacterBox.SelectedIndex, ChecklistDifficultyBox.SelectedIndex)) return;
+        }
     }
 
     private async void ChecklistSelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -78,7 +89,7 @@ public partial class MainWindow
         if (sender == ChecklistTypeBox || sender == ChecklistCharacterBox || sender == ChecklistDifficultyBox)
         {
             _checklistLoading = true;
-            try { await ReadChecklistAsync(); } finally { _checklistLoading = false; }
+            try { await ReadSelectedChecklistAsync(); } finally { _checklistLoading = false; }
         }
         else ApplyChecklistFilter();
     }
@@ -208,10 +219,13 @@ public partial class MainWindow
         var all = _checklistRows;
         var shrines = ChecklistTypeBox.SelectedIndex == 1;
         var chests = ChecklistTypeBox.SelectedIndex == 2;
+        var blueprints = ChecklistTypeBox.SelectedIndex == 3;
         var gates = ChecklistTypeBox.SelectedIndex == 4;
         var done = all.Count(r => r.State != CheckState.Missing);
         ChecklistSummaryText.Text = gates
             ? $"Rift gates: {done} of {all.Count} activated."
+            : blueprints
+            ? $"Blueprints: {done} of {all.Count} learned ({(all.Count == 0 ? 0 : done * 100 / all.Count)} %)."
             : chests
             ? $"One-shot chests ({ChecklistDifficulties[Math.Max(0, ChecklistDifficultyBox.SelectedIndex)]}): {done} of {all.Count} opened."
             : shrines
