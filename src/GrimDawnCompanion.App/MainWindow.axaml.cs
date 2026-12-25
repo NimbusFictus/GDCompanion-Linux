@@ -267,7 +267,12 @@ public partial class MainWindow : Window
     {
         if (_connectInFlight) { if (!silent) SetStatus("Connecting", "A connection attempt is already running.", 40); return false; }   // a manual click and the auto-connect tick must not both inject and open a relay
         _connectInFlight = true;
-        try { return await ConnectCoreInnerAsync(silent); }
+        try
+        {
+            var connected = await ConnectCoreInnerAsync(silent);
+            if (connected && !silent) _manualDisconnectPid = null;   // connected by hand again: an earlier Disconnect no longer keeps auto-connect away
+            return connected;
+        }
         finally { _connectInFlight = false; }
     }
 
@@ -311,14 +316,24 @@ public partial class MainWindow : Window
         finally { ConnectButton.IsEnabled = true; }
     }
 
+    private bool _disconnectInFlight;
+
     private async Task DisconnectGameAsync(bool silent = false)
+    {
+        if (_disconnectInFlight) return;   // the button and the timer must not both run it: the second one would take down a connection made in between
+        _disconnectInFlight = true;
+        ConnectButton.IsEnabled = false;
+        try { await DisconnectGameInnerAsync(silent); }
+        finally { _disconnectInFlight = false; ConnectButton.IsEnabled = true; }
+    }
+
+    private async Task DisconnectGameInnerAsync(bool silent)
     {
         var gameRunningAtStart = _bridge.IsGameProcessRunning;   // asked before anything else: the old process id, not whatever game runs now
         SuspendGameplayAssistUi();
         await StopPetsExtensionAsync(gameRunningAtStart);
         try
         {
-            ConnectButton.IsEnabled = false;
             var gameWasRunning = _bridge.IsGameProcessRunning;
             SetStatus("Disconnecting", gameWasRunning ? "Removing the game-thread hook and unloading the bridge…" : "Clearing the closed game connection…", 60);
             await DisableNavigationOverlayAsync(clearBridgeState: gameWasRunning);
@@ -342,7 +357,8 @@ public partial class MainWindow : Window
             UpdateNavigationUi();
             if (!unloaded)
             {
-                const string lost = "The connection to the game was lost before the bridge confirmed that it unloaded. It may still be loaded in the game. You can connect again; if that fails, restart Grim Dawn.";
+                _bridge.DisconnectLocally();
+                const string lost = "The connection to the game was lost before the bridge confirmed that it unloaded. It may still be loaded in the game. The switches of the game module (pets, rolls, maps) were turned off. You can connect again; if that fails, restart Grim Dawn.";
                 SetStatus("Connection lost", lost, 0);
                 if (!silent) await ShowDialogAsync(lost, "Connection lost");
                 return;
@@ -356,7 +372,6 @@ public partial class MainWindow : Window
             SetStatus("Disconnect failed", ex.Message, 0);
             if (!silent) await ShowDialogAsync(ex.Message, "Could not disconnect");
         }
-        finally { ConnectButton.IsEnabled = true; }
     }
 
     private async void SpawnItem(object sender, RoutedEventArgs e)

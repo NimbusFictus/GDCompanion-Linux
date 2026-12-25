@@ -729,7 +729,7 @@ static void MapRenderBody(void* map, void* canvas, const float* offset)
             }
         }
         else if (miniMode == 1 && g_miniApplied && w == g_miniWidget) { MiniWindow(w, false); g_mini3Hidden = false; }   // back to mode 1: size and position (and the silver ring) as the game had them
-        if (miniMode == 1 && w[0x161] == 1) { int vw1 = 0; std::memcpy(&vw1, w + 0x1D0, 4); if (vw1 > 0 && vw1 < 300) g_miniWidget = w; }   // remember the minimap window while it has its normal size
+        if (miniMode == 1 && w[0x161] == 1) { int vw1 = 0; std::memcpy(&vw1, w + 0x1D0, 4); if (vw1 > 0 && vw1 < 300 && w != g_miniWidget) { g_miniWidget = w; g_miniApplied = false; } }   // remember the minimap window while it has its normal size
         if (miniMode == 3 && w[0x161] == 1 && w != g_miniWidget)
         {   // another character was loaded while mode 3 was on: the minimap window is a new object, recognised by its normal size
             int vw3 = 0; std::memcpy(&vw3, w + 0x1D0, 4);
@@ -1787,14 +1787,15 @@ static bool NavPlayerWorld(float* wx, float* wz)
     if (!api.ok || !player || g_posOffset < 0) return false;
     // the player object may be gone (another character was loaded): the engine function follows its pointers unchecked, so look first
     void* const playerVt = g_navPlayerVt.load(std::memory_order_relaxed); void* vt = nullptr;
-    if (!playerVt || !ReadMem(player, &vt, 8) || vt != playerVt || !SafeRegionOf(player)) return false;
+    if (!playerVt || !ReadMem(player, &vt, 8) || vt != playerVt) return false;
+    void* region = SafeRegionOf(player); if (!region) return false;
     const unsigned char* c = api.coords(player);
     float v[3] = {0, 0, 0};
     if (!Readable(c) || !ReadMem(c + g_posOffset, v, 12)) return false;
     float x = v[0], z = v[2];
     if (g_posRelative)
     {
-        void* region = SafeRegionOf(player); const int* off = Readable(region) ? api.offset(region) : nullptr; int o[3] = {0, 0, 0};
+        const int* off = api.offset(region); int o[3] = {0, 0, 0};
         if (!off || !ReadMem(off, o, 12)) return false;
         x += static_cast<float>(o[0]); z += static_cast<float>(o[2]);
     }
@@ -2200,7 +2201,8 @@ static void NavDrawOutline(void* map, void* canvas, const float* offset)
     const unsigned char* m = static_cast<const unsigned char*>(map);
     float cx = 0, cz = 0;
     bool centreIsWorld = true;
-    if (!NavPlayerWorld(&cx, &cz)) { std::memcpy(&cx, m + 0x198, 4); std::memcpy(&cz, m + 0x1A0, 4); centreIsWorld = false; }   // the camera origin is in the region's own coordinates
+    if (!NavPlayerWorld(&cx, &cz) && g_posOffset >= 0) return;   // calibrated, but no player at the moment (mode 3 just switched on, a character loads): the camera origin would put the lines in a wrong place for some frames
+    if (g_posOffset < 0) { std::memcpy(&cx, m + 0x198, 4); std::memcpy(&cz, m + 0x1A0, 4); centreIsWorld = false; }   // the camera origin is in the region's own coordinates
     if (!(cx > -1e6f && cx < 1e6f && cz > -1e6f && cz < 1e6f)) return;
     const void* camera = m + 0x170; const void* viewport = m + 0x1C8;
     float p0[2] = {0, 0}, p1[2] = {0, 0}, p2[2] = {0, 0};

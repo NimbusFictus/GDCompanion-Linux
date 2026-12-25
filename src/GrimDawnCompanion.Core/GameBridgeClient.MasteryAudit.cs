@@ -20,7 +20,7 @@ public sealed partial class GameBridgeClient
         EnsureCapability("FULL_RESPEC_TEST");
         if (token == 0) throw new ArgumentOutOfRangeException(nameof(token));
         try { return await SendAsync($"MASTERY\tCOMMIT\t{token}", cancellationToken); }
-        catch { DisconnectLocally(); throw; }
+        catch { AbortConnection(); throw; }   // the process id stays known: the clean-up after it must see that the game still runs
     }
 
     public async Task<string> GetMasteryResetStatusAsync(ulong token, CancellationToken cancellationToken = default)

@@ -11,7 +11,8 @@ public static class CompanionDataPaths
     private static readonly Lazy<string> WorkDirectory = new(() =>
     {
         var directory = Path.Combine(DirectoryPath, "tmp");
-        Directory.CreateDirectory(directory);
+        try { Directory.CreateDirectory(directory); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return Path.GetTempPath(); }
         foreach (var file in Directory.GetFiles(directory, "gdc-*.map"))   // left behind by an app that was killed
             try { if (File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddHours(-12)) File.Delete(file); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return directory;

@@ -160,7 +160,7 @@ public static class CharacterBackup
             Directory.Move(staging, target);
         }
         finally { try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } }
-        Prune(safeName);
+        Prune(safeName, target);
         return new CharacterBackupEntry(characterName, reason, stamp, target, DirectorySize(target));
     }
 
@@ -276,9 +276,10 @@ public static class CharacterBackup
         Directory.Delete(full, true);   // a link inside the backup is removed as a link, its target is not followed
     }
 
-    private static void Prune(string safeName)
+    /// <summary>Removes the oldest automatic backups above the limit, never the one just made (a system clock that was set back sorts it behind the others).</summary>
+    private static void Prune(string safeName, string justMade)
     {
-        foreach (var old in List(safeName).Where(x => x.Character == safeName && !IsManual(x)).Skip(KeepPerCharacter))
+        foreach (var old in List(safeName).Where(x => x.Character == safeName && !IsManual(x) && x.Path != justMade).Skip(KeepPerCharacter - (justMade.Length > 0 && !Path.GetFileName(justMade)[16..].StartsWith("manual", StringComparison.Ordinal) ? 1 : 0)))
             try { Directory.Delete(old.Path, true); } catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }   // the new backup is complete: an old one that cannot be removed is no failure
     }
 

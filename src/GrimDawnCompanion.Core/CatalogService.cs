@@ -255,12 +255,14 @@ public sealed partial class CatalogService
                 if (!File.Exists(info)) continue;
                 foreach (var line in File.ReadLines(info))
                 {
-                    var marker = line.IndexOf("/files/", StringComparison.Ordinal);
-                    if (marker < 0) marker = line.IndexOf("/dist/", StringComparison.Ordinal);
-                    if (marker > 0 && ProtonWine.Find(line[..marker]) is not null) { protonDir = line[..marker]; break; }
+                    // the last one: the library itself can lie below a folder named "files"
+                    foreach (var part in new[] { "/files/", "/dist/" })
+                        if (line.LastIndexOf(part, StringComparison.Ordinal) is > 0 and var marker && ProtonWine.Find(line[..marker]) is not null) { protonDir = line[..marker]; break; }
+                    if (protonDir is not null) break;
                 }
                 if (protonDir is not null) break;
             }
+            var recorded = protonDir is not null;
             // no record: the newest Proton by name (a fixed order instead of whatever the file system lists first)
             protonDir ??= ProtonWine.Newest(steamapps.Select(a => Path.Combine(a, "common")).Where(Directory.Exists)
                 .SelectMany(c => Directory.GetDirectories(c, "Proton*"))).FirstOrDefault();
@@ -274,7 +276,7 @@ public sealed partial class CatalogService
             var winePrefix = steamapps.Select(a => Path.Combine(a, "compatdata", "219990", "pfx")).FirstOrDefault(Directory.Exists);
             // the system wine is another version than the one the game's prefix was made with: it would upgrade that prefix. ArchiveTool needs no game files from the prefix, so it gets a prefix of its own.
             // The same without a prefix of the game (installed, never started): Wine would otherwise create or upgrade the user's own ~/.wine.
-            if (wineBin == "wine" || winePrefix is null)
+            if (wineBin == "wine" || winePrefix is null || !recorded)
             {
                 Directory.CreateDirectory(CompanionDataPaths.DirectoryPath);
                 winePrefix = Path.Combine(CompanionDataPaths.DirectoryPath, "wine-archivetool");
