@@ -3,7 +3,7 @@ UPDATES - drop the update packages here
    a single update .zip, several of them, a .zip that contains several update zips (what a multi-file download from the file browser gives you), or the standalone .tar.gz.
 2. In the app folder:   python3 gdcompanion-update.py          shows for every package: NEW, already installed, or older than what you have
                         python3 gdcompanion-update.py --apply   installs what is new (the old files are kept in updates/backup/<package>-<part>-<date>-<n>/)
-Installed packages move to updates/applied/. updates/applied.json remembers what is installed. A package that is already in (or older than what you have) is never installed again,
+Installed packages move to updates/applied/. updates/applied.json remembers what is installed. A package that is already in (or older than what you have) is not installed again (only --force or --package repeats the version you have),
 so it does not matter if you drop old and new ones together: only the newest of each part (app / bridge) is installed.
 The bridge is only installed if it knows your Grim Dawn build; the script tells you. Close the app and restart Grim Dawn after an update.
 Safety: every file is checked before the first one is written (64-bit Windows DLL, the updater must compile); the files are swapped in one by one and, if anything fails, the old ones are put back.

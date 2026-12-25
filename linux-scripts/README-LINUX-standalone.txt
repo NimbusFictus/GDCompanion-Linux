@@ -69,7 +69,7 @@ MODS PAGE (experimental)
     - A plugin that expects to start together with the game may not work when loaded late.
 
 UPDATES
-  Put the update .zip files into the folder updates/ and run  python3 gdcompanion-update.py  (check) or  python3 gdcompanion-update.py --apply  (install). It tells you for each package whether it is new,
+  Put the update .zip files and their .minisig files into the folder updates/ and run  python3 gdcompanion-update.py  (check) or  python3 gdcompanion-update.py --apply  (install). It tells you for each package whether it is new,
   already installed or older. Details in updates/README.txt.
 
 GAME PATCHES (important)
@@ -89,7 +89,7 @@ FILES
   patch-bridge-build-20261113.py   the recipe that turns the official bridge into this fork's bridge (for game updates)
   gdcompanion.sh, install-launcher.sh, uninstall-launcher.sh   start / menu entry
   gdcompanion-update.py, dump-exe.py                            updates / bridge adaptation
-  export-catalog.sh, export-campaign.sh, dump-dbr.sh            data exports for bug reports
+  export-catalog.sh, export-campaign.sh, dump-dbr.sh            game data exports for your own use
   VERSION, RELEASE, updates/   version label, package ids, update drop folder        SHA256SUMS  checksums of everything
 
 Only one copy of the app runs at a time (a second one would overwrite the settings of the first and could load the game module twice). A second start shows a short desktop notice and exits; for a deliberate second copy set GDC_ALLOW_SECOND_INSTANCE=1.

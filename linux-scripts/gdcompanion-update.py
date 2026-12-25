@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """GDCompanion update (the Linux fork). Needs only python3. Changes nothing without --apply.
 
-  1. Drop the update package(s) as downloaded (the .zip files from the release page; a zip that contains several update zips, or the standalone .tar.gz, also works) into the folder  updates/  next to this script.
+  1. Drop the update package(s) as downloaded, each with its .minisig file (the .zip files from the release page; a zip that contains several update zips, or the standalone .tar.gz, also works) into the folder  updates/  next to this script.
   2. python3 gdcompanion-update.py            shows, for every package: NEW, already installed, or older than what you have
      python3 gdcompanion-update.py --apply    installs what is new (old files are kept in updates/backup/<id>-<part>-<date>-<n>/, installed packages move to updates/applied/)
      python3 gdcompanion-update.py --rollback updates/backup/<folder> [--apply]   puts the files of a backup folder back
@@ -506,7 +506,7 @@ def main():
         missing = want - {p.name for p in selected} - {p.id for p in selected}
         if missing: print(f"\nno package named {', '.join(sorted(missing))} in {os.path.basename(updates)}/"); return 2
     print(f"\n== packages in {os.path.basename(updates)}/ ({len(pkgs)})")
-    todo = []; refused = []
+    todo = []; refused = []; differs = False
     if not pkgs: print("nothing there. Put the update .zip files from the release page into this folder.")
     for part in PARTS:
         cands = [p for p in pkgs if not p.problem and p.has(part) and (selected is None or p in selected)]
@@ -516,7 +516,7 @@ def main():
             elif p.same_as_installed(appdir, part): state = "already installed (files are identical)"
             elif p.seq_for(part) and p.seq_for(part) == record[part] and p is newest:
                 # the same version, but the files on disk are different ones: damaged, or replaced by hand. This is the way to repair them
-                state = "NEW" if a.force or selected is not None else f"same version as yours ({part} level {record[part]}), but your files differ: --force installs it again"
+                state = "NEW" if selected is not None or (a.force and part != "bridge") else f"same version as yours ({part} level {record[part]}), but your files differ: " + ("--package " + p.name if part == "bridge" else "--force") + " installs it again"
             elif p.seq_for(part) and p.seq_for(part) <= record[part]: state = f"older than what you have ({part} level {record[part]})"
             elif selected is not None and p not in selected: state = "not selected (--package)"
             elif p is not newest: state = f"superseded by {newest.name}"
@@ -524,6 +524,7 @@ def main():
             if p.problem and part != "app": continue   # list a damaged package once
             print(f"  [{part:6}] {p.name:58} {state}")
             for note in p.notes: print(f"           note: {note}")
+            if "your files differ" in state: differs = True
             if state == "NEW":
                 if not baseline_unknown and p.seq_for(part) - record[part] > MAX_JUMP:
                     print(f"           its number ({p.seq_for(part)}) is more than {MAX_JUMP} above what you have ({record[part]})")
@@ -570,6 +571,7 @@ def main():
     broken = [p.name for p in pkgs if p.problem and (selected is None or p in selected)]
     if not todo and broken and not refused:
         print("\nresult: nothing installed. Not usable: " + ", ".join(broken) + " (see PROBLEM above)."); return 1
+    if not todo and differs and not refused: print("\nresult: nothing installed. Your files differ from the installed version (see above)."); return 0
     if not todo:
         print("\nresult: nothing installed. Refused: " + ", ".join(refused) + " (see above; --force overrides)." if refused else "\nresult: nothing new to install.")
         return 1 if refused else 0

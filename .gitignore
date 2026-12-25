@@ -54,3 +54,7 @@
 # Python byte code
 __pycache__/
 *.pyc
+# release files built into the repository folder
+/GDCL-*
+/GDCompanion-Linux-standalone-*
+/latest.json
