@@ -54,7 +54,7 @@ elif cmd == "apphelper": w(zipbytes(dict(app_files(arg), **{"pkg/GrimDawnWineHel
 elif cmd == "bundle": w(zipbytes({"X-test47-update.zip": zipbytes(app_files("47")), "X-test48-update.zip": zipbytes(app_files("48"))}))
 EOF
 MK() { python3 -I "$T/bin/mk.py" "$@"; }
-RUN() { python3 -I "$UPD" --no-official "$@" > "$T/last.out" 2>&1; echo $? > "$T/last.rc"; }
+RUN() { python3 -I "$UPD" --no-official --allow-unsigned "$@" > "$T/last.out" 2>&1; echo $? > "$T/last.rc"; }
 rc() { cat "$T/last.rc"; }
 has() { grep -qF -- "$1" "$T/last.out"; }
 snap() { (cd "$1" && find . -printf '%p %s %m\n' | sort; find . -type f -print0 | sort -z | xargs -0 -r sha256sum) ; }
@@ -63,11 +63,11 @@ same_app() { [ "$(sha256sum "$A/GDCompanion.dll" | cut -c1-64)" = "$1" ]; }
 
 # 1 malformed RELEASE (a list) in the app folder and inside a .tar.gz
 fresh norelease; echo '[1, 2]' > "$A/RELEASE"; MK tar-list "$U/X-standalone.tar.gz"; RUN --dir "$A"
-check "malformed RELEASE list (app folder + tar): no crash, package marked" '[ "$(rc)" = 0 ] && has "unknown package" && has "PROBLEM: RELEASE is not a JSON object" && ! has Traceback'
+check "malformed RELEASE list (app folder + tar): no crash, package marked" '[ "$(rc)" = 1 ] && has "unknown package" && has "PROBLEM: RELEASE is not a JSON object" && ! has Traceback'
 
 # 2 truncated zip
 fresh; MK app 47 "$T/full.zip"; head -c 3000 "$T/full.zip" > "$U/X-test47-update.zip"; RUN --dir "$A"
-check "truncated zip: marked PROBLEM, run continues" '[ "$(rc)" = 0 ] && has "PROBLEM: not readable" && has "nothing new to install" && ! has Traceback'
+check "truncated zip: marked PROBLEM, run continues" '[ "$(rc)" = 1 ] && has "PROBLEM: not readable" && has "nothing installed. Not usable" && ! has Traceback'
 
 # 3 test99999 name: a jump above 1000 is refused, --force needed (the old limit of 50 refused real installs: a new user on the full package, a bridge after many app zips)
 fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 99999 "$U/X-test99999-update.zip"; RUN --dir "$A" --apply
@@ -100,7 +100,7 @@ m.atomic_write = flaky
 sys.argv = ["gdcompanion-update.py"] + sys.argv[2:]
 sys.exit(m.main())
 EOF
-python3 -I "$T/bin/fail.py" "$UPD" --no-official --dir "$A" --apply > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
+python3 -I "$T/bin/fail.py" "$UPD" --no-official --allow-unsigned --dir "$A" --apply > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
 after=$(snap "$A" | grep -v -e updates -e '^\. ')
 check "failure mid-install: exit 1, old files restored, no .new left" '[ "$(rc)" = 1 ] && has "GDCompanion.dll restored" && [ "$before" = "$after" ] && [ ! -e "$U/applied.json" ] && [ -z "$(find "$A" -name "*.new")" ]'
 
@@ -141,7 +141,7 @@ check "two backups with the same second get different folders" '[ $? = 0 ] && [ 
 # 12 Ctrl-C (KeyboardInterrupt) in the middle of an install: everything put back, the interrupt still goes on
 fresh; MK app 47 "$U/X-test47-update.zip"; before=$(snap "$A" | grep -v -e updates -e '^\. ')
 sed 's/raise OSError(28, "No space left on device (test)")/raise KeyboardInterrupt()/' "$T/bin/fail.py" > "$T/bin/intr.py"
-python3 -I "$T/bin/intr.py" "$UPD" --no-official --dir "$A" --apply > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
+python3 -I "$T/bin/intr.py" "$UPD" --no-official --allow-unsigned --dir "$A" --apply > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
 after=$(snap "$A" | grep -v -e updates -e '^\. ')
 check "Ctrl-C mid-install: old files restored, no .new left, interrupt not swallowed" '[ "$(rc)" != 0 ] && has "KeyboardInterrupt" && has "GDCompanion.dll restored" && [ "$before" = "$after" ] && [ -z "$(find "$A" -name "*.new")" ]'
 
@@ -158,6 +158,12 @@ check "rollback: current updater kept, added GDCompanionExt.dll removed (copy in
 RUN --dir "$A" --rollback "$B" --apply --with-updater
 check "rollback --with-updater puts the old updater back" '[ "$(rc)" = 0 ] && grep -q "old updater" "$A/gdcompanion-update.py"'
 
+# 13b a damaged file of the installed version can be repaired with the same package
+fresh; MK app 47 "$U/X-test47-update.zip"; RUN --dir "$A" --apply; mv "$U/applied/X-test47-update.zip" "$U/"; GOOD=$(sha256sum < "$A/GrimDawnCompanion.Core.dll"); echo damaged > "$A/GrimDawnCompanion.Core.dll"; RUN --dir "$A" --apply
+check "same version, damaged file: named, nothing done without --force" '[ "$(rc)" = 0 ] && has "but your files differ" && grep -q damaged "$A/GrimDawnCompanion.Core.dll"'
+RUN --dir "$A" --apply --force
+check "same version, damaged file: --force installs it again" '[ "$(rc)" = 0 ] && [ "$(sha256sum < "$A/GrimDawnCompanion.Core.dll")" = "$GOOD" ]'
+
 # 14 a look at a wrong folder creates nothing and is refused
 mkdir -p "$T/empty"; RUN --dir "$T/empty"
 check "--dir without GDCompanion files: refused, nothing created" '[ "$(rc)" = 2 ] && has "does not look like a GDCompanion folder" && [ ! -e "$T/empty/updates" ]'
@@ -173,13 +179,13 @@ if python3 -c "import cryptography" 2>/dev/null && [ -f "$SIGN" ]; then
   fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; python3 "$SIGN" sign "$U/X-test47-update.zip" --key "$T/sig.key" >/dev/null; RUNS --dir "$A" --apply --require-signature
   check "signed package installs even with --require-signature (the signed comment is shown)" '[ "$(rc)" = 0 ] && has "signed: file:X-test47-update.zip" && ! same_app $H0 && [ -e "$U/applied/X-test47-update.zip.minisig" ]'
   fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; python3 "$SIGN" sign "$U/X-test47-update.zip" --key "$T/sig.key" >/dev/null; MK app 48 "$U/X-test47-update.zip"; RUNS --dir "$A" --apply
-  check "a package changed after signing is refused, nothing installed" '[ "$(rc)" = 0 ] && has "signature check failed" && has "does not match the package" && same_app $H0'
+  check "a package changed after signing is refused, nothing installed" '[ "$(rc)" = 1 ] && has "signature check failed" && has "does not match the package" && same_app $H0'
   fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; python3 "$SIGN" sign "$U/X-test47-update.zip" --key "$T/other.key" >/dev/null; RUNS --dir "$A" --apply
-  check "a signature of another key is refused" '[ "$(rc)" = 0 ] && has "another key" && same_app $H0'
-  fresh; MK app 47 "$U/X-test47-update.zip"; RUNS --dir "$A"
-  check "unsigned package: allowed, with the note that it is not signed" '[ "$(rc)" = 0 ] && has "not signed" && has "NEW"'
-  fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; RUNS --dir "$A" --apply --require-signature
-  check "unsigned package with --require-signature: refused, nothing installed" '[ "$(rc)" = 0 ] && has "not signed (--require-signature" && same_app $H0'
+  check "a signature of another key is refused" '[ "$(rc)" = 1 ] && has "another key" && same_app $H0'
+  fresh; MK app 47 "$U/X-test47-update.zip"; RUNS --dir "$A" --allow-unsigned
+  check "unsigned package with --allow-unsigned: allowed, with the note that it is not signed" '[ "$(rc)" = 0 ] && has "not signed" && has "NEW"'
+  fresh; H0=$(sha256sum "$A/GDCompanion.dll" | cut -c1-64); MK app 47 "$U/X-test47-update.zip"; RUNS --dir "$A" --apply
+  check "unsigned package: refused by default, nothing installed" '[ "$(rc)" = 1 ] && has "not signed: put the .minisig" && same_app $H0'
   fresh; MK app 47 "$T/inner.zip"; python3 "$SIGN" sign "$T/inner.zip" --key "$T/sig.key" --comment "file:X-test47-update.zip" >/dev/null; MK app 48 "$T/inner48.zip"
   python3 -I -c "
 import zipfile,sys

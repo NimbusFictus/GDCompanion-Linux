@@ -34,7 +34,7 @@ MIN_DLL = 100 << 10       # a real DLL of this app is never smaller
 # --- release signatures (minisign format, Ed25519): every release zip has a .minisig next to it. Only this public key is believed; the private half never leaves the maintainer's machine.
 # The same key is published as gdcl.pub in the repository (linux-scripts/test-updater.sh checks both are the same).
 PUBLIC_KEY = "RWQ9NAjcr8InjMM4pOmdJeWwF3BXck8UHWaeNdDkO8ENODpdrRzEwlBE"   # replaced by scripts/gdcl-sign.py genkey --install
-SIG_REQUIRED = False      # --require-signature: a package without a valid signature is refused
+SIG_REQUIRED = True       # a package without a valid signature is refused; --allow-unsigned (old testNN packages, own builds) switches that off
 
 _P = 2**255 - 19
 _L = 2**252 + 27742317777372353535851937790883648493
@@ -223,7 +223,7 @@ class Package:
                 except Exception as e: raise ValueError(f"signature file not readable ({e.__class__.__name__})")
                 self.notes.append("signed: " + self.signed)
             elif self.inner and not self.files: pass   # a bundle only carries packages: each one inside is checked on its own
-            elif SIG_REQUIRED: raise ValueError("not signed (--require-signature is on; download the .minisig file next to the package)")
+            elif SIG_REQUIRED: raise ValueError("not signed: put the .minisig file of the release next to the package (--allow-unsigned accepts it without, for a package you built yourself)")
             else: self.notes.append("not signed (no .minisig next to it); official releases are signed")
             if sums is not None:
                 if self.name not in sums: self.notes.append("not listed in SHA256SUMS")
@@ -396,10 +396,11 @@ def main():
     ap.add_argument("--package", action="append", metavar="NAME", help="only consider this package (file name or id); can be repeated")
     ap.add_argument("--rollback", metavar="BACKUP_DIR", help="put back the files of a backup folder (with --apply)")
     ap.add_argument("--with-updater", action="store_true", help="with --rollback: also put back the updater that is in the backup (default: keep the current one)")
-    ap.add_argument("--require-signature", action="store_true", help="refuse every package that has no valid .minisig signature of the release key")
+    ap.add_argument("--require-signature", action="store_true", help="the default since Update 138: refuse every package that has no valid .minisig signature of the release key")
+    ap.add_argument("--allow-unsigned", action="store_true", help="accept packages without a .minisig (your own builds, old test packages); a WRONG signature is always refused")
     a = ap.parse_args()
     global SIG_REQUIRED
-    SIG_REQUIRED = a.require_signature
+    SIG_REQUIRED = a.require_signature or not a.allow_unsigned
     appdir = a.dir; updates = a.updates or os.path.join(appdir, "updates"); applied_dir = os.path.join(updates, "applied")
     if not any(os.path.exists(os.path.join(appdir, f)) for f in KNOWN) and not a.force:
         print(f"{appdir} does not look like a GDCompanion folder (none of its files is there). Check --dir, or use --force."); return 2
@@ -513,6 +514,9 @@ def main():
         for p in sorted([p for p in pkgs if p.problem or p.has(part)], key=lambda p: p.seq_for(part)):
             if p.problem: state = "PROBLEM: " + p.problem
             elif p.same_as_installed(appdir, part): state = "already installed (files are identical)"
+            elif p.seq_for(part) and p.seq_for(part) == record[part] and p is newest:
+                # the same version, but the files on disk are different ones: damaged, or replaced by hand. This is the way to repair them
+                state = "NEW" if a.force or selected is not None else f"same version as yours ({part} level {record[part]}), but your files differ: --force installs it again"
             elif p.seq_for(part) and p.seq_for(part) <= record[part]: state = f"older than what you have ({part} level {record[part]})"
             elif selected is not None and p not in selected: state = "not selected (--package)"
             elif p is not newest: state = f"superseded by {newest.name}"
@@ -563,6 +567,9 @@ def main():
         except Exception as e:
             print(f"  could not be read ({e}).")
 
+    broken = [p.name for p in pkgs if p.problem and (selected is None or p in selected)]
+    if not todo and broken and not refused:
+        print("\nresult: nothing installed. Not usable: " + ", ".join(broken) + " (see PROBLEM above)."); return 1
     if not todo:
         print("\nresult: nothing installed. Refused: " + ", ".join(refused) + " (see above; --force overrides)." if refused else "\nresult: nothing new to install.")
         return 1 if refused else 0

@@ -1,4 +1,4 @@
-# GDCompanion
+# GDCompanion Linux (GDCL)
 
 > **GDCompanion Linux (GDCL)**, based on GDCompanion 2.3.94 (Windows) by BunniBranch, under the same GPL-3.0 license.
 > The port was written by Claude (an AI model by Anthropic) with ideas, direction and testing by Nimbus; see [AUTHORS.md](AUTHORS.md) and [CHANGELOG.md](CHANGELOG.md).
@@ -139,10 +139,11 @@ If the game folder is not detected, select it in **Settings**. If indexing fails
 check the installation and file permissions, then use **Force Refresh Data**.
 There is no bundled fallback catalog.
 
-Releases are currently unsigned. The app loads a local DLL bridge into the game
+Releases of GDCL are signed (minisign format, public key in `gdcl.pub`); the updater refuses
+packages without a valid signature. The Windows DLLs themselves carry no Authenticode signature. The app loads a local DLL bridge into the game
 when you connect, which may prompt antivirus warnings. The source of the parts
 added for Linux (Wine helper, game module, scripts, the recipe that patches the bridge)
-ships with the package; there is no public repository of this fork yet. Do not disable your security software just to run it.
+ships with the package. Do not disable your security software just to run it.
 The bridge has no network access or anti-cheat bypass behavior. On Linux the
 bridge is the official `GrimDawnBridge.dll` with small binary patches of this
 fork (game build adaptation, mod campaigns, respec with devotion above 100,

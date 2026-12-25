@@ -197,8 +197,8 @@ update automatically.
 Release checks require the GPL license, copyright notice, third-party notices,
 MinHook license, and font license. Managed build paths are normalized and debug
 symbols omitted. Keep all dependency notices and corresponding build inputs.
-Code-signing credentials must never enter the source or ZIPs; current releases
-are unsigned, and author/company metadata is not a trusted digital signature.
+Code-signing credentials must never enter the source or ZIPs; the Windows DLLs
+carry no Authenticode signature, and author/company metadata is not a trusted digital signature.
 
 ## Funding links
 
@@ -224,7 +224,7 @@ Donations do not change the license or unlock app features.
   (`~/.gdcl-signing/gdcl-signing.key`, mode 600, never committed, keep a copy in the password manager). `scripts/gdcl-sign.py`
   makes the key (`genkey`), signs (`sign FILE`) and checks (`verify FILE`); `package-update.sh` signs the zip and refuses to build
   without the key (`GDCL_UNSIGNED=1` for a test build). The updater checks a `.minisig` next to a package: a wrong or changed
-  signature is refused, a missing one is only a note, and `--require-signature` refuses every package without a valid one.
+  signature is refused, a missing one too, unless `--allow-unsigned` is given.
   `minisign -V -p gdcl.pub -m FILE` accepts the same files. Losing the private key means a new key and one manual update; changing
   it never happens silently, because the updater only trusts the key built into the copy you already run.
 - **Full package.** `linux-scripts/package-linux.sh` builds the standalone tar (own runtime inside) and a source zip of the commit.

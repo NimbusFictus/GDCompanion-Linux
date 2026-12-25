@@ -15,5 +15,5 @@ Undo an update:         python3 gdcompanion-update.py --rollback <folder in upda
 
 Signatures: official release packages come with a file of the same name plus .minisig. Put both into updates/. The updater then
 checks that the package is exactly what the maintainer signed (stdlib only, no extra software). A changed or wrongly signed package
-is refused. A package without a .minisig is still installed, with a note; use --require-signature to refuse those. The signature
+is refused. A package without a .minisig is refused too; --allow-unsigned accepts one you built yourself. The signature
 of a package is only checked against the key built into the updater you run, so install the first signed update by hand once.

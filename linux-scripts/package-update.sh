@@ -16,19 +16,27 @@ sys.exit("update " + sys.argv[2] + " is not in the version table of CHANGELOG.md
 PY
 )"
 python3 "$ROOT/scripts/gen-update-versions.py" --check || { echo "UpdateVersions.cs does not match CHANGELOG.md: run scripts/gen-update-versions.py and commit" >&2; exit 1; }
+if [ "${GDCL_DIRTY:-}" != 1 ]; then   # GPLv3 section 6: the binaries must match the published source of the tag
+  [ -z "$(git -C "$ROOT" status --porcelain)" ] || { echo "uncommitted changes: the package would not match its source (GDCL_DIRTY=1 for a test build)" >&2; exit 1; }
+  git -C "$ROOT" tag --points-at HEAD | grep -qx "v$VERSION" || { echo "HEAD does not carry the tag v$VERSION (GDCL_DIRTY=1 for a test build)" >&2; exit 1; }
+fi
 NAME="GDCL-$VERSION-update$N"
 WORK="$(mktemp -d)"; STAGE="$WORK/$NAME"; PUB="$WORK/publish"; mkdir -p "$STAGE" "$PUB" "$OUT"
 dotnet publish "$ROOT/src/GrimDawnCompanion.App" -c Release -r linux-x64 --self-contained true -o "$PUB" >/dev/null
 cp "$PUB/GDCompanion.dll" "$PUB/GrimDawnCompanion.Core.dll" "$STAGE/"
 cp "$ROOT/src/GDCompanionExt/GDCompanionExt.dll" "$ROOT/src/GrimDawnWineHelper/GrimDawnWineHelper.exe" "$ROOT/linux-scripts/gdcompanion-update.py" "$STAGE/"
+# GPLv3 section 4: every recipient gets the license and the notices along with the program
+cp "$ROOT/LICENSE" "$ROOT/COPYRIGHT.md" "$ROOT/THIRD-PARTY-NOTICES.md" "$STAGE/"; cp "$ROOT/src/ThirdParty/minhook/LICENSE.txt" "$STAGE/MINHOOK-LICENSE.txt"
 printf '{"id": "update%s", "seq": %s, "version": "%s"}\n' "$N" "$N" "$VERSION" > "$STAGE/UPDATE.json"
-{ echo "GDCL $VERSION (Update $N), based on GDCompanion 2.3.94 (Windows) by BunniBranch."; echo; echo "What changed: see CHANGELOG.md (entry for version $VERSION)."; echo "INSTALL  Put this zip into the updates/ folder next to the app and run: python3 gdcompanion-update.py --apply"; echo "         Restart the game and the app afterwards."; } > "$STAGE/README-UPDATE.txt"
+{ echo "GDCL $VERSION (Update $N), based on GDCompanion 2.3.94 (Windows) by BunniBranch."; echo; echo "What changed: see CHANGELOG.md (entry for version $VERSION)."; echo "INSTALL  Put this zip into the updates/ folder next to the app and run: python3 gdcompanion-update.py --apply"; echo "         Restart the game and the app afterwards."; echo; echo "License: GPL-3.0-only (LICENSE, COPYRIGHT.md). Source: the archive GDCL-$VERSION-source.zip next to this package."; } > "$STAGE/README-UPDATE.txt"
 python3 - "$WORK" "$NAME" "$OUT" <<'PY'
 import os, sys, zipfile
 work, name, out = sys.argv[1:4]
 with zipfile.ZipFile(os.path.join(out, name + ".zip"), "w", zipfile.ZIP_DEFLATED) as z:
     for f in sorted(os.listdir(os.path.join(work, name))): z.write(os.path.join(work, name, f), name + "/" + f)
 PY
+git -C "$ROOT" archive --format=zip --prefix="GDCL-$VERSION-source/" -o "$OUT/GDCL-$VERSION-source.zip" HEAD
+rm -f "$OUT/$NAME.zip.minisig"   # one of an earlier build would not match
 (cd "$OUT" && sha256sum "$NAME.zip" > "$NAME.zip.sha256")
 # release signature (minisign format, key kept outside the repository): the updater checks it, --require-signature makes it mandatory
 SIGN_KEY="${GDCL_SIGNING_KEY:-$HOME/.gdcl-signing/gdcl-signing.key}"
@@ -40,4 +48,4 @@ elif [ "${GDCL_UNSIGNED:-}" = 1 ]; then echo "WARNING: building WITHOUT a signat
 else echo "no signing key at $SIGN_KEY: a release must be signed (set GDCL_SIGNING_KEY, or GDCL_UNSIGNED=1 for a test build)" >&2; exit 1; fi
 python3 "$ROOT/scripts/gen-latest-json.py" --update "$N" --zip "$OUT/$NAME.zip" --out "$OUT/latest.json" "${SIGARG[@]}"
 rm -rf "$WORK"
-ls -l "$OUT/$NAME.zip" "$OUT/latest.json" "$OUT/$NAME.zip.minisig" 2>/dev/null
+ls -l "$OUT/$NAME.zip" "$OUT/latest.json" "$OUT/$NAME.zip.minisig" 2>/dev/null || true

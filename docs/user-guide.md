@@ -214,7 +214,8 @@ you go back.
 quest-token change, the app copies the character's save folder (Steam Cloud's
 local copy under `userdata/<id>/219990/remote/save`, or `My Games/Grim Dawn/save`
 inside the game's Wine prefix) to `~/.local/share/GrimDawnCompanion/character-backups`.
-The last **20** backups per character are kept; older ones are removed.
+The last **20** automatic backups per character are kept; older ones are removed. Backups you
+make by hand stay until you delete them.
 
 Each backup is first copied into a hidden staging folder, compared with the
 source (file names and sizes, and the source must not change during the copy;

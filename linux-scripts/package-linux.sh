@@ -7,8 +7,13 @@
 set -euo pipefail
 LABEL="${1:?version label}"; BRIDGE="${2:?bridge dll}"; APPSEQ="${3:?app seq}"; BRIDGESEQ="${4:?bridge seq}"; OUT="${5:-$PWD}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"   # absolute: tar runs in another folder
+# the source archive is made from HEAD, so the binaries must be built from exactly that state (GPLv3 section 6)
+if [ "${GDCL_DIRTY:-}" != 1 ] && [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then echo "uncommitted changes: the package would not match its source archive (GDCL_DIRTY=1 for a test build)" >&2; exit 1; fi
+SIGN_KEY="${GDCL_SIGNING_KEY:-$HOME/.gdcl-signing/gdcl-signing.key}"
+[ -f "$SIGN_KEY" ] || [ "${GDCL_UNSIGNED:-}" = 1 ] || { echo "no signing key at $SIGN_KEY: a release must be signed (GDCL_UNSIGNED=1 for a test build)" >&2; exit 1; }
 NAME="GDCompanion-Linux-standalone-$LABEL"
-STAGE="$(mktemp -d)/$NAME"; mkdir -p "$STAGE"
+WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT; STAGE="$WORK/$NAME"; mkdir -p "$STAGE"
 dotnet publish "$ROOT/src/GrimDawnCompanion.App" -c Release -r linux-x64 --self-contained true -o "$STAGE" >/dev/null
 HELPER_SRC="$ROOT/src/GrimDawnWineHelper"
 if [ ! -f "$HELPER_SRC/GrimDawnWineHelper.exe" ]; then
@@ -32,4 +37,11 @@ mkdir -p "$STAGE/updates"; cp "$ROOT/linux-scripts/README-updates.txt" "$STAGE/u
 (cd "$(dirname "$STAGE")" && tar -czf "$OUT/$NAME.tar.gz" "$NAME")
 # corresponding source (GPLv3 section 6): the sources of THIS commit next to the binaries
 if git -C "$ROOT" rev-parse --git-dir >/dev/null 2>&1; then git -C "$ROOT" archive --format=zip --prefix="$NAME-source/" -o "$OUT/$NAME-source.zip" HEAD; ls -l "$OUT/$NAME-source.zip"; fi
-ls -l "$OUT/$NAME.tar.gz"; (cd "$OUT" && sha256sum "$NAME.tar.gz")
+ls -l "$OUT/$NAME.tar.gz"
+for f in "$NAME.tar.gz" "$NAME-source.zip"; do
+  [ -f "$OUT/$f" ] || continue
+  rm -f "$OUT/$f.minisig"; (cd "$OUT" && sha256sum "$f" | tee "$f.sha256")
+  if [ "${GDCL_UNSIGNED:-}" = 1 ]; then echo "WARNING: $f is NOT signed (GDCL_UNSIGNED=1)" >&2; continue; fi
+  python3 "$ROOT/scripts/gdcl-sign.py" sign "$OUT/$f" --key "$SIGN_KEY" --comment "GDCL $LABEL file:$f"
+  python3 "$ROOT/scripts/gdcl-sign.py" verify "$OUT/$f" --pub "$ROOT/gdcl.pub"
+done

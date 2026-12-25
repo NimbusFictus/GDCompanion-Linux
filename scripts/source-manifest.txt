@@ -7,6 +7,7 @@ Directory.Build.props
 LICENSE
 NuGet.Config
 README.md
+SECURITY.md
 THIRD-PARTY-NOTICES.md
 docs/user-guide.md
 docs/developer-guide.md

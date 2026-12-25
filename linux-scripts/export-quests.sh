@@ -2,7 +2,7 @@
 # One command: copies the quest and script archives of the game (base game and expansions) for the quest tracker. Small, no unpacking, no Wine.
 #   bash export-quests.sh
 # Creates in the current folder:  gd-quests.tar.gz  (Quests.arc, Scripts.arc, Levels.arc sizes listed; Levels.arc is NOT copied)
-# Attach it to a bug report on the project's issue tracker.
+# This is game data of Crate Entertainment: keep it on your computer, do not attach it to a public bug report.
 set -u
 cd "$(dirname "$(readlink -f "$0")")"
 HERE="$(pwd)"
@@ -25,4 +25,4 @@ T=/tmp/gdc-export-quests; rm -rf "$T"; mkdir -p "$T"
 ( cd "$GAME" && find . \( -iname 'Quests.arc' -o -iname 'Scripts.arc' \) -not -ipath './mods/*' | while IFS= read -r f; do mkdir -p "$T/$(dirname "$f")"; cp "$f" "$T/$f"; echo "copied $f ($(du -h "$f" | cut -f1))"; done )
 ( cd "$GAME" && find . -iname '*.arc' -not -ipath './mods/*' -exec ls -l {} \; | awk '{print $5, $9}' ) > "$T/arc-list.txt"
 tar -C "$T" -czf "$HERE/gd-quests.tar.gz" .
-echo; echo "Done. Attach this file to a bug report; it is in $HERE:"; ls -la "$HERE/gd-quests.tar.gz"
+echo; echo "Done (keep this on your computer, it is game data): $HERE"; ls -la "$HERE/gd-quests.tar.gz"

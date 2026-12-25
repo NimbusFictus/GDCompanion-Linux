@@ -9,6 +9,8 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 ## Known problems (all versions)
 
 - Rare game crash with the object outline or the outline map (mode 3): the game module calls game functions from its own thread, so a freed object or an unloaded region can be read at the wrong moment. Never observed so far; the fix is prepared and follows when it is reported.
+- Rare game crash possible at the moment of Disconnect (or when the app is closed while the game runs): the bridge, unchanged from the original here, unloads itself without waiting for a game thread that is still inside one of its hooks. Never observed so far. Whoever wants to rule it out switches off "Automatically Unload Bridge When Closing" and does not press Disconnect while the game runs.
+- Respec Character refuses some characters (Berserker shapeshift skills, celestial powers with experience): the check of the original counts their points differently from the game. Nothing is changed in that case.
 - Some parts are Linux-only (see `docs/windows-compatibility.md`).
 - The game module and the relay accept connections from the same computer without a password (127.0.0.1 only).
 

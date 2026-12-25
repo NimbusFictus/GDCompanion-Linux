@@ -6,7 +6,7 @@
 #   gd-records.tar.gz       all game records (DBR) of the base game and every expansion, noise and zero values removed (tens of MB)
 #   gd-text-and-save.tar.gz the text archives (Text_EN.arc of base game and expansions), and with --with-save the save folder of the most recently played character (a few MB)
 #   catalog.json            the companion's catalog (if it exists)
-# Attach the files to a bug report on the project's issue tracker. Takes 5-10 minutes (the game databases are unpacked through Wine). Needs python3.
+# This is game data of Crate Entertainment: keep it on your computer, do not attach it to a public bug report. Takes 5-10 minutes (the game databases are unpacked through Wine). Needs python3.
 set -u
 WITH_SAVE=0; [ "${1:-}" = "--with-save" ] && WITH_SAVE=1
 cd "$(dirname "$(readlink -f "$0")")"
@@ -17,15 +17,22 @@ STEAMS=("$HOME/.local/share/Steam" "$HOME/.steam/steam")
 for vdf in "$HOME/.local/share/Steam/steamapps/libraryfolders.vdf" "$HOME/.steam/steam/steamapps/libraryfolders.vdf"; do
   [ -f "$vdf" ] && while IFS= read -r lib; do STEAMS+=("$lib"); done < <(sed -n 's/.*"path"[[:space:]]*"\([^"]*\)".*/\1/p' "$vdf")
 done
-GAME=""; PFX=""; WINE=""
+GAME=""; PFX=""; WINE=""; OWN=""
 for s in "${STEAMS[@]}"; do
   [ -z "$GAME" ] && [ -f "$s/steamapps/common/Grim Dawn/ArchiveTool.exe" ] && GAME="$s/steamapps/common/Grim Dawn"
   [ -z "$PFX" ] && [ -d "$s/steamapps/compatdata/219990/pfx" ] && PFX="$s/steamapps/compatdata/219990/pfx"
+  # the Proton the game really uses (recorded by Steam): another version would upgrade the game's prefix
+  if [ -z "$WINE" ] && [ -f "$s/steamapps/compatdata/219990/config_info" ]; then
+    P="$(sed -n 's#^\(/.*\)/\(files\|dist\)/.*#\1#p' "$s/steamapps/compatdata/219990/config_info" | head -n 1)"
+    for w in "$P/files/bin/wine64" "$P/files/lib/wine/x86_64-unix/wine64" "$P/dist/bin/wine64"; do [ -n "$P" ] && [ -x "$w" ] && WINE="$w" && OWN="" && break; done
+  fi
   if [ -z "$WINE" ]; then
-    for w in "$s"/steamapps/common/Proton*/files/lib/wine/x86_64-unix/wine64 "$s"/steamapps/common/Proton*/files/bin/wine64; do [ -x "$w" ] && WINE="$w" && break; done
+    for w in "$s"/steamapps/common/Proton*/files/lib/wine/x86_64-unix/wine64 "$s"/steamapps/common/Proton*/files/bin/wine64; do [ -x "$w" ] && WINE="$w" && OWN=1 && break; done
   fi
 done
 [ -n "$GAME" ] && [ -n "$PFX" ] && [ -n "$WINE" ] || { echo "Could not find Grim Dawn ($GAME), prefix ($PFX) or Proton ($WINE)."; exit 1; }
+# a Proton that was only guessed gets a prefix of its own
+if [ -n "$OWN" ]; then PFX="$HOME/.local/share/GrimDawnCompanion/wine-archivetool"; mkdir -p "$PFX"; export WINEDLLOVERRIDES="mscoree,mshtml="; fi
 CAT="$HOME/.local/share/GrimDawnCompanion/catalog.json"
 [ -f "$CAT" ] && { cp "$CAT" "$HERE/catalog.json"; echo "Copied the catalog."; }
 OUT=/tmp/gdc-export-full; rm -rf "$OUT"; mkdir -p "$OUT"
@@ -37,6 +44,7 @@ while IFS= read -r arz; do
   echo "   $(find "$OUT/A$i" -name '*.dbr' | wc -l) records"
   i=$((i+1))
 done < <(cd "$GAME" && find . -iname '*.arz' -not -ipath './mods/*' | sed 's|^\./||' | sort)
+N=$(find "$OUT" -name '*.dbr' | head -n 1 | wc -l); [ "$N" -gt 0 ] || { echo "ArchiveTool unpacked no records (Wine did not run?). Start Grim Dawn once through Steam, then try again."; exit 1; }
 echo "Reducing records (python3) ..."
 RED=/tmp/gdc-export-full-reduced; rm -rf "$RED"; mkdir -p "$RED"
 NOISE='^(bitmap|mesh|dropSound|dropSound3D|dropSoundWater|hitSound|swipeSound|weaponTrail|outlineThickness|physics|actorHeight|actorRadius|allowTransparency|maxTransparency|castsShadows|scale|cannotPickUp|cannotPickUpMultiple|attributeScalePercent|itemCostName|hidePrefixName|hideSuffixName|quest|shader|fx|sound)' OUT="$OUT" RED="$RED" python3 - <<'PY'
@@ -72,4 +80,4 @@ NEWEST=""; BEST=0
 done
 if [ "$WITH_SAVE" != 1 ]; then echo "   no save included (add --with-save only if the maintainers ask for one)"; elif [ -n "$NEWEST" ]; then cp -a "$NEWEST" "$TXT/save/"; echo "   save folder: $(basename "$NEWEST")"; else echo "   no save folder found (fine, the records are the main part)"; fi
 tar -C "$TXT" -czf "$HERE/gd-text-and-save.tar.gz" .
-echo; echo "Done. Attach these files to a bug report; they are in $HERE:"; ls -la "$HERE/gd-records.tar.gz" "$HERE/gd-text-and-save.tar.gz" "$HERE/catalog.json" 2>/dev/null
+echo; echo "Done (keep this on your computer, it is game data): $HERE"; ls -la "$HERE/gd-records.tar.gz" "$HERE/gd-text-and-save.tar.gz" "$HERE/catalog.json" 2>/dev/null

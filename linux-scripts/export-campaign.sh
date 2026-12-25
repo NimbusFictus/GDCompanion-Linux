@@ -3,7 +3,7 @@
 #   bash export-campaign.sh              all installed mods (game folder "mods" and Steam workshop)
 #   bash export-campaign.sh Grindless    only mods whose name contains "Grindless"
 # Creates campaign-export.tar.gz in the current folder (a few MB): summary.txt plus the progression, game-rule and point-reward records.
-# Attach it to a bug report on the project's issue tracker. Takes 3-6 minutes (the databases are unpacked through Wine). Read-only for the game.
+# This is game data of Crate Entertainment: keep it on your computer, do not attach it to a public bug report. Takes 3-6 minutes (the databases are unpacked through Wine). Read-only for the game.
 set -u
 cd "$(dirname "$(readlink -f "$0")")"
 HERE="$(pwd)"; FILTER="${1:-}"
@@ -18,11 +18,18 @@ for s in "${STEAMS[@]}"; do
   [ -d "$s/steamapps" ] && ROOTS+=("$s")
   [ -z "$GAME" ] && [ -f "$s/steamapps/common/Grim Dawn/ArchiveTool.exe" ] && GAME="$s/steamapps/common/Grim Dawn"
   [ -z "$PFX" ] && [ -d "$s/steamapps/compatdata/219990/pfx" ] && PFX="$s/steamapps/compatdata/219990/pfx"
+  # the Proton the game really uses (recorded by Steam): another version would upgrade the game's prefix
+  if [ -z "$WINE" ] && [ -f "$s/steamapps/compatdata/219990/config_info" ]; then
+    P="$(sed -n 's#^\(/.*\)/\(files\|dist\)/.*#\1#p' "$s/steamapps/compatdata/219990/config_info" | head -n 1)"
+    for w in "$P/files/bin/wine64" "$P/files/lib/wine/x86_64-unix/wine64" "$P/dist/bin/wine64"; do [ -n "$P" ] && [ -x "$w" ] && WINE="$w" && OWN="" && break; done
+  fi
   if [ -z "$WINE" ]; then
-    for w in "$s"/steamapps/common/Proton*/files/lib/wine/x86_64-unix/wine64 "$s"/steamapps/common/Proton*/files/bin/wine64; do [ -x "$w" ] && WINE="$w" && break; done
+    for w in "$s"/steamapps/common/Proton*/files/lib/wine/x86_64-unix/wine64 "$s"/steamapps/common/Proton*/files/bin/wine64; do [ -x "$w" ] && WINE="$w" && OWN=1 && break; done
   fi
 done
 [ -n "$GAME" ] && [ -n "$PFX" ] && [ -n "$WINE" ] || { echo "Could not find Grim Dawn ($GAME), prefix ($PFX) or Proton ($WINE)."; exit 1; }
+# a Proton that was only guessed gets a prefix of its own
+if [ -n "$OWN" ]; then PFX="$HOME/.local/share/GrimDawnCompanion/wine-archivetool"; mkdir -p "$PFX"; export WINEDLLOVERRIDES="mscoree,mshtml="; fi
 command -v python3 >/dev/null || { echo "python3 is needed"; exit 1; }
 
 OUT=/tmp/gdc-campaign; rm -rf "$OUT"; mkdir -p "$OUT/base" "$OUT/mods"
@@ -53,6 +60,7 @@ done < "$LIST"
 [ "$j" -eq 0 ] && echo "No mod databases found (filter: '${FILTER:-none}'). Only the base game will be exported."
 
 echo "== reducing"
+N=$(find "$OUT" -name '*.dbr' | head -n 1 | wc -l); [ "$N" -gt 0 ] || { echo "ArchiveTool unpacked no records (Wine did not run?). Start Grim Dawn once through Steam, then try again."; exit 1; }
 python3 - "$OUT" "$GAME" <<'PY'
 import os, re, sys, hashlib, shutil, tarfile
 out, game = sys.argv[1], sys.argv[2]
@@ -126,4 +134,4 @@ for m in mdirs:
 open(os.path.join(dest, 'summary.txt'), 'w').write('\n'.join(summary) + '\n')
 print('\n'.join(summary))
 PY
-cd "$OUT/pack" && tar -czf "$HERE/campaign-export.tar.gz" . && echo && echo "Done. Attach this file to a bug report; it is in $HERE:" && ls -la "$HERE/campaign-export.tar.gz"
+cd "$OUT/pack" && tar -czf "$HERE/campaign-export.tar.gz" . && echo && echo "Done (keep this on your computer, it is game data): $HERE" && ls -la "$HERE/campaign-export.tar.gz"

@@ -46,6 +46,10 @@ Windows ZIP, with equally accessible download links. It contains the project
 source, bundled dependencies, artwork sources, build scripts and notices. Do not
 publish a binary-only release. The build instructions are in [README.md](README.md).
 
+The 2.3.87 release adds this licensing declaration and release packaging/privacy
+changes on September 17, 2026. Contributor changes should retain relevant notices
+and record what changed and when in version control or release notes.
+
 ## GDCompanion Linux (GDCL): a modified version
 
 GDCompanion Linux (GDCL) is a **modified version** of GDCompanion 2.3.94 (Windows) by
@@ -64,7 +68,3 @@ notice of BunniBranch stays in force for the original parts.
 Corresponding source of a GDCL release: the source repository at the tag of that release. Every
 binary of a release is built from that tag. A source archive of the tag is published next to
 the binaries. Do not publish a binary-only release.
-
-The 2.3.87 release adds this licensing declaration and release packaging/privacy
-changes on September 17, 2026. Contributor changes should retain relevant notices
-and record what changed and when in version control or release notes.
