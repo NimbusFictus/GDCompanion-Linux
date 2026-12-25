@@ -10,6 +10,9 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"   # absolute: tar runs in another folder
 # the source archive is made from HEAD, so the binaries must be built from exactly that state (GPLv3 section 6)
 if [ "${GDC_DIRTY:-}" != 1 ] && [ -n "$(git -C "$ROOT" status --porcelain 2>/dev/null)" ]; then echo "uncommitted changes: the package would not match its source archive (GDC_DIRTY=1 for a test build)" >&2; exit 1; fi
+# the bridge must be the one the published recipe makes (patch-bridge-build-20261113.py)
+WANT="$(sed -n 's/^Result: sha256 \([0-9a-f]\{64\}\).*/\1/p' "$ROOT/linux-scripts/patch-bridge-build-20261113.py")"
+[ "$(sha256sum < "$BRIDGE" | cut -c1-64)" = "$WANT" ] || [ "${GDC_DIRTY:-}" = 1 ] || { echo "$BRIDGE is not the bridge that patch-bridge-build-20261113.py makes (sha256 $WANT)" >&2; exit 1; }
 SIGN_KEY="${GDC_SIGNING_KEY:-$HOME/.gdc-signing/release.key}"
 [ -f "$SIGN_KEY" ] || [ "${GDC_UNSIGNED:-}" = 1 ] || { echo "no signing key at $SIGN_KEY: a release must be signed (GDC_UNSIGNED=1 for a test build)" >&2; exit 1; }
 NAME="GDCompanion-Linux-standalone-$LABEL"
@@ -30,6 +33,7 @@ for f in gdcompanion.sh install-launcher.sh uninstall-launcher.sh gdcompanion-up
 cp "$ROOT/CHANGELOG.md" "$ROOT/AUTHORS.md" "$STAGE/"; cp "$ROOT/linux-scripts/README-LINUX-standalone.txt" "$STAGE/README-LINUX.txt"; cp "$ROOT/docs/user-guide.md" "$STAGE/user-guide.md"; cp "$ROOT/linux-scripts/patch-bridge-build-20261113.py" "$STAGE/"
 chmod +x "$STAGE"/*.sh "$STAGE"/*.py "$STAGE/GDCompanion"
 mkdir -p "$STAGE/helper-source"; cp "$HELPER_SRC/GrimDawnWineHelper.cpp" "$HELPER_SRC/build.sh" "$STAGE/helper-source/"
+"$ROOT/linux-scripts/collect-licenses.sh" "$STAGE"
 echo "$LABEL" > "$STAGE/VERSION"
 echo "{\"id\": \"test$APPSEQ\", \"app\": $APPSEQ, \"bridge\": $BRIDGESEQ}" > "$STAGE/RELEASE"
 mkdir -p "$STAGE/updates"; cp "$ROOT/linux-scripts/README-updates.txt" "$STAGE/updates/README.txt"

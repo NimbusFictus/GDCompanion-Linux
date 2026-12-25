@@ -1,11 +1,16 @@
 #!/usr/bin/env python3
-"""Rebuilds the Linux fork's GrimDawnBridge.dll (the one shipped as test19) from the bridge file that came with test1.
+"""Rebuilds the Linux fork's GrimDawnBridge.dll (the one shipped as test19) from the official bridge of GDCompanion 2.3.94.
+
+Input: GrimDawnBridge.dll from GDCompanion-v2.3.94-win-x64.zip,
+  https://github.com/BunniBranch/GDCompanion/releases/tag/v2.3.94   (zip sha256 8cd74ccc89cbb068c4ee3539a6be848a22e151d5f1b8f1ddeb22b83c62ff9bac)
+  sha256 of the DLL ebcc0f3d6b3db7c6a7faf035291c6286c0961e9ff8bdeff617e9ed1fb0485ead
+Its source is src/GrimDawnBridge of this repository (unchanged from the tag v2.3.94) plus the changes listed in this script.
 
   python3 patch-bridge-build-20261113.py <input GrimDawnBridge.dll> [output]   (output default: GrimDawnBridge.patched.dll next to the input)
   python3 patch-bridge-build-20261113.py <input> <output> --core-only          only the build adaptation (no optional patches)
 
 Every patch checks the bytes it replaces; if one differs the input is not the expected file and nothing is written.
-Result for the test1 bridge: sha256 2caff3abcafdf0fa55500d8e4c9f813b45ca9a8268d4c4d42567275d022fd187 = the shipped test19 bridge (test1 itself is the bridge of the earlier game build; this script adapts it to build 2026-11-13).
+Result: sha256 2caff3abcafdf0fa55500d8e4c9f813b45ca9a8268d4c4d42567275d022fd187 = the shipped test19 bridge (the official file knows the earlier game build 1.3.1.1; this script adapts it to 1.3.1.2, the build of 2026-11-13).
 Parts: core (build identification, gameplay assists, mastery UI, minimap) = test1..test10; optional = test11 (resource-limit error), test12 (respec devotion above 100),
 test17 and test19 (bookmarks in mod campaigns, two checks). The optional ones are the 14 bytes that used to live only in comments.
 """

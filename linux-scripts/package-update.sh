@@ -27,7 +27,7 @@ dotnet publish "$ROOT/src/GrimDawnCompanion.App" -c Release -r linux-x64 --self-
 cp "$PUB/GDCompanion.dll" "$PUB/GrimDawnCompanion.Core.dll" "$STAGE/"
 cp "$ROOT/src/GDCompanionExt/GDCompanionExt.dll" "$ROOT/src/GrimDawnWineHelper/GrimDawnWineHelper.exe" "$ROOT/linux-scripts/gdcompanion-update.py" "$STAGE/"
 # GPLv3 section 4: every recipient gets the license and the notices along with the program
-cp "$ROOT/LICENSE" "$ROOT/COPYRIGHT.md" "$ROOT/THIRD-PARTY-NOTICES.md" "$STAGE/"; cp "$ROOT/src/ThirdParty/minhook/LICENSE.txt" "$STAGE/MINHOOK-LICENSE.txt"
+cp "$ROOT/LICENSE" "$ROOT/COPYRIGHT.md" "$ROOT/THIRD-PARTY-NOTICES.md" "$STAGE/"; cp "$ROOT/src/ThirdParty/minhook/LICENSE.txt" "$STAGE/MINHOOK-LICENSE.txt"; cp "$ROOT/licenses/mingw-w64-runtime.txt" "$STAGE/"
 printf '{"id": "update%s", "seq": %s, "version": "%s"}\n' "$N" "$N" "$VERSION" > "$STAGE/UPDATE.json"
 { echo "GDCompanion Linux $VERSION (Update $N), based on GDCompanion 2.3.94 (Windows) by BunniBranch."; echo; echo "What changed: see CHANGELOG.md (entry for version $VERSION)."; echo "INSTALL  Put this zip and its .minisig file into the updates/ folder next to the app and run: python3 gdcompanion-update.py --apply"; echo "         Restart the game and the app afterwards."; echo; echo "License: GPL-3.0-only (LICENSE, COPYRIGHT.md). Source: the archive GDCompanion-Linux-$VERSION-source.zip next to this package."; } > "$STAGE/README-UPDATE.txt"
 python3 - "$WORK" "$NAME" "$OUT" <<'PY'

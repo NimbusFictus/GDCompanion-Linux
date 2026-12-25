@@ -109,7 +109,11 @@ operation must not guess addresses or blindly retry writes.
   `helper-source/`, `ext-source/`, the launcher/updater/export scripts,
   `README-LINUX.txt`, `VERSION`, `RELEASE`, `updates/README.txt`, and `SHA256SUMS`.
 - Bridge: `python3 linux-scripts/patch-bridge-build-20261113.py <input GrimDawnBridge.dll> [output]`
-  rebuilds the shipped bridge from the official file; every patch checks the bytes
+  rebuilds the shipped bridge from the official file (`GrimDawnBridge.dll` in
+  `GDCompanion-v2.3.94-win-x64.zip` of the
+  [official release](https://github.com/BunniBranch/GDCompanion/releases/tag/v2.3.94), sha256
+  `ebcc0f3d6b3db7c6a7faf035291c6286c0961e9ff8bdeff617e9ed1fb0485ead`);
+  every patch checks the bytes
   it replaces and writes nothing if one differs. `linux-scripts/dump-exe.py` dumps
   the running game's executable image, which is needed to adapt a bridge to a new
   game build.

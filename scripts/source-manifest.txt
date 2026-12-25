@@ -248,3 +248,5 @@ scripts/test-gen-changelog.py
 linux-scripts/package-update.sh
 linux-scripts/test-signature.py
 .githooks/commit-msg
+licenses/mingw-w64-runtime.txt
+linux-scripts/collect-licenses.sh
