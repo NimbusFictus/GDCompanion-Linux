@@ -144,6 +144,7 @@ public static class UpdateVersions
         "1.62.0",
         "1.63.0",
         "1.64.0",
+        "1.65.0",
     ];
 
     public static int Latest => Table.Length - 1;

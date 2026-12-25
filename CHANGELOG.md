@@ -14,6 +14,37 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 - Some parts are Linux-only (see `docs/windows-compatibility.md`).
 - The game module and the relay accept connections from the same computer without a password (127.0.0.1 only).
 
+## 1.65.0 - 2026-12-25 (Update 138)
+
+### New
+- Release packages are signed; the updater refuses a package without a valid signature (`--allow-unsigned` accepts one you built yourself).
+- A damaged installation can be repaired with the package of the same version (`--apply --force`).
+- The app fits its window to small screens, for example 1280 x 800.
+- The full package contains the license texts of all libraries it ships.
+
+### Fixed
+- After a lost connection the app stayed on "connected" and could not connect again until it was restarted.
+- A backup of a character whose `player.gdc` is a link was empty and still reported as successful. It is refused now.
+- Backups made by hand are no longer removed by the limit of 20, and a new backup is never removed by it.
+- After a restore, the next automatic backup could take an older copy of the character.
+- Characters were listed up to three times when `~/.steam` links to the Steam folder.
+- Outline map (N mode 3): a possible game crash after loading another character, and the map did not come back for the new character.
+- Big map opacity: resetting it no longer writes to a map window the game has already thrown away.
+- The item catalog could not be built with some Proton versions, and could use the personal `~/.wine`.
+- Large temporary map files are written to the app's data folder instead of `/tmp`, which is held in memory on many systems.
+- Web pages can no longer reach the bridge through the local port; the 32-bit game is refused with a message instead of being loaded into.
+- Confirming a quest token change always changes the token named in the question.
+- Saving a settings profile no longer overwrites another one without asking; deleting profiles and bookmarks asks first.
+- The radar badge in the title bar shows the real state; long questions scroll instead of hiding their buttons.
+
+### Changed
+- The game module is the optimised build (-O2) again; Update 137 contained the slower one by mistake.
+- The public name is GDCompanion Linux.
+- Bookmark hotkeys are hidden: they never worked on Linux.
+
+### Notes
+- Restart the game and the app after installing.
+
 ## 1.64.0 - 2026-11-24 (Update 137)
 
 ### New
@@ -1683,3 +1714,4 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 | 135 | 1.62.0 | F | 2026-11-23 | entrances on the minimap and the outline map |
 | 136 | 1.63.0 | F | 2026-11-23 | In-Game Radar markers on the outline map, marks moved to Navigation > Transparent Map, Windows groundwork |
 | 137 | 1.64.0 | F | 2026-11-24 | Radar markers on the enlarged minimap (N 2), fixes of six audit rounds, Linux/Windows groundwork |
+| 138 | 1.65.0 | F | 2026-12-25 | fixes of audit round 7, signed packages, public name GDCompanion Linux |
