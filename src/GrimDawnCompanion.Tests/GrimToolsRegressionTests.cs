@@ -2,7 +2,7 @@ using System.Net;
 using GrimDawnCompanion.App;
 using GrimDawnCompanion.Core;
 
-/// <summary>Grim Tools build reader: link, build JSON, id lookup in the Grim Tools data files, matching against the item catalog, spawn profile, and the client with a fake server. Fixtures are real data of a public build.</summary>
+/// <summary>Grim Tools build reader: link, build JSON, id lookup in the Grim Tools data files, matching against the item catalog, spawn profile, and the client with a fake server. The fixtures are invented; only the format is the one of Grim Tools.</summary>
 internal static class GrimToolsRegressionTests
 {
     private sealed class FakeServer(Func<HttpRequestMessage, HttpResponseMessage> answer) : HttpMessageHandler

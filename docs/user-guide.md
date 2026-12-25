@@ -407,7 +407,7 @@ from logs; do not upload character saves or extracted game data.
   Grim Dawn can close. It has not been observed so far. If it happens to you, please report it with what you were
   doing (outline on, crossing into another region). The fix (doing the calls in the game's own render thread) is
   prepared and will follow when it is reported.
-- **Windows.** GDCL is developed and tested on Linux with Steam/Proton. Some parts are still Linux-only
+- **Windows.** GDCompanion Linux is developed and tested on Linux with Steam/Proton. Some parts are still Linux-only
   (see `docs/windows-compatibility.md`).
 - **The module and relay ports accept connections from the same computer without a password.** They only listen on
   127.0.0.1; another user on the same machine could talk to them.

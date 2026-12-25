@@ -207,7 +207,7 @@ The README and user guide contain the support link, and `.github/FUNDING.yml`
 configures the repository's funding option with `ko_fi: bunnibranch`.
 Donations do not change the license or unlock app features.
 
-## Releases and updates (GDCL)
+## Releases and updates (GDCompanion Linux)
 
 - **Numbering.** Every update has a number N (the old `testN` counter, kept as `seq` in `UPDATE.json`) and a
   Semantic Version (`1.x.y`, a new function raises x, a fix raises y). The table is in `CHANGELOG.md`; the
@@ -215,17 +215,17 @@ Donations do not change the license or unlock app features.
   `python3 scripts/gen-update-versions.py` (`--check` verifies it, the package script refuses a stale file).
 - **Git.** Each release is a commit with the tag `v<version>` (for example `v1.64.0`); the binaries are built from that tag and the
   source archive of the tag is published next to them.
-- **Update package.** `linux-scripts/package-update.sh <N> [out dir]` builds `GDCL-<version>-update<N>.zip`
+- **Update package.** `linux-scripts/package-update.sh <N> [out dir]` builds `GDCompanion-Linux-<version>-update<N>.zip`
   (app, game module, Wine helper, updater, `UPDATE.json`), its `.sha256` and `latest.json`
   (`scripts/gen-latest-json.py`: version, update number, tag, checksum, size). The updater installs the zip
-  from its `updates/` folder; the sidebar shows `GDCL <version> · Update <N>` from what the updater recorded.
-- **Signatures.** Every release file has a `.minisig` next to it (minisign format, Ed25519). The public key is `gdcl.pub` in the
+  from its `updates/` folder; the sidebar shows `GDCompanion Linux <version> · Update <N>` from what the updater recorded.
+- **Signatures.** Every release file has a `.minisig` next to it (minisign format, Ed25519). The public key is `release.pub` in the
   repository and is built into `gdcompanion-update.py`; the private key is only on the maintainer's machine
-  (`~/.gdcl-signing/gdcl-signing.key`, mode 600, never committed, keep a copy in the password manager). `scripts/gdcl-sign.py`
+  (`~/.gdc-signing/release.key`, mode 600, never committed, keep a copy in the password manager). `scripts/release-sign.py`
   makes the key (`genkey`), signs (`sign FILE`) and checks (`verify FILE`); `package-update.sh` signs the zip and refuses to build
-  without the key (`GDCL_UNSIGNED=1` for a test build). The updater checks a `.minisig` next to a package: a wrong or changed
+  without the key (`GDC_UNSIGNED=1` for a test build). The updater checks a `.minisig` next to a package: a wrong or changed
   signature is refused, a missing one too, unless `--allow-unsigned` is given.
-  `minisign -V -p gdcl.pub -m FILE` accepts the same files. Losing the private key means a new key and one manual update; changing
+  `minisign -V -p release.pub -m FILE` accepts the same files. Losing the private key means a new key and one manual update; changing
   it never happens silently, because the updater only trusts the key built into the copy you already run.
 - **Full package.** `linux-scripts/package-linux.sh` builds the standalone tar (own runtime inside) and a source zip of the commit.
 - **Commit messages and the CHANGELOG.** Commits follow [Conventional Commits](https://www.conventionalcommits.org): `feat(map): ...`

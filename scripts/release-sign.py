@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""Signs and checks GDCL release packages (minisign format, Ed25519), so that the updater can tell a real release from a changed one.
+"""Signs and checks GDCompanion Linux release packages (minisign format, Ed25519), so that the updater can tell a real release from a changed one.
 
-  python3 scripts/gdcl-sign.py genkey [--key PATH] [--pub-out FILE] [--install]    makes the release key: private half to PATH (default ~/.gdcl-signing/gdcl-signing.key,
-                                                                  mode 600, never published), public half to gdcl.pub; --install also writes it into the updater
-  python3 scripts/gdcl-sign.py sign FILE [--key PATH] [--comment TEXT]   writes FILE.minisig
-  python3 scripts/gdcl-sign.py verify FILE [--pub gdcl.pub]       checks FILE against FILE.minisig with the updater's own code (the same check the updater makes)
+  python3 scripts/release-sign.py genkey [--key PATH] [--pub-out FILE] [--install]    makes the release key: private half to PATH (default ~/.gdc-signing/release.key,
+                                                                  mode 600, never published), public half to release.pub; --install also writes it into the updater
+  python3 scripts/release-sign.py sign FILE [--key PATH] [--comment TEXT]   writes FILE.minisig
+  python3 scripts/release-sign.py verify FILE [--pub release.pub]       checks FILE against FILE.minisig with the updater's own code (the same check the updater makes)
 
 Signing needs the `cryptography` package (maintainer machine only); verifying needs only python3.
-The .minisig files are real minisign signatures: `minisign -V -p gdcl.pub -m FILE` accepts them too.
+The .minisig files are real minisign signatures: `minisign -V -p release.pub -m FILE` accepts them too.
 """
 import argparse, base64, hashlib, importlib.util, os, re, stat, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UPDATER = os.path.join(ROOT, "linux-scripts", "gdcompanion-update.py")
-PUB = os.path.join(ROOT, "gdcl.pub")
-DEFAULT_KEY = os.path.join(os.path.expanduser("~"), ".gdcl-signing", "gdcl-signing.key")
-KEY_HEADER = "GDCL release signing key: private, never publish, never commit"
+PUB = os.path.join(ROOT, "release.pub")
+DEFAULT_KEY = os.path.join(os.path.expanduser("~"), ".gdc-signing", "release.key")
+KEY_HEADER = "GDCompanion Linux release signing key: private, never publish, never commit"
 
 def load_updater():
-    spec = importlib.util.spec_from_file_location("gdcl_updater", UPDATER); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+    spec = importlib.util.spec_from_file_location("companion_updater", UPDATER); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 
 def read_key(path):
     lines = open(path, encoding="utf-8").read().split("\n")
-    if not lines or lines[0].strip() != KEY_HEADER: sys.exit(f"{path} is not a GDCL signing key file")
+    if not lines or not lines[0].strip().endswith("release signing key: private, never publish, never commit"): sys.exit(f"{path} is not a GDCompanion Linux signing key file")
     raw = base64.b64decode(lines[1].strip(), validate=True)
     if len(raw) != 40: sys.exit(f"{path} is damaged")
     return raw[:8], raw[8:]          # key id, 32-byte seed
@@ -49,7 +49,7 @@ def cmd_genkey(a):
     fd = os.open(key, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as f: f.write(KEY_HEADER + "\n" + base64.b64encode(keyid + seed).decode() + "\n")
     line = pub_line(keyid, pk)
-    open(pubfile, "w", encoding="utf-8").write(f"untrusted comment: GDCL release public key {keyid[::-1].hex().upper()}\n{line}\n")
+    open(pubfile, "w", encoding="utf-8").write(f"untrusted comment: GDCompanion Linux release public key {keyid[::-1].hex().upper()}\n{line}\n")
     print(f"private key: {key} (mode 600; keep a copy in your password manager or backup, never in the repository)\npublic key:  {pubfile}")
     if a.install:
         t = open(UPDATER, encoding="utf-8").read()
@@ -63,7 +63,7 @@ def cmd_sign(a):
     sig = priv.sign(hashlib.blake2b(data, digest_size=64).digest())
     comment = a.comment or f"file:{os.path.basename(a.file)}"
     glob = priv.sign(sig + comment.encode("utf-8"))
-    out = ("untrusted comment: signature from GDCL release key\n" + base64.b64encode(b"ED" + keyid + sig).decode() + "\n"
+    out = ("untrusted comment: signature from GDCompanion Linux release key\n" + base64.b64encode(b"ED" + keyid + sig).decode() + "\n"
            + "trusted comment: " + comment + "\n" + base64.b64encode(glob).decode() + "\n")
     open(a.file + ".minisig", "w", encoding="utf-8").write(out); print("wrote", a.file + ".minisig")
 

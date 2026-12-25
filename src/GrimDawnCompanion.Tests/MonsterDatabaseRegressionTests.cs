@@ -2,7 +2,7 @@ using System.Text.Json;
 using GrimDawnCompanion.App;
 using GrimDawnCompanion.Core;
 
-/// <summary>Monster database (reverse of Drop Catalog): monsters from the loot nodes, search, groups and the items their loot tables reach. Fixture = real records of the game data.</summary>
+/// <summary>Monster database (reverse of Drop Catalog): monsters from the loot nodes, search, groups and the items their loot tables reach. The fixture is invented.</summary>
 internal static class MonsterDatabaseRegressionTests
 {
     private sealed record Sample(List<LootNode> LootNodes, List<ItemRecord> Items);

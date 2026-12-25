@@ -32,8 +32,8 @@ DOWNLOAD_CAP = 100 << 20  # official release download
 MIN_DLL = 100 << 10       # a real DLL of this app is never smaller
 
 # --- release signatures (minisign format, Ed25519): every release zip has a .minisig next to it. Only this public key is believed; the private half never leaves the maintainer's machine.
-# The same key is published as gdcl.pub in the repository (linux-scripts/test-updater.sh checks both are the same).
-PUBLIC_KEY = "RWQ9NAjcr8InjMM4pOmdJeWwF3BXck8UHWaeNdDkO8ENODpdrRzEwlBE"   # replaced by scripts/gdcl-sign.py genkey --install
+# The same key is published as release.pub in the repository (linux-scripts/test-updater.sh checks both are the same).
+PUBLIC_KEY = "RWQ9NAjcr8InjMM4pOmdJeWwF3BXck8UHWaeNdDkO8ENODpdrRzEwlBE"   # replaced by scripts/release-sign.py genkey --install
 SIG_REQUIRED = True       # a package without a valid signature is refused; --allow-unsigned (old testNN packages, own builds) switches that off
 
 _P = 2**255 - 19

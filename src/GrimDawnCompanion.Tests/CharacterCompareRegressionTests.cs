@@ -89,7 +89,7 @@ internal static class CharacterCompareRegressionTests
         require(Error(BuildFile(11, 7, equipment, set1, set2, skills)).Contains("no skill block", StringComparison.Ordinal), "character file: an unknown skill block version is refused");
         require(Error(ok[..(ok.Length / 2)]).Length > 0 && Error(new byte[100]).Contains("wrong magic", StringComparison.Ordinal) && Error(new byte[10]).Contains("too short", StringComparison.Ordinal), "character file: cut-off, wrong and tiny files are refused with a message");
 
-        // ---- comparison with a Grim Tools build (fixtures of a real public build)
+        // ---- comparison with a Grim Tools build (invented fixtures)
         var root = AppContext.BaseDirectory;
         while (root is not null && !Directory.Exists(Path.Combine(root, "src", "GrimDawnCompanion.Tests", "Fixtures", "grimtools"))) root = Path.GetDirectoryName(root);
         require(root is not null, "build comparison: the fixture folder is found");

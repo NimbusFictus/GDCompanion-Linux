@@ -1,6 +1,6 @@
 # Changelog
 
-GDCompanion Linux (GDCL) is based on GDCompanion 2.3.94 (Windows) by BunniBranch. The format follows
+GDCompanion Linux is based on GDCompanion 2.3.94 (Windows) by BunniBranch. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), the version numbers follow
 [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html). Every update has one entry (newest first);
 the table at the end maps update numbers to versions. A new function raises the minor number, a fix, a
@@ -20,7 +20,7 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 - In-Game Radar markers (quest objectives and points of interest, filtered like the radar) are also drawn on the enlarged minimap (key N, mode 2); the module now recognises that mode by the game's own flag instead of the window width.
 - Minimap and outline map settings (zoom, window size, opacity, scale, radius, line width, colour, obstacle colours) apply by themselves a moment after the last change; the Apply button is no longer needed.
 - The radar status text says when the map locations are still being indexed or could not be indexed.
-- The sidebar shows the GDCL version (`GDCL 1.64.0 · Update 137 · based on GDCompanion 2.3.94`), taken from the update number the updater recorded.
+- The sidebar shows the GDCompanion Linux version (`GDCompanion Linux 1.64.0 · Update 137 · based on GDCompanion 2.3.94`), taken from the update number the updater recorded.
 - Only one copy of the app runs at a time (a second one would overwrite the settings of the first and could load the game module twice). A second start shows a short desktop notice; `GDC_ALLOW_SECOND_INSTANCE=1` allows a deliberate second copy.
 - After the app was killed while the game module was still loaded, the map switches of the module (map pins, pins on the minimap, N key modes, outline map, radar pins) are brought in line with the app on the next connect.
 - The update package now carries the Wine helper (`GrimDawnWineHelper.exe`), so fixes in it reach existing installs.
@@ -43,7 +43,7 @@ hardening, a research build or a cosmetic change raises the patch number. **1.0.
 
 ### Changed
 - `export-full.sh` collects a save folder only with `--with-save`; all export scripts say "attach the file to a bug report".
-- The project is now named GDCompanion Linux (GDCL) and documents that it is a modified version of GDCompanion 2.3.94 by BunniBranch (see `AUTHORS.md` and `COPYRIGHT.md`); third-party notices cover Avalonia, SkiaSharp, HarfBuzzSharp and .NET.
+- The project is now named GDCompanion Linux and documents that it is a modified version of GDCompanion 2.3.94 by BunniBranch (see `AUTHORS.md` and `COPYRIGHT.md`); third-party notices cover Avalonia, SkiaSharp, HarfBuzzSharp and .NET.
 
 ### Notes
 - Restart the game and the app after installing. The catalog is rebuilt once at the first start (schema 21, 1-2 minutes).

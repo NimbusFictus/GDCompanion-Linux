@@ -5,21 +5,21 @@ namespace GrimDawnCompanion.App;
 
 public static class AppVersion
 {
-    /// <summary>"GDCL 1.64.0 · Update 137 · based on GDCompanion 2.3.94": the version of the Linux build (the update number the updater recorded, or the one of the full package, looked up in the version table) and the upstream number it is based on. Without an update number it is the plain assembly version.</summary>
+    /// <summary>"GDCompanion Linux 1.64.0 · Update 137 · based on GDCompanion 2.3.94": the version of the Linux build (the update number the updater recorded, or the one of the full package, looked up in the version table) and the upstream number it is based on. Without an update number it is the plain assembly version.</summary>
     public static string Display { get; } = Compose(ForAssembly(typeof(AppVersion).Assembly), UpdateNumber(AppContext.BaseDirectory));
 
     public static string Compose(string assemblyVersion, int? update)
     {
         if (update is not { } n) return assemblyVersion;
         var upstream = assemblyVersion.StartsWith("Version ", StringComparison.Ordinal) ? assemblyVersion[8..] : assemblyVersion;
-        return UpdateVersions.For(n) is { } v ? $"GDCL {v} · Update {n} · based on GDCompanion {upstream}" : $"GDCL · Update {n} · based on GDCompanion {upstream}";
+        return UpdateVersions.For(n) is { } v ? $"GDCompanion Linux {v} · Update {n} · based on GDCompanion {upstream}" : $"GDCompanion Linux · Update {n} · based on GDCompanion {upstream}";
     }
 
     /// <summary>HTTP User-Agent value: "GDCompanion/2.3.94 (Linux build test68)". Plain ASCII, one product token: the display text ("Version 2.3.94 · test68") has spaces and a middle dot, which HttpClient rejects as a header value.</summary>
     public static string UserAgent(string display)
     {
-        var gdcl = System.Text.RegularExpressions.Regex.Match(display, @"^GDCL(?:\s+(\d+\.\d+\.\d+))?\s+·\s+Update\s+(\d+)(?:\s+·\s+based on GDCompanion\s+(\S+))?");
-        if (gdcl.Success) return $"GDCL/{(gdcl.Groups[1].Success ? gdcl.Groups[1].Value : "unknown")} (Update {gdcl.Groups[2].Value}" + (gdcl.Groups[3].Success ? $"; based on GDCompanion {gdcl.Groups[3].Value}" : "") + ")";
+        var linux = System.Text.RegularExpressions.Regex.Match(display, @"^GDCompanion Linux(?:\s+(\d+\.\d+\.\d+))?\s+·\s+Update\s+(\d+)(?:\s+·\s+based on GDCompanion\s+(\S+))?");
+        if (linux.Success) return $"GDCompanion-Linux/{(linux.Groups[1].Success ? linux.Groups[1].Value : "unknown")} (Update {linux.Groups[2].Value}" + (linux.Groups[3].Success ? $"; based on GDCompanion {linux.Groups[3].Value}" : "") + ")";
         var m = System.Text.RegularExpressions.Regex.Match(display, @"^Version\s+(\S+)(?:\s+\S\s+test(\d+))?");
         var version = m.Success ? m.Groups[1].Value : "unknown";
         return m.Success && m.Groups[2].Success ? $"GDCompanion/{version} (Linux build test{m.Groups[2].Value})" : $"GDCompanion/{version}";

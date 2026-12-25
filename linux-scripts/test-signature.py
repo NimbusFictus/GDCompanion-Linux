@@ -31,11 +31,11 @@ try:
     with tempfile.TemporaryDirectory() as t:
         key = os.path.join(t, "k.key"); pub = os.path.join(t, "k.pub"); f = os.path.join(t, "pkg.zip")
         open(f, "wb").write(os.urandom(5000))
-        S = [sys.executable, os.path.join(ROOT, "scripts", "gdcl-sign.py")]
+        S = [sys.executable, os.path.join(ROOT, "scripts", "release-sign.py")]
         r = subprocess.run(S + ["genkey", "--key", key, "--pub-out", pub], capture_output=True, text=True); check("genkey writes a private key (mode 600) and a public key", r.returncode == 0 and oct(os.stat(key).st_mode & 0o777) == "0o600" and os.path.exists(pub))
         r = subprocess.run(S + ["genkey", "--key", key, "--pub-out", pub], capture_output=True, text=True); check("genkey refuses to replace an existing key", r.returncode != 0)
-        r = subprocess.run(S + ["sign", f, "--key", key, "--comment", "GDCL test"], capture_output=True, text=True); check("sign writes a .minisig", r.returncode == 0 and os.path.exists(f + ".minisig"))
-        r = subprocess.run(S + ["verify", f, "--pub", pub], capture_output=True, text=True); check("verify accepts the signed file", r.returncode == 0 and "GDCL test" in r.stdout)
+        r = subprocess.run(S + ["sign", f, "--key", key, "--comment", "GDCompanion Linux test"], capture_output=True, text=True); check("sign writes a .minisig", r.returncode == 0 and os.path.exists(f + ".minisig"))
+        r = subprocess.run(S + ["verify", f, "--pub", pub], capture_output=True, text=True); check("verify accepts the signed file", r.returncode == 0 and "GDCompanion Linux test" in r.stdout)
         data = open(f, "rb").read(); open(f, "wb").write(data[:-1] + bytes([data[-1] ^ 1]))
         r = subprocess.run(S + ["verify", f, "--pub", pub], capture_output=True, text=True); check("verify refuses a file changed by one bit", r.returncode != 0 and "does not match" in r.stderr)
         open(f, "wb").write(data); sig = open(f + ".minisig").read().split("\n"); sig[2] = "trusted comment: something else"; open(f + ".minisig", "w").write("\n".join(sig))
@@ -49,10 +49,10 @@ try:
             except ValueError: ok = True
             check(name + " is refused with a message", ok)
         # Python's hash-based check agrees with the repository's own public key file format
-        check("the repository public key file is readable", u.minisign_pub(open(os.path.join(ROOT, "gdcl.pub")).read())[1] != b"" if os.path.exists(os.path.join(ROOT, "gdcl.pub")) else True)
+        check("the repository public key file is readable", u.minisign_pub(open(os.path.join(ROOT, "release.pub")).read())[1] != b"" if os.path.exists(os.path.join(ROOT, "release.pub")) else True)
 except ImportError:
     print("SKIP  cross checks with `cryptography` (package not installed)")
-if os.path.exists(os.path.join(ROOT, "gdcl.pub")):
-    line = [l for l in open(os.path.join(ROOT, "gdcl.pub")).read().splitlines() if l and not l.startswith("untrusted")][-1].strip()
-    check("the updater trusts exactly the key in gdcl.pub", u.PUBLIC_KEY == line)
+if os.path.exists(os.path.join(ROOT, "release.pub")):
+    line = [l for l in open(os.path.join(ROOT, "release.pub")).read().splitlines() if l and not l.startswith("untrusted")][-1].strip()
+    check("the updater trusts exactly the key in release.pub", u.PUBLIC_KEY == line)
 print(f"{PASS} passed, {FAIL} failed"); sys.exit(1 if FAIL else 0)

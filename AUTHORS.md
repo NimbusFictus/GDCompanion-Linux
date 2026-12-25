@@ -1,6 +1,6 @@
 # Authors
 
-GDCompanion Linux (GDCL) is based on **GDCompanion 2.3.94 (Windows)** by BunniBranch
+GDCompanion Linux is based on **GDCompanion 2.3.94 (Windows)** by BunniBranch
 (<https://github.com/BunniBranch/GDCompanion>), released under GPL-3.0-only. This
 project keeps that license.
 
@@ -14,5 +14,5 @@ project keeps that license.
 No e-mail addresses are published here on purpose. Changes are recorded in `CHANGELOG.md` and
 in the version control history; each commit names its author.
 
-Grim Dawn is a game by Crate Entertainment. GDCL is an unofficial community tool and is not
+Grim Dawn is a game by Crate Entertainment. GDCompanion Linux is an unofficial community tool and is not
 affiliated with or endorsed by Crate Entertainment.

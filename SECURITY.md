@@ -6,4 +6,4 @@ while it is connected. Both ports accept connections from the same computer only
 Please report a security problem privately through **Security > Report a vulnerability** of this
 repository, not in a public issue. Do not attach saves, game files or full logs.
 
-Only the newest release gets fixes. Release packages are signed; the public key is in `gdcl.pub`.
+Only the newest release gets fixes. Release packages are signed; the public key is in `release.pub`.

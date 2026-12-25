@@ -1,6 +1,6 @@
-# GDCompanion Linux (GDCL)
+# GDCompanion Linux
 
-> **GDCompanion Linux (GDCL)**, based on GDCompanion 2.3.94 (Windows) by BunniBranch, under the same GPL-3.0 license.
+> **GDCompanion Linux**, based on GDCompanion 2.3.94 (Windows) by BunniBranch, under the same GPL-3.0 license.
 > The port was written by Claude (an AI model by Anthropic) with ideas, direction and testing by Nimbus; see [AUTHORS.md](AUTHORS.md) and [CHANGELOG.md](CHANGELOG.md).
 > The package you install is described in `linux-scripts/README-LINUX-standalone.txt` (it ships inside every package as `README-LINUX.txt`).
 > The app uses Avalonia instead of WPF, and a small Wine helper (`GrimDawnWineHelper.exe`) loads the bridge into the game and relays it to the app.
@@ -15,7 +15,7 @@ and character tools into one desktop app. It builds its catalogs from your own
 installed game, so the available items and data come from the content you have.
 No game files or extracted catalogs are included in the download.
 
-GDCompanion is an unofficial community project by BunniBranch; GDCL is a separate
+GDCompanion is an unofficial community project by BunniBranch; GDCompanion Linux is a separate
 port of it and not endorsed by BunniBranch unless stated. Neither is affiliated with or endorsed by
 Crate Entertainment.
 
@@ -139,7 +139,7 @@ If the game folder is not detected, select it in **Settings**. If indexing fails
 check the installation and file permissions, then use **Force Refresh Data**.
 There is no bundled fallback catalog.
 
-Releases of GDCL are signed (minisign format, public key in `gdcl.pub`); the updater refuses
+Releases of GDCompanion Linux are signed (minisign format, public key in `release.pub`); the updater refuses
 packages without a valid signature. The Windows DLLs themselves carry no Authenticode signature. The app loads a local DLL bridge into the game
 when you connect, which may prompt antivirus warnings. The source of the parts
 added for Linux (Wine helper, game module, scripts, the recipe that patches the bridge)

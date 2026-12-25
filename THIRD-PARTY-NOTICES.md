@@ -29,9 +29,9 @@ license and author list are included with its source at:
 
 The portable build also includes the license as `MINHOOK-LICENSE.txt`.
 
-## Linux fork (GDCL): components of the Avalonia build
+## Linux fork: components of the Avalonia build
 
-The Linux package (GDCompanion Linux, GDCL) replaces the Windows UI with Avalonia and ships its own .NET
+The Linux package (GDCompanion Linux) replaces the Windows UI with Avalonia and ships its own .NET
 runtime. These components are licensed under the MIT license, separately from the application's GPLv3 license:
 
 - **Avalonia** (Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Themes.Simple, Avalonia.Controls.DataGrid,

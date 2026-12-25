@@ -171,7 +171,7 @@ fresh; rm -rf "$U"; RUN --dir "$A"
 check "dry run does not create updates/" '[ "$(rc)" = 0 ] && [ ! -e "$A/updates" ]'
 
 # 15 release signatures (minisign format): the updater trusts one public key; a test copy of the updater trusts a throw-away key made here
-SIGN="$(cd "$(dirname "$UPD")/.." && pwd)/scripts/gdcl-sign.py"
+SIGN="$(cd "$(dirname "$UPD")/.." && pwd)/scripts/release-sign.py"
 if python3 -c "import cryptography" 2>/dev/null && [ -f "$SIGN" ]; then
   python3 "$SIGN" genkey --key "$T/sig.key" --pub-out "$T/sig.pub" >/dev/null; python3 "$SIGN" genkey --key "$T/other.key" --pub-out "$T/other.pub" >/dev/null
   PUBLINE=$(grep -v '^untrusted' "$T/sig.pub" | tail -1); sed "s|^PUBLIC_KEY = \"[^\"]*\"|PUBLIC_KEY = \"$PUBLINE\"|" "$UPD" > "$T/upd-sig.py"
@@ -194,7 +194,7 @@ with zipfile.ZipFile('$U/bundle.zip','w') as z:
   RUNS --dir "$A" --apply --require-signature
   check "a signed package inside a bundle keeps its signature (--require-signature passes)" '[ "$(rc)" = 0 ] && has "signed: file:X-test47-update.zip"'
 else
-  echo "SKIP  release signature tests (needs the cryptography package and scripts/gdcl-sign.py)"
+  echo "SKIP  release signature tests (needs the cryptography package and scripts/release-sign.py)"
 fi
 python3 "$(dirname "$UPD")/test-signature.py" > "$T/last.out" 2>&1; echo $? > "$T/last.rc"
 check "signature code self-test (RFC 8032 vectors, cross checks)" '[ "$(rc)" = 0 ]'
