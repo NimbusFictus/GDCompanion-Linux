@@ -1,11 +1,11 @@
 # Explicit files approved for the source release; no workspace-wide globbing.
 .gitattributes
 .gitignore
-.github/FUNDING.yml
 COPYRIGHT.md
 Directory.Build.props
 LICENSE
 NuGet.Config
+CHANGES-FROM-ORIGINAL.md
 README.md
 SECURITY.md
 THIRD-PARTY-NOTICES.md

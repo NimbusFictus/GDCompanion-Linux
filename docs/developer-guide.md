@@ -204,13 +204,6 @@ symbols omitted. Keep all dependency notices and corresponding build inputs.
 Code-signing credentials must never enter the source or ZIPs; the Windows DLLs
 carry no Authenticode signature, and author/company metadata is not a trusted digital signature.
 
-## Funding links
-
-Optional donations go to [BunniBranch on Ko-fi](https://ko-fi.com/bunnibranch).
-The README and user guide contain the support link, and `.github/FUNDING.yml`
-configures the repository's funding option with `ko_fi: bunnibranch`.
-Donations do not change the license or unlock app features.
-
 ## Releases and updates (GDCompanion Linux)
 
 - **Numbering.** Every update has a number N (the old `testN` counter, kept as `seq` in `UPDATE.json`) and a

@@ -413,10 +413,3 @@ from logs; do not upload character saves or extracted game data.
   127.0.0.1; another user on the same machine could talk to them.
 - **A game patch** can move what the module reads. A Grim Dawn update may need a new bridge or module before
   every function works again; the app says which functions are unavailable.
-
-## Optional support
-
-If you would like to support development, you can
-[buy me a coffee on Ko-fi](https://ko-fi.com/bunnibranch). Donations are entirely
-optional; every feature is available without donating. Bug reports, feedback,
-and contributions are welcome too.

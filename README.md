@@ -1,23 +1,23 @@
 # GDCompanion Linux
 
-> **GDCompanion Linux**, based on GDCompanion 2.3.94 (Windows) by BunniBranch, under the same GPL-3.0 license.
-> The port was written by Claude (an AI model by Anthropic) with ideas, direction and testing by Nimbus; see [AUTHORS.md](AUTHORS.md) and [CHANGELOG.md](CHANGELOG.md).
-> The package you install is described in `linux-scripts/README-LINUX-standalone.txt` (it ships inside every package as `README-LINUX.txt`).
-> The app uses Avalonia instead of WPF, and a small Wine helper (`GrimDawnWineHelper.exe`) loads the bridge into the game and relays it to the app.
-> Sections marked **(Windows original)** describe the upstream Windows app and are kept for reference; they do not apply to the Linux package.
+A companion for Grim Dawn on Linux (Steam and Proton), made for single-player tinkering: trying out
+gear, rebuilding a character, and finding your way around Cairn.
 
-A companion for Grim Dawn, made for single-player tinkering: trying out
-gear, rebuilding a character, and finding your way around Cairn. The original
-is a Windows app; this fork runs it on Linux next to Grim Dawn under Proton.
+It brings an item browser, quest and POI radar, maps with pins, position bookmarks, and character
+tools into one desktop app. It builds its catalogs from your own installed game, so the available
+items and data come from the content you have. No game files or extracted catalogs are included.
 
-GDCompanion brings an item browser, quest and POI radar, saved position bookmarks,
-and character tools into one desktop app. It builds its catalogs from your own
-installed game, so the available items and data come from the content you have.
-No game files or extracted catalogs are included in the download.
+> **Based on [GDCompanion 2.3.94 (Windows)](https://github.com/BunniBranch/GDCompanion) by BunniBranch**, under the same GPL-3.0 license.
+> What was changed, added, or is missing here: **[CHANGES-FROM-ORIGINAL.md](CHANGES-FROM-ORIGINAL.md)**.
+> The port was written by Claude (an AI model by Anthropic) with ideas, direction, and testing by Nimbus, see [AUTHORS.md](AUTHORS.md).
 
-GDCompanion is an unofficial community project by BunniBranch; GDCompanion Linux is a separate
-port of it and not endorsed by BunniBranch unless stated. Neither is affiliated with or endorsed by
-Crate Entertainment.
+> **Tested on Linux only** (CachyOS, Steam with Proton). It does **not** run on Windows yet: the parts that find the game and
+> connect to it are written for Linux, and nothing has been tested there. On Windows, please use the
+> [original GDCompanion](https://github.com/BunniBranch/GDCompanion). Help with a Windows version is welcome, see
+> [docs/windows-compatibility.md](docs/windows-compatibility.md).
+
+This is an unofficial community project. It is not endorsed by BunniBranch and not affiliated with or
+endorsed by Crate Entertainment.
 
 ## What you can do
 
@@ -41,14 +41,18 @@ Crate Entertainment.
 - **Use optional gameplay assists.** Invincibility, unlimited available energy,
   faster movement, and instant player skill cooldowns can be toggled for your
   local session. They are not automatically restored on the next session.
-  The Linux fork adds **Pets invincible** and **Perfect Rolls** (both experimental).
+  **Pets invincible** and **Perfect Rolls** are experimental.
 - **Find blueprints and inspect quest tokens.** Browse installed blueprint
   records to spawn and learn them. The token inspector checks the loaded
   character and asks for confirmation before granting or removing a token.
-- **Character backups (Linux fork).** The app copies the character's save folder
+- **Use the maps.** The N key switches between the minimap, a bigger minimap, and an
+  outline map. Pins show monsters, entrances, and what your character has not found yet.
+- **Check your progress.** Checklists for lore notes, shrines, chests, blueprints, and
+  rift gates, and the quest progress of a saved character.
+- **Character backups.** The app copies the character's save folder
   before every respec, level, resource, or quest-token change, and you can back
   up or restore by hand in Settings.
-- **Mods page (Linux fork, experimental).** Load a mod plugin (`.asi`) into the
+- **Mods page (experimental).** Load a mod plugin (`.asi`) into the
   running game without a separate plugin loader.
 
 The [user guide](docs/user-guide.md) explains each feature step by step.
@@ -58,7 +62,7 @@ The [user guide](docs/user-guide.md) explains each feature step by step.
 Keep a separate, restorable backup of your saves. Steam Cloud is not a backup.
 Even though the app works through the running game rather than editing save
 files directly, Grim Dawn can autosave changes. Level changes may also trigger
-achievements. The Linux fork's automatic character backups help, but they live
+achievements. The automatic character backups help, but they live
 on the same disk as your saves; keep your own copy as well.
 
 GDCompanion is intended for **local, single-player play only**. Compatibility
@@ -68,25 +72,13 @@ features on a disposable character first.
 
 ## Requirements
 
-### Linux fork
-
 - A 64-bit Linux desktop with Steam, Proton, and Grim Dawn installed. The game
   must run with the normal 64-bit launch; the **x86 Legacy** launch option is not
-  supported by the Linux package.
+  supported.
 - Nothing else: the standalone package brings its own .NET runtime.
 - The game's `ArchiveTool.exe` and readable game archives. The app runs
   `ArchiveTool.exe` through Proton's Wine to build the catalog, and writes to
   `~/.local/share/GrimDawnCompanion`.
-
-### Windows original
-
-- A Windows PC. Download the package matching the game process you use:
-  `win-x64` for the normal 64-bit launch or `win-x86` for Steam's **x86 Legacy**
-  launch option. Other editions are not currently supported.
-- The matching **.NET 8 Desktop Runtime** (x64 or x86) to run the app. The SDK
-  is only needed if you want to build it yourself.
-- The game's `ArchiveTool.exe`, readable game archives, and permission to write
-  to your local application-data folder for catalog generation.
 
 Installed expansions are indexed along with the base game. Some features need
 a verified game build and may be unavailable after a patch until compatibility
@@ -96,8 +88,6 @@ Radar uses the verified in-game renderer and works in Fullscreen and windowed
 modes. It remains unavailable when the installed build fails native checks.
 
 ## Getting started
-
-### Linux fork
 
 Why these steps: the app has to find the game, build its item catalog once, and
 then load the bridge into the running game through the Wine helper.
@@ -118,23 +108,6 @@ when Grim Dawn is running** and **Start GDCompanion together with Grim Dawn**
 If something fails, read the red message in the app; `./gdcompanion.sh` started
 from a terminal prints more detail.
 
-### Windows original
-
-1. Download the Windows ZIP from this repository's **Releases** section, when
-   available, and extract the whole archive into a folder. Keep the supplied
-   files together.
-2. Install the .NET 8 Desktop Runtime matching that package if it is not already
-   installed.
-3. Start Grim Dawn with the matching Steam launch option and load a single-player
-   character.
-4. Run `GDCompanion.exe`. The first launch builds a local catalog and can take
-   several minutes. Later launches reuse and check the cache.
-5. Wait for compatibility and catalog status to show **Ready**, then choose
-   **Connect to Game**. Use Database, Navigation, or Character Utilities
-   depending on what you want to do.
-
-### Both versions
-
 If the game folder is not detected, select it in **Settings**. If indexing fails,
 check the installation and file permissions, then use **Force Refresh Data**.
 There is no bundled fallback catalog.
@@ -142,9 +115,9 @@ There is no bundled fallback catalog.
 Releases of GDCompanion Linux are signed (minisign format, public key in `release.pub`); the updater refuses
 packages without a valid signature. The Windows DLLs themselves carry no Authenticode signature. The app loads a local DLL bridge into the game
 when you connect, which may prompt antivirus warnings. The source of the parts
-added for Linux (Wine helper, game module, scripts, the recipe that patches the bridge)
+of this project (Wine helper, game module, scripts, the recipe that patches the bridge)
 ships with the package. Do not disable your security software just to run it.
-The bridge has no network access or anti-cheat bypass behavior. On Linux the
+The bridge has no network access or anti-cheat bypass behavior. The
 bridge is the official `GrimDawnBridge.dll` with small binary patches of this
 fork (game build adaptation, mod campaigns, respec with devotion above 100,
 bookmarks in mod campaigns); it is not the unmodified official file. Its pipe is
@@ -159,21 +132,11 @@ Choose **Disconnect** when you are finished. It stops active assists and radar
 and requests that the bridge unload without closing the game. The
 **Automatically Unload Bridge When Closing** setting is also enabled by default.
 
-**(Windows original)** The x86 Legacy package currently supports catalog browsing,
-ordinary item and blueprint spawning, compatibility verification, and clean
-disconnect. Equipment affix spawning, Navigation, and Character Utilities remain
-x64-only because they depend on architecture-specific game layouts that have not
-been verified on x86. Unsupported pages stay capability-gated rather than reusing
-x64 addresses.
-
 ## Local data and privacy
 
 Settings, compatibility information, generated catalogs, saved bookmarks, and
-(Linux fork) character backups are stored in:
-
-- Linux fork: `~/.local/share/GrimDawnCompanion` (or `$XDG_DATA_HOME/GrimDawnCompanion`
-  if you set `XDG_DATA_HOME`). Character backups are in its `character-backups` folder.
-- Windows original: `%LOCALAPPDATA%\GrimDawnCompanion`.
+character backups are stored in `~/.local/share/GrimDawnCompanion` (or `$XDG_DATA_HOME/GrimDawnCompanion`
+if you set `XDG_DATA_HOME`). Character backups are in its `character-backups` folder.
 
 The folder keeps its original name even though the app is now called GDCompanion.
 Bookmark data is local and is not synced by Steam Cloud; back it up separately
@@ -190,19 +153,19 @@ Data** to rebuild catalog data instead.
 ## Current limits
 
 - Bookmark returns support outdoor campaign areas, not dungeons or challenge maps.
-  In mod campaigns they work with this fork's bridge (confirmed in the game in the
+  In mod campaigns they work (confirmed in the game in the
   GrindlessMax campaign); other custom campaigns are untested. Travel to unloaded
   numbered surface regions is implemented, but broader live validation is still pending. Once native travel starts, disconnecting or
   a timeout does not cancel it; check the game before trying again.
 - Radar targets belong to the current connected map region. Possible spawn
   locations are not a guarantee that an enemy is there, and some scripted quest
   placements can only be resolved from live game data.
-- Equipment-affix spawning (prefix and suffix) is confirmed in the game on this Linux fork
+- Equipment-affix spawning (prefix and suffix) is confirmed in the game
   (GrindlessMax campaign); more testing in other campaigns is welcome. Above-cap resource
   save/reload behavior still needs live validation. Natural Cap Bypass is off by default; above-cap values
   may not survive saves or work with every mod.
 - After a Grim Dawn update, the bridge features stop working until a bridge for
-  the new game build is installed (Linux: `python3 gdcompanion-update.py` shows
+  the new game build is installed (`python3 gdcompanion-update.py` shows
   your game build and whether your bridge knows it).
 - Perfect Rolls is confirmed in single player only. Whether it works in
   multiplayer is unknown, and it is not recommended there.
@@ -213,8 +176,6 @@ The [user guide](docs/user-guide.md) explains feature behavior, safeguards,
 and troubleshooting in more detail.
 
 ## Building from source
-
-### Linux fork
 
 You need the **.NET 8 SDK** and either `x86_64-w64-mingw32-g++` (Arch/CachyOS:
 `sudo pacman -S mingw-w64-gcc`) or Docker for the two small Windows-side pieces.
@@ -234,29 +195,7 @@ The bridge DLL is not compiled here: it is the official file patched with
 `dotnet run --project src/GrimDawnCompanion.Tests -c Release`; checks that need
 an installed game stop with a message where Grim Dawn is not installed.
 
-### Windows original
-
-You will need the **.NET 8 SDK**, Visual Studio with **Desktop development with
-C++**, MSVC x64 and x86 tools, the Windows SDK, CMake, and Ninja.
-
-From the project folder, run:
-
-```powershell
-.\scripts\build.ps1
-.\scripts\build.ps1 -Architecture x86
-```
-
-The full test suite requires a local Steam game installation with the tested
-expansions. To compile and package without those installed-game checks, run:
-
-```powershell
-.\scripts\build.ps1 -Architecture x64 -SkipTests
-```
-
-Skipping tests does not make a build a validated release. The build produces
-both a Windows ZIP and its matching source ZIP; publish them together with
-equally accessible downloads. New source files must be added to
-`scripts/source-manifest.txt`.
+New source files must be added to `scripts/source-manifest.txt`.
 
 Generated catalogs, extracted game data, and character saves should stay local
 and must not be uploaded. See the [developer guide](docs/developer-guide.md)
@@ -279,17 +218,10 @@ Contributions are welcome. Keep changes focused, describe how you tested them,
 and retain the relevant license and copyright notices. Discuss larger changes
 in an issue before spending a lot of time on an implementation.
 
-## Support the project
-
-GDCompanion is free to use. If it has been useful to you and you would like to
-support its development, you can [buy me a coffee on Ko-fi](https://ko-fi.com/bunnibranch).
-
-No pressure—donations are optional and no features are locked behind them.
-Reporting bugs, sharing feedback, and contributing improvements are helpful too.
-
 ## Licensing and redistribution
 
-Copyright (C) 2026 BunniBranch and contributors.
+Copyright (C) 2026 BunniBranch and contributors. GDCompanion Linux is a modified version,
+see [COPYRIGHT.md](COPYRIGHT.md).
 
 Except where a file or component has its own notice, GDCompanion's original
 source code, documentation, and artwork are offered under the
@@ -300,11 +232,9 @@ extent copyright and licensable rights exist. This is version 3 only, not
 You may use, modify, and redistribute the software, including commercially,
 under the license's conditions. When sharing copies or modified versions,
 retain the required notices and license, identify your changes as required,
-and meet the applicable GPLv3 source-availability obligations. The upstream
-release workflow **(Windows original)** is to publish the matching source ZIP
-alongside each Windows ZIP with equally accessible download links, not a
-binary-only release. The Linux package carries the source of its two Windows-side
-pieces in `helper-source/` and `ext-source/`.
+and meet the applicable GPLv3 source-availability obligations. Every
+release comes with the matching source archive; the package also carries the source of its two
+Windows-side pieces in `helper-source/` and `ext-source/`.
 
 The software is provided **without warranty**, including warranties of
 merchantability or fitness for a particular purpose. Read the [full license](LICENSE)
